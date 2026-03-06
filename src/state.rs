@@ -70,6 +70,26 @@ impl FrapiState {
         self.actions.push(FrapiAction::Move { id, new_parent });
     }
 
+    pub fn action_save_selected(&mut self) {
+        self.actions.push(FrapiAction::SaveSelected);
+    }
+
+    pub fn action_save_all(&mut self) {
+        self.actions.push(FrapiAction::SaveAll);
+    }
+
+    pub fn action_cancel_selected(&mut self) {
+        self.actions.push(FrapiAction::CancelSelected);
+    }
+
+    pub fn action_cancel_all(&mut self) {
+        self.actions.push(FrapiAction::CancelAll);
+    }
+
+    pub fn push_actions(&mut self, actions: Vec<FrapiAction>) {
+        self.actions.extend(actions);
+    }
+
     // Process all actions stored
     // TODO: add all cases for all pages
     pub fn process_actions(&mut self) {
@@ -92,6 +112,10 @@ impl FrapiState {
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
+                FrapiAction::SaveSelected => {}
+                FrapiAction::SaveAll => {}
+                FrapiAction::CancelSelected => {}
+                FrapiAction::CancelAll => {}
             }
         }
     }

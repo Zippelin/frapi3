@@ -50,7 +50,7 @@ fn entity_item(
             let response = draw_entity_request(
                 editable_entity.original().name.clone(),
                 editable_entity.original().method.clone(),
-                *state.data().client().selected_entity() == Some(id),
+                *state.data().client().selected_entity_key() == Some(id),
                 state.theme(),
                 ui,
             );
@@ -64,7 +64,7 @@ fn entity_item(
             let (header_response, delete_button_response) = draw_entity_folder_header(
                 &mut collapsing_state,
                 editable_entity.original().name.clone(),
-                *state.data().client().selected_entity() == Some(id),
+                *state.data().client().selected_entity_key() == Some(id),
                 state.theme(),
                 ui,
             );
@@ -103,7 +103,7 @@ fn entity_item(
         EntityKind::Websocket(editable_entity) => {
             let response = draw_entity_websocket(
                 editable_entity.original().name.clone(),
-                *state.data().client().selected_entity() == Some(id),
+                *state.data().client().selected_entity_key() == Some(id),
                 state.theme(),
                 ui,
             );

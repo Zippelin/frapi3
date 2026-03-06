@@ -34,9 +34,21 @@ impl ClientPage {
         SidePanel::left("entity-list")
             .frame(panel_frame_surface(state.theme()))
             .min_width(200.)
+            .default_width(200.)
+            .max_width(ctx.available_rect().size().x / 2.)
             .show(ctx, |ui| {
                 invisible_spacer(ui);
                 self.entity_list.update(ui, state);
+            });
+
+        SidePanel::right("entity-log")
+            .frame(panel_frame_surface(state.theme()))
+            .min_width(200.)
+            .max_width(ctx.available_rect().size().x / 2.)
+            .default_width(200.)
+            .show(ctx, |ui| {
+                invisible_spacer(ui);
+                self.entity_log.update(ui, state);
             });
 
         CentralPanel::default()
@@ -44,13 +56,6 @@ impl ClientPage {
             .show(ctx, |ui| {
                 invisible_spacer(ui);
                 self.entity_details.update(ui, state);
-            });
-
-        SidePanel::right("entity-log")
-            .frame(panel_frame_surface(state.theme()))
-            .show(ctx, |ui| {
-                invisible_spacer(ui);
-                self.entity_log.update(ui, state);
             });
     }
 }

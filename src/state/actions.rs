@@ -6,4 +6,8 @@ pub enum FrapiAction {
     Unselect,
     Move { id: NodeId, new_parent: NodeId },
     Delete(NodeId),
+    SaveSelected,
+    SaveAll,
+    CancelSelected,
+    CancelAll,
 }

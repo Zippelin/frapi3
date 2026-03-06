@@ -8,7 +8,7 @@ pub type NodeId = DefaultKey;
 
 pub struct ClientState {
     tree: Tree,
-    selected_entity: Option<NodeId>,
+    selected_entity_key: Option<NodeId>,
 }
 
 impl ClientState {
@@ -16,20 +16,20 @@ impl ClientState {
         // TODO: remove mock data
         Self {
             tree: Tree::mock_data(),
-            selected_entity: None,
+            selected_entity_key: None,
         }
     }
 
     pub fn select_entity(&mut self, node_id: NodeId) {
-        self.selected_entity = Some(node_id)
+        self.selected_entity_key = Some(node_id)
     }
 
     pub fn unselect_entity(&mut self) {
-        self.selected_entity = None
+        self.selected_entity_key = None
     }
 
-    pub fn selected_entity(&self) -> &Option<NodeId> {
-        &self.selected_entity
+    pub fn selected_entity_key(&self) -> &Option<NodeId> {
+        &self.selected_entity_key
     }
 
     pub fn tree(&self) -> &Tree {
@@ -38,6 +38,18 @@ impl ClientState {
 
     pub fn tree_mut(&mut self) -> &mut Tree {
         &mut self.tree
+    }
+
+    pub fn get_selected_entity_entity_mut(&mut self) -> Option<(NodeId, &mut Entity)> {
+        let node_id: NodeId = self.selected_entity_key?;
+        let node = self.tree_mut().get_node_mut(node_id)?;
+        Some((node_id, node))
+    }
+
+    pub fn get_selected_entity(&self) -> Option<(NodeId, &Entity)> {
+        let node_id: NodeId = self.selected_entity_key?;
+        let node = self.tree().get_node(node_id)?;
+        Some((node_id, node))
     }
 }
 
@@ -74,7 +86,6 @@ impl Tree {
     }
 
     fn mock_data() -> Self {
-        println!("mocking");
         let mut tree = Self::new();
 
         let data = RequestEntityData {
@@ -176,7 +187,7 @@ impl Tree {
         tree.nodes[folder_02].children.push(req_07);
         tree.nodes[folder_02].children.push(req_08);
 
-        println!("Tree: {:?}", tree);
+        // println!("Tree: {:?}", tree);
         tree
     }
 }
@@ -211,6 +222,10 @@ impl Entity {
     pub fn children(&self) -> &Vec<NodeId> {
         &self.children
     }
+
+    pub fn parent(&self) -> Option<&NodeId> {
+        self.parent.as_ref()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -232,6 +247,35 @@ impl EntityKind {
     pub fn websocket(name: String, url: String) -> Self {
         let data = WebsocketEntityData { name, url };
         Self::Websocket(EditableEntity::new(data))
+    }
+
+    pub fn begin_edit(&mut self) {
+        &mut match self {
+            EntityKind::Request(editable_entity) => editable_entity.begin_edit(),
+            EntityKind::Websocket(editable_entity) => editable_entity.begin_edit(),
+            EntityKind::Folder(editable_entity) => editable_entity.begin_edit(),
+        };
+    }
+
+    pub fn is_request(&self) -> bool {
+        match self {
+            EntityKind::Request(_editable_entity) => true,
+            _ => false,
+        }
+    }
+
+    pub fn is_folder(&self) -> bool {
+        match self {
+            EntityKind::Folder(_editable_entity) => true,
+            _ => false,
+        }
+    }
+
+    pub fn is_websocket(&self) -> bool {
+        match self {
+            EntityKind::Websocket(_editable_entity) => true,
+            _ => false,
+        }
     }
 
     pub fn request_draft(&self) -> Option<&RequestEntityData> {

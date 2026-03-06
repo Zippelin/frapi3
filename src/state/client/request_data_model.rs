@@ -1,4 +1,4 @@
-use std::fmt::{Display, write};
+use std::fmt::Display;
 
 #[derive(Clone, Debug)]
 pub struct RequestEntityData {

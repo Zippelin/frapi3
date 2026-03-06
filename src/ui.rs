@@ -1,4 +1,4 @@
-use egui::{CentralPanel, Context, Window, pos2, vec2};
+use egui::Context;
 
 use crate::{
     state::FrapiState,
@@ -10,6 +10,7 @@ pub mod page;
 
 pub struct FrapiUI {
     state: FrapiState,
+
     pages_menu: PagesMenu,
     client_page: ClientPage,
     settings_page: FrapiSettings,

@@ -74,7 +74,7 @@ impl PagesMenu {
                         .add_sized(vec2(70., 20.), menu_button_cancel_changes(state.theme()))
                         .clicked()
                     {
-                        // TODO: add cancel
+                        state.action_cancel_selected();
                     }
 
                     // Save changes - btn
@@ -82,7 +82,7 @@ impl PagesMenu {
                         .add_sized(vec2(90., 26.), menu_button_save_changes(state.theme()))
                         .clicked()
                     {
-                        // TODO: add save
+                        state.action_save_selected();
                     }
 
                     ui.add_space(ui.available_width() - 140.);
