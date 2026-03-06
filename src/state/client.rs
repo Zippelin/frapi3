@@ -250,10 +250,16 @@ impl EntityKind {
     }
 
     pub fn begin_edit(&mut self) {
-        &mut match self {
-            EntityKind::Request(editable_entity) => editable_entity.begin_edit(),
-            EntityKind::Websocket(editable_entity) => editable_entity.begin_edit(),
-            EntityKind::Folder(editable_entity) => editable_entity.begin_edit(),
+        let _ = &mut match self {
+            EntityKind::Request(editable_entity) => {
+                editable_entity.begin_edit();
+            }
+            EntityKind::Websocket(editable_entity) => {
+                editable_entity.begin_edit();
+            }
+            EntityKind::Folder(editable_entity) => {
+                editable_entity.begin_edit();
+            }
         };
     }
 

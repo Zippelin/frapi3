@@ -4,8 +4,8 @@ use eframe::{App, CreationContext, Frame, NativeOptions, run_native};
 use egui::{Context, FontData, FontDefinitions, FontFamily, ViewportBuilder};
 
 use crate::{
-    state::{FrapiState, theme::FrapiFont},
-    ui::FrapiUI,
+    state::FrapiState,
+    ui::{FrapiUI, theme::FrapiFont},
 };
 
 pub mod state;

@@ -9,6 +9,7 @@ use crate::{
             setup_panel_separator, theme_button, unsaved_mark_title,
         },
         page::FrapiPages,
+        theme::FrapiTheme,
     },
 };
 
@@ -21,27 +22,27 @@ impl PagesMenu {
         Self {}
     }
 
-    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState) {
-        setup_panel_separator(ctx, state.theme());
+    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState, theme: &FrapiTheme) {
+        setup_panel_separator(ctx, theme);
         TopBottomPanel::top("menu-bar")
-            .frame(panel_frame_surface(state.theme()))
+            .frame(panel_frame_surface(theme))
             .show(ctx, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     // Logo
-                    ui.add(logo(state.theme()));
+                    ui.add(logo(theme));
 
                     // Separator
-                    setup_element_separator(ui, state.theme());
+                    setup_element_separator(ui, theme);
                     ui.add_sized(vec2(1., 17.), Separator::default().vertical());
 
-                    setup_buttons_style(ui, state.theme());
+                    setup_buttons_style(ui, theme);
 
                     // To Client - btn
                     if ui
                         .add(menu_button(
-                            state.theme().icon().home(),
+                            theme.icon().home(),
                             state.selected_page == FrapiPages::Client,
-                            state.theme(),
+                            theme,
                         ))
                         .clicked()
                     {
@@ -51,9 +52,9 @@ impl PagesMenu {
                     // To Server - btn
                     if ui
                         .add(menu_button(
-                            state.theme().icon().diamond(),
+                            theme.icon().diamond(),
                             state.selected_page == FrapiPages::Server,
-                            state.theme(),
+                            theme,
                         ))
                         .clicked()
                     {
@@ -63,15 +64,15 @@ impl PagesMenu {
                     ui.add_space(20.);
 
                     // Separator
-                    setup_element_separator(ui, state.theme());
+                    setup_element_separator(ui, theme);
                     ui.add_sized(vec2(1., 17.), Separator::default().vertical());
 
                     // Unsaved mark - lbl
-                    ui.add(unsaved_mark_title(state.theme()));
+                    ui.add(unsaved_mark_title(theme));
 
                     // Cancel changes - btn
                     if ui
-                        .add_sized(vec2(70., 20.), menu_button_cancel_changes(state.theme()))
+                        .add_sized(vec2(70., 20.), menu_button_cancel_changes(theme))
                         .clicked()
                     {
                         state.action_cancel_selected();
@@ -79,7 +80,7 @@ impl PagesMenu {
 
                     // Save changes - btn
                     if ui
-                        .add_sized(vec2(90., 26.), menu_button_save_changes(state.theme()))
+                        .add_sized(vec2(90., 26.), menu_button_save_changes(theme))
                         .clicked()
                     {
                         state.action_save_selected();
@@ -88,19 +89,16 @@ impl PagesMenu {
                     ui.add_space(ui.available_width() - 140.);
 
                     // Switch theme - btn
-                    if ui
-                        .add_sized(vec2(70., 25.), theme_button(state.theme()))
-                        .clicked()
-                    {
+                    if ui.add_sized(vec2(70., 25.), theme_button(theme)).clicked() {
                         state.toggle_theme();
                     };
 
                     // Settings - btn
                     if ui
                         .add(menu_button(
-                            state.theme().icon().gear(),
+                            theme.icon().gear(),
                             state.selected_page == FrapiPages::Settings,
-                            state.theme(),
+                            theme,
                         ))
                         .clicked()
                     {

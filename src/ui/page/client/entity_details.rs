@@ -1,17 +1,12 @@
 use egui::{
-    Align, Color32, CursorIcon, FontFamily, FontId, FontSelection, Layout, Margin, Pos2, Separator,
-    Shape, Stroke, TextEdit, Ui, vec2,
+    Align, Color32, FontFamily, FontId, FontSelection, Layout, Margin, Stroke, TextEdit, Ui, vec2,
 };
 
 use crate::{
-    state::{
-        FrapiState,
-        actions::FrapiAction,
-        client::{EditableEntity, EntityKind, request_data_model::RequestEntityData},
+    state::{FrapiState, actions::FrapiAction},
+    ui::{
+        page::client::entity_details::widget::{build_parents_chain, draw_breadcrumbs},
         theme::FrapiTheme,
-    },
-    ui::page::client::entity_details::widget::{
-        build_parents_chain, draw_breadcrumbs, setup_breadcrumbs_separator,
     },
 };
 mod widget;
@@ -23,7 +18,7 @@ impl EntityDetails {
         Self {}
     }
 
-    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState) {
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
         let selected_entity_id = match state.data().client().selected_entity_key() {
             Some(val) => val.clone(),
             None => return,
@@ -32,7 +27,7 @@ impl EntityDetails {
         let parents_chain = build_parents_chain(selected_entity_id, state);
         let mut actions: Vec<FrapiAction> = vec![];
 
-        draw_breadcrumbs(parents_chain, ui, &mut actions, state.theme());
+        draw_breadcrumbs(parents_chain, ui, &mut actions, theme);
 
         state.push_actions(actions);
 
@@ -49,16 +44,16 @@ impl EntityDetails {
         entity.kind.begin_edit();
 
         if entity.kind.is_request() {
-            self.update_request_entity(ui, state)
+            self.update_request_entity(ui, state, theme)
         }
     }
 
-    fn update_request_entity(&self, ui: &mut Ui, state: &mut FrapiState) {
-        let text_primary = state.theme().style().color().text().primary();
-        let text_jb_mono_regular = state.theme().style().font().jb_mono_regular();
-        let panel_overlay = state.theme().style().color().panel().overlay();
+    fn update_request_entity(&self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
+        let text_primary = theme.style().color().text().primary();
+        let text_jb_mono_regular = theme.style().font().jb_mono_regular();
+        let panel_overlay = theme.style().color().panel().overlay();
 
-        let (entity_id, entity) = match state
+        let (_, entity) = match state
             .data_mut()
             .client_mut()
             .get_selected_entity_entity_mut()

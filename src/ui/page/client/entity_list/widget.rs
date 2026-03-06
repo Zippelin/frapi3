@@ -4,13 +4,15 @@ use egui::{
     collapsing_header::CollapsingState, text::LayoutJob, vec2,
 };
 
-use crate::state::{
-    FrapiState,
-    client::{EntityKind, NodeId, request_data_model::Method},
-    theme::FrapiTheme,
+use crate::{
+    state::{
+        FrapiState,
+        client::{EntityKind, NodeId, request_data_model::Method},
+    },
+    ui::theme::FrapiTheme,
 };
 
-pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState) {
+pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     let root_id = state.data().client().tree().root().clone();
 
     let children = state
@@ -23,7 +25,7 @@ pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState) {
 
     for entity_id in children {
         if let Some((selection_response, delete_button_response)) =
-            entity_item(ui, entity_id.clone(), state)
+            entity_item(ui, entity_id.clone(), state, theme)
         {
             if selection_response.clicked() {
                 state.action_select(entity_id.clone());
@@ -42,6 +44,7 @@ fn entity_item(
     ui: &mut Ui,
     id: NodeId,
     state: &mut FrapiState,
+    theme: &FrapiTheme,
 ) -> Option<(Response, Option<Response>)> {
     let entity = state.data().client().tree().get_node(id)?.clone();
 
@@ -51,7 +54,7 @@ fn entity_item(
                 editable_entity.original().name.clone(),
                 editable_entity.original().method.clone(),
                 *state.data().client().selected_entity_key() == Some(id),
-                state.theme(),
+                theme,
                 ui,
             );
 
@@ -65,7 +68,7 @@ fn entity_item(
                 &mut collapsing_state,
                 editable_entity.original().name.clone(),
                 *state.data().client().selected_entity_key() == Some(id),
-                state.theme(),
+                theme,
                 ui,
             );
 
@@ -83,7 +86,7 @@ fn entity_item(
                 collapsing_state.show_body_indented(&header_response.response, ui, |ui| {
                     for child_id in entity.children() {
                         if let Some((selection_response, delete_button_response)) =
-                            entity_item(ui, child_id.clone(), state)
+                            entity_item(ui, child_id.clone(), state, theme)
                         {
                             if selection_response.clicked() {
                                 state.action_select(child_id.clone());
@@ -104,7 +107,7 @@ fn entity_item(
             let response = draw_entity_websocket(
                 editable_entity.original().name.clone(),
                 *state.data().client().selected_entity_key() == Some(id),
-                state.theme(),
+                theme,
                 ui,
             );
 

@@ -3,11 +3,13 @@ use egui::{
     vec2,
 };
 
-use crate::state::{
-    FrapiState,
-    actions::FrapiAction,
-    client::{Entity, EntityKind, NodeId},
-    theme::FrapiTheme,
+use crate::{
+    state::{
+        FrapiState,
+        actions::FrapiAction,
+        client::{Entity, EntityKind, NodeId},
+    },
+    ui::theme::FrapiTheme,
 };
 
 // Build parent chain for breadcrumb

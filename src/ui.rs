@@ -1,16 +1,21 @@
 use egui::Context;
 
 use crate::{
-    state::FrapiState,
-    ui::{menu::PagesMenu, page::client::ClientPage, page::settings::FrapiSettings},
+    state::{FrapiState, theme::SelectedTheme},
+    ui::{
+        menu::PagesMenu,
+        page::{client::ClientPage, settings::FrapiSettings},
+        theme::FrapiTheme,
+    },
 };
 
 mod menu;
 pub mod page;
+pub mod theme;
 
 pub struct FrapiUI {
     state: FrapiState,
-
+    theme: FrapiTheme,
     pages_menu: PagesMenu,
     client_page: ClientPage,
     settings_page: FrapiSettings,
@@ -23,17 +28,38 @@ impl FrapiUI {
             pages_menu: PagesMenu::new(),
             client_page: ClientPage::new(),
             settings_page: FrapiSettings::new(),
+            theme: FrapiTheme::dark(),
         }
     }
 
     pub fn update(&mut self, ctx: &Context) {
-        self.pages_menu.update(ctx, &mut self.state);
+        self.setup_theme();
+
+        self.pages_menu.update(ctx, &mut self.state, &self.theme);
+
         match &self.state.selected_page {
-            page::FrapiPages::Client => self.client_page.update(ctx, &mut self.state),
+            page::FrapiPages::Client => self.client_page.update(ctx, &mut self.state, &self.theme),
             page::FrapiPages::Server => todo!(),
-            page::FrapiPages::Settings => self.settings_page.update(ctx, &mut self.state),
+            page::FrapiPages::Settings => {
+                self.settings_page.update(ctx, &mut self.state, &self.theme)
+            }
         }
 
         self.state.process_actions();
+    }
+
+    fn setup_theme(&mut self) {
+        match self.state.selected_theme {
+            SelectedTheme::Dark => {
+                if self.theme.is_light() {
+                    self.theme = FrapiTheme::dark();
+                }
+            }
+            SelectedTheme::Light => {
+                if !self.theme.is_light() {
+                    self.theme = FrapiTheme::light();
+                }
+            }
+        };
     }
 }

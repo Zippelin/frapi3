@@ -3,7 +3,7 @@ use crate::{
         actions::FrapiAction,
         client::{ClientState, NodeId},
         server::ServerState,
-        theme::FrapiTheme,
+        theme::SelectedTheme,
     },
     ui::page::FrapiPages,
 };
@@ -16,8 +16,8 @@ pub mod server;
 pub mod theme;
 
 pub struct FrapiState {
-    theme: FrapiTheme,
     pub selected_page: FrapiPages,
+    pub selected_theme: SelectedTheme,
     data: PageData,
     actions: Vec<FrapiAction>,
 }
@@ -25,15 +25,11 @@ pub struct FrapiState {
 impl FrapiState {
     pub fn new() -> Self {
         Self {
-            theme: FrapiTheme::dark(),
             selected_page: FrapiPages::Client,
+            selected_theme: SelectedTheme::Dark,
             data: PageData::new(),
             actions: vec![],
         }
-    }
-
-    pub fn theme(&self) -> &FrapiTheme {
-        &self.theme
     }
 
     pub fn select_page(&mut self, value: FrapiPages) {
@@ -41,9 +37,9 @@ impl FrapiState {
     }
 
     pub fn toggle_theme(&mut self) {
-        match &mut self.theme {
-            FrapiTheme::Light { style: _, icon: _ } => self.theme = FrapiTheme::dark(),
-            FrapiTheme::Dark { style: _, icon: _ } => self.theme = FrapiTheme::light(),
+        match &mut self.selected_theme {
+            SelectedTheme::Dark => self.selected_theme = SelectedTheme::Light,
+            SelectedTheme::Light => self.selected_theme = SelectedTheme::Dark,
         }
     }
 
@@ -103,8 +99,11 @@ impl FrapiState {
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
-                FrapiAction::Move { id, new_parent } => {}
-                FrapiAction::Delete(default_key) => {}
+                FrapiAction::Move {
+                    id: _,
+                    new_parent: _,
+                } => {}
+                FrapiAction::Delete(_default_key) => {}
                 FrapiAction::Unselect => match self.selected_page {
                     FrapiPages::Client => {
                         self.data.client_mut().unselect_entity();
@@ -138,7 +137,15 @@ impl PageData {
         &mut self.client
     }
 
+    pub fn server_mut(&mut self) -> &mut ServerState {
+        &mut self.server
+    }
+
     pub fn client(&self) -> &ClientState {
         &self.client
+    }
+
+    pub fn server(&self) -> &ServerState {
+        &self.server
     }
 }

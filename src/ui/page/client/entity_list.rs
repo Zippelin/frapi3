@@ -1,6 +1,9 @@
-use egui::{Context, ScrollArea, Ui};
+use egui::{ScrollArea, Ui};
 
-use crate::{state::FrapiState, ui::page::client::entity_list::widget::update_entities_tree};
+use crate::{
+    state::FrapiState,
+    ui::{page::client::entity_list::widget::update_entities_tree, theme::FrapiTheme},
+};
 
 mod widget;
 
@@ -11,9 +14,9 @@ impl EntityList {
         Self {}
     }
 
-    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState) {
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
         ScrollArea::vertical().show(ui, |ui| {
-            update_entities_tree(ui, state);
+            update_entities_tree(ui, state, theme);
         });
     }
 }

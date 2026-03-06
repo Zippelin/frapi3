@@ -3,7 +3,7 @@ use egui::{
     RichText, Stroke, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
-use crate::state::theme::FrapiTheme;
+use crate::ui::theme::FrapiTheme;
 
 pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new()
