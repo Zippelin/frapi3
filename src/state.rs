@@ -1,0 +1,120 @@
+use crate::{
+    state::{
+        actions::FrapiAction,
+        client::{ClientState, NodeId},
+        server::ServerState,
+        theme::FrapiTheme,
+    },
+    ui::page::FrapiPages,
+};
+
+pub mod actions;
+pub mod client;
+pub mod color;
+pub mod icon;
+pub mod server;
+pub mod theme;
+
+pub struct FrapiState {
+    theme: FrapiTheme,
+    pub selected_page: FrapiPages,
+    data: PageData,
+    actions: Vec<FrapiAction>,
+}
+
+impl FrapiState {
+    pub fn new() -> Self {
+        Self {
+            theme: FrapiTheme::dark(),
+            selected_page: FrapiPages::Client,
+            data: PageData::new(),
+            actions: vec![],
+        }
+    }
+
+    pub fn theme(&self) -> &FrapiTheme {
+        &self.theme
+    }
+
+    pub fn select_page(&mut self, value: FrapiPages) {
+        self.selected_page = value
+    }
+
+    pub fn toggle_theme(&mut self) {
+        match &mut self.theme {
+            FrapiTheme::Light { style: _, icon: _ } => self.theme = FrapiTheme::dark(),
+            FrapiTheme::Dark { style: _, icon: _ } => self.theme = FrapiTheme::light(),
+        }
+    }
+
+    pub fn data_mut(&mut self) -> &mut PageData {
+        &mut self.data
+    }
+
+    pub fn data(&self) -> &PageData {
+        &self.data
+    }
+
+    pub fn action_delete(&mut self, id: NodeId) {
+        self.actions.push(FrapiAction::Delete(id));
+    }
+
+    pub fn action_select(&mut self, id: NodeId) {
+        self.actions.push(FrapiAction::Select(id));
+    }
+    pub fn action_unselect(&mut self) {
+        self.actions.push(FrapiAction::Unselect);
+    }
+
+    pub fn action_move(&mut self, id: NodeId, new_parent: NodeId) {
+        self.actions.push(FrapiAction::Move { id, new_parent });
+    }
+
+    // Process all actions stored
+    // TODO: add all cases for all pages
+    pub fn process_actions(&mut self) {
+        for i in 0..self.actions.len() {
+            let action = self.actions.remove(i);
+            match action {
+                FrapiAction::Select(node_id) => match self.selected_page {
+                    FrapiPages::Client => {
+                        self.data.client_mut().select_entity(node_id);
+                    }
+                    FrapiPages::Server => {}
+                    FrapiPages::Settings => {}
+                },
+                FrapiAction::Move { id, new_parent } => {}
+                FrapiAction::Delete(default_key) => {}
+                FrapiAction::Unselect => match self.selected_page {
+                    FrapiPages::Client => {
+                        self.data.client_mut().unselect_entity();
+                    }
+                    FrapiPages::Server => {}
+                    FrapiPages::Settings => {}
+                },
+            }
+        }
+    }
+}
+
+pub struct PageData {
+    client: ClientState,
+    server: ServerState,
+}
+
+impl PageData {
+    pub fn new() -> Self {
+        Self {
+            client: ClientState::new(),
+            server: ServerState::new(),
+        }
+    }
+
+    pub fn client_mut(&mut self) -> &mut ClientState {
+        &mut self.client
+    }
+
+    pub fn client(&self) -> &ClientState {
+        &self.client
+    }
+}

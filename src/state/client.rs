@@ -1,0 +1,337 @@
+use slotmap::{DefaultKey, SlotMap};
+
+use crate::state::client::request_data_model::{Method, RequestEntityData};
+
+pub mod request_data_model;
+
+pub type NodeId = DefaultKey;
+
+pub struct ClientState {
+    tree: Tree,
+    selected_entity: Option<NodeId>,
+}
+
+impl ClientState {
+    pub fn new() -> Self {
+        // TODO: remove mock data
+        Self {
+            tree: Tree::mock_data(),
+            selected_entity: None,
+        }
+    }
+
+    pub fn select_entity(&mut self, node_id: NodeId) {
+        self.selected_entity = Some(node_id)
+    }
+
+    pub fn unselect_entity(&mut self) {
+        self.selected_entity = None
+    }
+
+    pub fn selected_entity(&self) -> &Option<NodeId> {
+        &self.selected_entity
+    }
+
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    pub fn tree_mut(&mut self) -> &mut Tree {
+        &mut self.tree
+    }
+}
+
+#[derive(Debug)]
+pub struct Tree {
+    nodes: SlotMap<NodeId, Entity>,
+    root: NodeId,
+}
+
+impl Tree {
+    pub fn new() -> Self {
+        let mut nodes = SlotMap::new();
+        let root = nodes.insert(Entity::folder("root".into(), "root".into(), None));
+        Self { nodes, root }
+    }
+
+    pub fn root(&self) -> &NodeId {
+        &self.root
+    }
+
+    pub fn nodes_mut(&mut self) -> &mut SlotMap<NodeId, Entity> {
+        &mut self.nodes
+    }
+
+    pub fn nodes(&mut self) -> &SlotMap<NodeId, Entity> {
+        &self.nodes
+    }
+
+    pub fn get_node_mut(&mut self, node_id: NodeId) -> Option<&mut Entity> {
+        self.nodes.get_mut(node_id)
+    }
+    pub fn get_node(&self, node_id: NodeId) -> Option<&Entity> {
+        self.nodes.get(node_id)
+    }
+
+    fn mock_data() -> Self {
+        println!("mocking");
+        let mut tree = Self::new();
+
+        let data = RequestEntityData {
+            name: "yandex".into(),
+            url: "ya.ru".into(),
+            method: Method::Get,
+        };
+
+        let req_01 = tree
+            .nodes
+            .insert(Entity::request(data, Some(tree.root.clone())));
+
+        let data = RequestEntityData {
+            name: "mail".into(),
+            url: "mail.ru".into(),
+            method: Method::Post,
+        };
+        let req_02 = tree
+            .nodes
+            .insert(Entity::request(data, Some(tree.root.clone())));
+
+        tree.nodes[tree.root].children.push(req_01);
+        tree.nodes[tree.root].children.push(req_02);
+
+        let folder_01 = tree.nodes.insert(Entity::folder(
+            "ai sites".into(),
+            "ai sites we can use".into(),
+            Some(tree.root.clone()),
+        ));
+
+        let data = RequestEntityData {
+            name: "claude".into(),
+            url: "claude.ai".into(),
+            method: Method::Patch,
+        };
+        let req_03 = tree
+            .nodes
+            .insert(Entity::request(data, Some(folder_01.clone())));
+
+        let data = RequestEntityData {
+            name: "open ai".into(),
+            url: "openai.ai".into(),
+            method: Method::Get,
+        };
+        let req_04 = tree
+            .nodes
+            .insert(Entity::request(data, Some(folder_01.clone())));
+
+        let data = RequestEntityData {
+            name: "gpt5".into(),
+            url: "chatpgpt.ai".into(),
+            method: Method::Put,
+        };
+        let req_05 = tree
+            .nodes
+            .insert(Entity::request(data, Some(folder_01.clone())));
+
+        tree.nodes[tree.root].children.push(folder_01);
+        tree.nodes[folder_01].children.push(req_03);
+        tree.nodes[folder_01].children.push(req_04);
+        tree.nodes[folder_01].children.push(req_05);
+
+        let data = RequestEntityData {
+            name: "yaplakal".into(),
+            url: "yaplakal.com".into(),
+            method: Method::Get,
+        };
+        let req_06 = tree
+            .nodes
+            .insert(Entity::request(data, Some(tree.root.clone())));
+
+        tree.nodes[tree.root].children.push(req_06);
+
+        let folder_02 = tree.nodes.insert(Entity::folder(
+            "programming".into(),
+            "sites about programming".into(),
+            Some(tree.root.clone()),
+        ));
+
+        let data = RequestEntityData {
+            name: "github".into(),
+            url: "github.com".into(),
+            method: Method::Delete,
+        };
+        let req_07 = tree
+            .nodes
+            .insert(Entity::request(data, Some(folder_02.clone())));
+
+        let data = RequestEntityData {
+            name: "stackoverflow".into(),
+            url: "stackoverflow.com".into(),
+            method: Method::Get,
+        };
+        let req_08 = tree
+            .nodes
+            .insert(Entity::request(data, Some(folder_02.clone())));
+        tree.nodes[tree.root].children.push(folder_02);
+
+        tree.nodes[folder_02].children.push(req_07);
+        tree.nodes[folder_02].children.push(req_08);
+
+        println!("Tree: {:?}", tree);
+        tree
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Entity {
+    pub kind: EntityKind,
+    parent: Option<NodeId>,
+    children: Vec<NodeId>,
+}
+
+impl Entity {
+    pub fn request(data: RequestEntityData, parent: Option<NodeId>) -> Self {
+        Self {
+            kind: EntityKind::request(data),
+            parent,
+            children: vec![],
+        }
+    }
+    pub fn folder(name: String, description: String, parent: Option<NodeId>) -> Self {
+        Self {
+            kind: EntityKind::folder(name, description),
+            parent,
+            children: vec![],
+        }
+    }
+
+    pub fn children_mut(&mut self) -> &mut Vec<NodeId> {
+        &mut self.children
+    }
+
+    pub fn children(&self) -> &Vec<NodeId> {
+        &self.children
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum EntityKind {
+    Request(EditableEntity<RequestEntityData>),
+    Websocket(EditableEntity<WebsocketEntityData>),
+    Folder(EditableEntity<FolderEntityData>),
+}
+
+impl EntityKind {
+    pub fn request(data: RequestEntityData) -> Self {
+        Self::Request(EditableEntity::new(data))
+    }
+    pub fn folder(name: String, description: String) -> Self {
+        let data = FolderEntityData { name, description };
+        Self::Folder(EditableEntity::new(data))
+    }
+
+    pub fn websocket(name: String, url: String) -> Self {
+        let data = WebsocketEntityData { name, url };
+        Self::Websocket(EditableEntity::new(data))
+    }
+
+    pub fn request_draft(&self) -> Option<&RequestEntityData> {
+        match &self {
+            EntityKind::Request(data) => data.draft.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub fn request_draft_mut(&mut self) -> Option<&mut RequestEntityData> {
+        match self {
+            EntityKind::Request(data) => data.draft.as_mut(),
+            _ => None,
+        }
+    }
+
+    pub fn folder_draft(&self) -> Option<&FolderEntityData> {
+        match &self {
+            EntityKind::Folder(data) => data.draft.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub fn folder_draft_mut(&mut self) -> Option<&mut FolderEntityData> {
+        match self {
+            EntityKind::Folder(data) => data.draft.as_mut(),
+            _ => None,
+        }
+    }
+
+    pub fn websocket_draft(&self) -> Option<&WebsocketEntityData> {
+        match &self {
+            EntityKind::Websocket(data) => data.draft.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub fn websocket_draft_mut(&mut self) -> Option<&mut WebsocketEntityData> {
+        match self {
+            EntityKind::Websocket(data) => data.draft.as_mut(),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct EditableEntity<T: Clone> {
+    original: T,
+    draft: Option<T>,
+}
+
+impl<T: Clone> EditableEntity<T> {
+    pub fn new(data: T) -> Self {
+        Self {
+            original: data,
+            draft: None,
+        }
+    }
+
+    pub fn begin_edit(&mut self) {
+        if self.draft.is_none() {
+            self.draft = Some(self.original.clone());
+        }
+    }
+
+    pub fn original(&self) -> &T {
+        &self.original
+    }
+
+    pub fn draft_mut(&mut self) -> Option<&mut T> {
+        self.draft.as_mut()
+    }
+
+    pub fn current(&self) -> &T {
+        self.draft.as_ref().unwrap_or(&self.original)
+    }
+
+    pub fn commit(&mut self) {
+        if let Some(draft) = self.draft.take() {
+            self.original = draft;
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        self.draft = None;
+    }
+
+    pub fn is_editing(&self) -> bool {
+        self.draft.is_some()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct WebsocketEntityData {
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct FolderEntityData {
+    pub name: String,
+    pub description: String,
+}

@@ -1,0 +1,310 @@
+use egui::Color32;
+
+#[derive(Clone)]
+pub struct Color {
+    accents: AccentsColor,
+    panel: PanelColor,
+    text: TextColor,
+    border: BorderColor,
+    method: MethodColor,
+}
+
+impl Color {
+    pub fn dark() -> Self {
+        Self {
+            accents: AccentsColor::dark(),
+            panel: PanelColor::dark(),
+            text: TextColor::dark(),
+            border: BorderColor::dark(),
+            method: MethodColor::dark(),
+        }
+    }
+
+    pub fn light() -> Self {
+        Self {
+            accents: AccentsColor::light(),
+            panel: PanelColor::light(),
+            text: TextColor::light(),
+            border: BorderColor::light(),
+            method: MethodColor::light(),
+        }
+    }
+
+    pub fn panel(&self) -> &PanelColor {
+        &self.panel
+    }
+    pub fn text(&self) -> &TextColor {
+        &self.text
+    }
+    pub fn accents(&self) -> &AccentsColor {
+        &self.accents
+    }
+    pub fn border(&self) -> &BorderColor {
+        &self.border
+    }
+    pub fn method(&self) -> &MethodColor {
+        &self.method
+    }
+}
+
+#[derive(Clone)]
+pub struct PanelColor {
+    base: Color32,
+    surface: Color32,
+    elevated: Color32,
+    overlay: Color32,
+    selection: Color32,
+}
+
+impl PanelColor {
+    pub fn dark() -> Self {
+        Self {
+            base: Color32::from_hex("#0e0f11").unwrap(),
+            surface: Color32::from_hex("#141519").unwrap(),
+            elevated: Color32::from_hex("#1c1d23").unwrap(),
+            overlay: Color32::from_hex("#232530").unwrap(),
+            selection: Color32::from_hex("#1e2540").unwrap(),
+        }
+    }
+    pub fn light() -> Self {
+        Self {
+            base: Color32::from_hex("#f0f1f5").unwrap(),
+            surface: Color32::from_hex("#fafafa").unwrap(),
+            elevated: Color32::from_hex("#ffffff").unwrap(),
+            overlay: Color32::from_hex("#f5f6fa").unwrap(),
+            selection: Color32::from_hex("#1e2540").unwrap(),
+        }
+    }
+
+    pub fn base(&self) -> Color32 {
+        self.base.clone()
+    }
+    pub fn surface(&self) -> Color32 {
+        self.surface.clone()
+    }
+    pub fn elevated(&self) -> Color32 {
+        self.elevated.clone()
+    }
+    pub fn overlay(&self) -> Color32 {
+        self.overlay.clone()
+    }
+    pub fn selection(&self) -> Color32 {
+        self.selection.clone()
+    }
+}
+
+#[derive(Clone)]
+pub struct TextColor {
+    primary: Color32,
+    secondary: Color32,
+    muted: Color32,
+    disabled: Color32,
+}
+
+impl TextColor {
+    pub fn dark() -> Self {
+        Self {
+            primary: Color32::from_hex("#e8e9f0").unwrap(),
+            secondary: Color32::from_hex("#8b8fa8").unwrap(),
+            muted: Color32::from_hex("#555872").unwrap(),
+            disabled: Color32::from_hex("#3a3c4e").unwrap(),
+        }
+    }
+    pub fn light() -> Self {
+        Self {
+            primary: Color32::from_hex("#1a1c28").unwrap(),
+            secondary: Color32::from_hex("#545870").unwrap(),
+            muted: Color32::from_hex("#8b8fa8").unwrap(),
+            disabled: Color32::from_hex("#c0c3d8").unwrap(),
+        }
+    }
+
+    pub fn primary(&self) -> Color32 {
+        self.primary.clone()
+    }
+    pub fn secondary(&self) -> Color32 {
+        self.secondary.clone()
+    }
+    pub fn muted(&self) -> Color32 {
+        self.muted.clone()
+    }
+    pub fn disabled(&self) -> Color32 {
+        self.disabled.clone()
+    }
+}
+
+#[derive(Clone)]
+pub struct AccentsColor {
+    blue: Color32,
+    blue_bg: Color32,
+    green: Color32,
+    green_bg: Color32,
+    orange: Color32,
+    orange_bg: Color32,
+    red: Color32,
+    red_bg: Color32,
+    purple: Color32,
+    purple_bg: Color32,
+    cyan: Color32,
+}
+
+impl AccentsColor {
+    pub fn dark() -> Self {
+        Self {
+            blue: Color32::from_hex("#4f8ef7").unwrap(),
+            blue_bg: Color32::from_hex("#1a2540").unwrap(),
+            green: Color32::from_hex("#3ecf8e").unwrap(),
+            green_bg: Color32::from_hex("#0d2b1e").unwrap(),
+            orange: Color32::from_hex("#f0883e").unwrap(),
+            orange_bg: Color32::from_hex("#2b1a0a").unwrap(),
+            red: Color32::from_hex("#f47067").unwrap(),
+            red_bg: Color32::from_hex("#2b1312").unwrap(),
+            purple: Color32::from_hex("#a78bfa").unwrap(),
+            purple_bg: Color32::from_hex("#1e1530").unwrap(),
+            cyan: Color32::from_hex("#38bdf8").unwrap(),
+        }
+    }
+
+    pub fn light() -> Self {
+        Self {
+            blue: Color32::from_hex("#2563eb").unwrap(),
+            blue_bg: Color32::from_hex("#eff4ff").unwrap(),
+            green: Color32::from_hex("#059669").unwrap(),
+            green_bg: Color32::from_hex("#ecfdf5").unwrap(),
+            orange: Color32::from_hex("#d97706").unwrap(),
+            orange_bg: Color32::from_hex("#fffbeb").unwrap(),
+            red: Color32::from_hex("#dc2626").unwrap(),
+            red_bg: Color32::from_hex("#fef2f2").unwrap(),
+            purple: Color32::from_hex("#7c3aed").unwrap(),
+            purple_bg: Color32::from_hex("#f5f3ff").unwrap(),
+            cyan: Color32::from_hex("#0284c7").unwrap(),
+        }
+    }
+    pub fn blue(&self) -> Color32 {
+        self.blue.clone()
+    }
+    pub fn blue_bg(&self) -> Color32 {
+        self.blue_bg.clone()
+    }
+    pub fn green(&self) -> Color32 {
+        self.green.clone()
+    }
+    pub fn green_bg(&self) -> Color32 {
+        self.green_bg.clone()
+    }
+    pub fn orange(&self) -> Color32 {
+        self.orange.clone()
+    }
+    pub fn orange_bg(&self) -> Color32 {
+        self.orange_bg.clone()
+    }
+    pub fn red(&self) -> Color32 {
+        self.red.clone()
+    }
+    pub fn red_bg(&self) -> Color32 {
+        self.red_bg.clone()
+    }
+    pub fn purple(&self) -> Color32 {
+        self.purple.clone()
+    }
+    pub fn purple_bg(&self) -> Color32 {
+        self.purple_bg.clone()
+    }
+    pub fn cyan(&self) -> Color32 {
+        self.cyan.clone()
+    }
+}
+
+#[derive(Clone)]
+pub struct BorderColor {
+    subtle: Color32,
+    strong: Color32,
+    default: Color32,
+    selection: Color32,
+}
+
+impl BorderColor {
+    pub fn dark() -> Self {
+        Self {
+            subtle: Color32::from_hex("#1f2029").unwrap(),
+            strong: Color32::from_hex("#3d3f52").unwrap(),
+            default: Color32::from_hex("#2d2f3d").unwrap(),
+            selection: Color32::from_hex("#4f8ef7").unwrap(),
+        }
+    }
+
+    pub fn light() -> Self {
+        Self {
+            subtle: Color32::from_hex("#e8eaf2").unwrap(),
+            strong: Color32::from_hex("#c0c3d8").unwrap(),
+            default: Color32::from_hex("#d8dae8").unwrap(),
+            selection: Color32::from_hex("#4f8ef7").unwrap(),
+        }
+    }
+
+    pub fn subtle(&self) -> Color32 {
+        self.subtle.clone()
+    }
+    pub fn strong(&self) -> Color32 {
+        self.strong.clone()
+    }
+    pub fn default(&self) -> Color32 {
+        self.default.clone()
+    }
+    pub fn selection(&self) -> Color32 {
+        self.selection.clone()
+    }
+}
+
+#[derive(Clone)]
+pub struct MethodColor {
+    get: Color32,
+    post: Color32,
+    put: Color32,
+    patch: Color32,
+    delete: Color32,
+    ws: Color32,
+}
+
+impl MethodColor {
+    pub fn dark() -> Self {
+        Self {
+            get: Color32::from_hex("#3ecf8e").unwrap(),
+            post: Color32::from_hex("#f0883e").unwrap(),
+            put: Color32::from_hex("#4f8ef7").unwrap(),
+            patch: Color32::from_hex("#a78bfa").unwrap(),
+            delete: Color32::from_hex("#f47067").unwrap(),
+            ws: Color32::from_hex("#38bdf8").unwrap(),
+        }
+    }
+
+    pub fn light() -> Self {
+        Self {
+            get: Color32::from_hex("#3ecf8e").unwrap(),
+            post: Color32::from_hex("#f0883e").unwrap(),
+            put: Color32::from_hex("#4f8ef7").unwrap(),
+            patch: Color32::from_hex("#a78bfa").unwrap(),
+            delete: Color32::from_hex("#f47067").unwrap(),
+            ws: Color32::from_hex("#38bdf8").unwrap(),
+        }
+    }
+
+    pub fn get(&self) -> Color32 {
+        self.get.clone()
+    }
+    pub fn post(&self) -> Color32 {
+        self.post.clone()
+    }
+    pub fn put(&self) -> Color32 {
+        self.put.clone()
+    }
+    pub fn patch(&self) -> Color32 {
+        self.patch.clone()
+    }
+    pub fn delete(&self) -> Color32 {
+        self.delete.clone()
+    }
+    pub fn ws(&self) -> Color32 {
+        self.ws.clone()
+    }
+}

@@ -1,0 +1,56 @@
+#[derive(Clone)]
+pub struct FrapiIcon {
+    circle: String,
+    home: String,
+    diamond: String,
+    sun: String,
+    moon: String,
+    gear: String,
+    folder: String,
+    right_triangle: String,
+    right_bottom_triangle: String,
+}
+
+impl FrapiIcon {
+    pub fn new() -> Self {
+        Self {
+            circle: "◉".to_string(),
+            home: "⌂".to_string(),
+            diamond: "⌬".to_string(),
+            sun: "⛯".to_string(),
+            moon: "☽".to_string(),
+            gear: "⚙".to_string(),
+            folder: "📁".to_string(),
+            right_triangle: "▶".to_string(),
+            right_bottom_triangle: "◢".to_string(),
+        }
+    }
+
+    pub fn circle(&self) -> String {
+        self.circle.clone()
+    }
+    pub fn home(&self) -> String {
+        self.home.clone()
+    }
+    pub fn diamond(&self) -> String {
+        self.diamond.clone()
+    }
+    pub fn sun(&self) -> String {
+        self.sun.clone()
+    }
+    pub fn moon(&self) -> String {
+        self.moon.clone()
+    }
+    pub fn gear(&self) -> String {
+        self.gear.clone()
+    }
+    pub fn folder(&self) -> String {
+        self.folder.clone()
+    }
+    pub fn right_triangle(&self) -> String {
+        self.right_triangle.clone()
+    }
+    pub fn right_bottom_triangle(&self) -> String {
+        self.right_bottom_triangle.clone()
+    }
+}
