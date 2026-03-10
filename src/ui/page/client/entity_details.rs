@@ -1,11 +1,18 @@
 use egui::{
-    Align, Color32, FontFamily, FontId, FontSelection, Layout, Margin, Stroke, TextEdit, Ui, vec2,
+    Align, ComboBox, FontFamily, FontId, FontSelection, Layout, Margin, RichText, TextEdit, Ui,
+    vec2,
 };
 
 use crate::{
-    state::{FrapiState, actions::FrapiAction},
+    state::{FrapiState, actions::FrapiAction, client::request_data_model::Method},
     ui::{
-        page::client::entity_details::widget::{build_parents_chain, draw_breadcrumbs},
+        page::client::{
+            entity_details::widget::{
+                build_parents_chain, draw_breadcrumbs, play_button, setup_method_drop_down,
+                setup_method_drop_down_popup, setup_url_text_edit,
+            },
+            widget::get_method_colors,
+        },
         theme::FrapiTheme,
     },
 };
@@ -68,11 +75,62 @@ impl EntityDetails {
         };
 
         ui.add_space(20.);
-        ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-            ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::new(1., Color32::RED);
-            ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::new(1., Color32::RED);
+        ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+            setup_method_drop_down(ui, theme);
+
+            let (text_color, _) = get_method_colors(&request_entity.method, theme);
+            ComboBox::from_id_salt("request-methods")
+                .selected_text(
+                    RichText::new(format!(
+                        "{}",
+                        request_entity.method.to_string().to_uppercase()
+                    ))
+                    .color(text_color)
+                    .size(12.)
+                    .family(FontFamily::Name(
+                        theme.style().font().jb_mono_regular().into(),
+                    )),
+                )
+                .width(75.)
+                .popup_style(setup_method_drop_down_popup(theme))
+                .show_ui(ui, |ui| {
+                    let (get_color, _) = get_method_colors(&Method::Get, theme);
+                    let (post_color, _) = get_method_colors(&Method::Post, theme);
+                    let (patch_color, _) = get_method_colors(&Method::Patch, theme);
+                    let (put_color, _) = get_method_colors(&Method::Put, theme);
+                    let (delete_color, _) = get_method_colors(&Method::Delete, theme);
+
+                    ui.selectable_value(
+                        &mut request_entity.method,
+                        Method::Get,
+                        RichText::new("Get".to_uppercase()).color(get_color),
+                    );
+                    ui.selectable_value(
+                        &mut request_entity.method,
+                        Method::Post,
+                        RichText::new("Post".to_uppercase()).color(post_color),
+                    );
+                    ui.selectable_value(
+                        &mut request_entity.method,
+                        Method::Put,
+                        RichText::new("Put".to_uppercase()).color(put_color),
+                    );
+                    ui.selectable_value(
+                        &mut request_entity.method,
+                        Method::Patch,
+                        RichText::new("Patch".to_uppercase()).color(patch_color),
+                    );
+                    ui.selectable_value(
+                        &mut request_entity.method,
+                        Method::Delete,
+                        RichText::new("Delete".to_uppercase()).color(delete_color),
+                    );
+                });
+
+            setup_url_text_edit(ui, theme);
+
             ui.add_sized(
-                vec2(ui.available_width(), 36.),
+                vec2(ui.available_width() - 46., 36.),
                 TextEdit::singleline(&mut request_entity.name)
                     .margin(Margin::same(12))
                     .text_color(text_primary)
@@ -82,6 +140,8 @@ impl EntityDetails {
                     )))
                     .background_color(panel_overlay),
             );
+
+            ui.add_sized(vec2(46., 36.), play_button(theme))
         });
     }
 }

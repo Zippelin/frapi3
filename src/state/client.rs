@@ -9,6 +9,7 @@ pub type NodeId = DefaultKey;
 pub struct ClientState {
     tree: Tree,
     selected_entity_key: Option<NodeId>,
+    selected_entity_setting: 
 }
 
 impl ClientState {
@@ -384,4 +385,12 @@ pub struct WebsocketEntityData {
 pub struct FolderEntityData {
     pub name: String,
     pub description: String,
+}
+
+/// Selected Entity partition to edit
+pub enum SelectedEntityPartition {
+    Authentication,
+    Headers,
+    Body,
+    Settings
 }

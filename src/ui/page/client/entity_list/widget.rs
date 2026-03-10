@@ -9,7 +9,7 @@ use crate::{
         FrapiState,
         client::{EntityKind, NodeId, request_data_model::Method},
     },
-    ui::theme::FrapiTheme,
+    ui::{page::client::widget::get_method_colors, theme::FrapiTheme},
 };
 
 pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
@@ -205,28 +205,7 @@ fn draw_entity_request(
 
     let mut job = LayoutJob::default();
 
-    let (method_color, method_bg) = match method {
-        Method::Get => (
-            theme.style().color().method().get(),
-            theme.style().color().method().get().gamma_multiply(0.12),
-        ),
-        Method::Post => (
-            theme.style().color().method().post(),
-            theme.style().color().method().post().gamma_multiply(0.12),
-        ),
-        Method::Put => (
-            theme.style().color().method().put(),
-            theme.style().color().method().put().gamma_multiply(0.12),
-        ),
-        Method::Patch => (
-            theme.style().color().method().patch(),
-            theme.style().color().method().patch().gamma_multiply(0.12),
-        ),
-        Method::Delete => (
-            theme.style().color().method().delete(),
-            theme.style().color().method().delete().gamma_multiply(0.12),
-        ),
-    };
+    let (method_color, method_bg) = get_method_colors(&method, theme);
 
     // Calculating method label string to be equal size across all strings.
     // Max word len "delete" = 6

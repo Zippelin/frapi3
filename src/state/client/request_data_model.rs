@@ -7,7 +7,7 @@ pub struct RequestEntityData {
     pub method: Method,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Method {
     Get,
     Post,
