@@ -1,4 +1,4 @@
-use crate::state::client::NodeId;
+use crate::state::client::{NodeId, SelectedRequestEntitySettings};
 
 /// All available actions for be executed after UI redraw
 pub enum FrapiAction {
@@ -10,4 +10,5 @@ pub enum FrapiAction {
     SaveAll,
     CancelSelected,
     CancelAll,
+    SwitchRequestSettings(SelectedRequestEntitySettings),
 }

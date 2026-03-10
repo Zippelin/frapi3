@@ -1,17 +1,16 @@
-use egui::{
-    Align, ComboBox, FontFamily, FontId, FontSelection, Layout, Margin, RichText, TextEdit, Ui,
-    vec2,
-};
+use egui::{Align, FontFamily, FontId, FontSelection, Layout, Margin, TextEdit, Ui, vec2};
 
 use crate::{
-    state::{FrapiState, actions::FrapiAction, client::request_data_model::Method},
+    state::{
+        FrapiState,
+        actions::FrapiAction,
+        client::{Entity, EntityKind},
+    },
     ui::{
-        page::client::{
-            entity_details::widget::{
-                build_parents_chain, draw_breadcrumbs, play_button, setup_method_drop_down,
-                setup_method_drop_down_popup, setup_url_text_edit,
-            },
-            widget::get_method_colors,
+        page::client::entity_details::widget::{
+            builder::{build_parents_chain, build_play_button},
+            draw_breadcrumbs, draw_method_combobox, draw_settings_selector,
+            style::{setup_name_text_edit, setup_url_text_edit},
         },
         theme::FrapiTheme,
     },
@@ -50,6 +49,8 @@ impl EntityDetails {
 
         entity.kind.begin_edit();
 
+        self.update_entity_name(ui, entity, theme);
+
         if entity.kind.is_request() {
             self.update_request_entity(ui, state, theme)
         }
@@ -60,11 +61,10 @@ impl EntityDetails {
         let text_jb_mono_regular = theme.style().font().jb_mono_regular();
         let panel_overlay = theme.style().color().panel().overlay();
 
-        let (_, entity) = match state
-            .data_mut()
-            .client_mut()
-            .get_selected_entity_entity_mut()
-        {
+        let currently_selected_settings =
+            state.data().client().get_selected_entity_settings().clone();
+
+        let (_, entity) = match state.data_mut().client_mut().get_selected_entity_mut() {
             Some(val) => val,
             None => return,
         };
@@ -76,62 +76,13 @@ impl EntityDetails {
 
         ui.add_space(20.);
         ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
-            setup_method_drop_down(ui, theme);
-
-            let (text_color, _) = get_method_colors(&request_entity.method, theme);
-            ComboBox::from_id_salt("request-methods")
-                .selected_text(
-                    RichText::new(format!(
-                        "{}",
-                        request_entity.method.to_string().to_uppercase()
-                    ))
-                    .color(text_color)
-                    .size(12.)
-                    .family(FontFamily::Name(
-                        theme.style().font().jb_mono_regular().into(),
-                    )),
-                )
-                .width(75.)
-                .popup_style(setup_method_drop_down_popup(theme))
-                .show_ui(ui, |ui| {
-                    let (get_color, _) = get_method_colors(&Method::Get, theme);
-                    let (post_color, _) = get_method_colors(&Method::Post, theme);
-                    let (patch_color, _) = get_method_colors(&Method::Patch, theme);
-                    let (put_color, _) = get_method_colors(&Method::Put, theme);
-                    let (delete_color, _) = get_method_colors(&Method::Delete, theme);
-
-                    ui.selectable_value(
-                        &mut request_entity.method,
-                        Method::Get,
-                        RichText::new("Get".to_uppercase()).color(get_color),
-                    );
-                    ui.selectable_value(
-                        &mut request_entity.method,
-                        Method::Post,
-                        RichText::new("Post".to_uppercase()).color(post_color),
-                    );
-                    ui.selectable_value(
-                        &mut request_entity.method,
-                        Method::Put,
-                        RichText::new("Put".to_uppercase()).color(put_color),
-                    );
-                    ui.selectable_value(
-                        &mut request_entity.method,
-                        Method::Patch,
-                        RichText::new("Patch".to_uppercase()).color(patch_color),
-                    );
-                    ui.selectable_value(
-                        &mut request_entity.method,
-                        Method::Delete,
-                        RichText::new("Delete".to_uppercase()).color(delete_color),
-                    );
-                });
+            draw_method_combobox(request_entity, ui, theme);
 
             setup_url_text_edit(ui, theme);
 
             ui.add_sized(
                 vec2(ui.available_width() - 46., 36.),
-                TextEdit::singleline(&mut request_entity.name)
+                TextEdit::singleline(&mut request_entity.url)
                     .margin(Margin::same(12))
                     .text_color(text_primary)
                     .font(FontSelection::FontId(FontId::new(
@@ -141,7 +92,38 @@ impl EntityDetails {
                     .background_color(panel_overlay),
             );
 
-            ui.add_sized(vec2(46., 36.), play_button(theme))
+            ui.add_sized(vec2(46., 36.), build_play_button(theme))
         });
+
+        ui.add_space(10.);
+        if let Some(new_entity_settings) =
+            draw_settings_selector(currently_selected_settings, ui, theme)
+        {
+            state.action_switch_request_settings(new_entity_settings);
+        }
+    }
+
+    fn update_entity_name(&self, ui: &mut Ui, entity: &mut Entity, theme: &FrapiTheme) {
+        let name = match &mut entity.kind {
+            EntityKind::Request(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
+            EntityKind::Websocket(editable_entity) => {
+                &mut editable_entity.draft_mut().unwrap().name
+            }
+            EntityKind::Folder(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
+        };
+
+        setup_name_text_edit(ui, theme);
+
+        ui.add_sized(
+            vec2(ui.available_width(), 36.),
+            TextEdit::singleline(name)
+                .margin(Margin::same(12))
+                .text_color(theme.style().color().text().primary())
+                .font(FontSelection::FontId(FontId::new(
+                    18.,
+                    FontFamily::Name(theme.style().font().syne_bold().into()),
+                )))
+                .background_color(theme.style().color().panel().elevated()),
+        );
     }
 }

@@ -9,7 +9,7 @@ pub type NodeId = DefaultKey;
 pub struct ClientState {
     tree: Tree,
     selected_entity_key: Option<NodeId>,
-    selected_entity_setting: 
+    selected_entity_settings: SelectedRequestEntitySettings,
 }
 
 impl ClientState {
@@ -18,6 +18,7 @@ impl ClientState {
         Self {
             tree: Tree::mock_data(),
             selected_entity_key: None,
+            selected_entity_settings: SelectedRequestEntitySettings::Headers,
         }
     }
 
@@ -41,7 +42,7 @@ impl ClientState {
         &mut self.tree
     }
 
-    pub fn get_selected_entity_entity_mut(&mut self) -> Option<(NodeId, &mut Entity)> {
+    pub fn get_selected_entity_mut(&mut self) -> Option<(NodeId, &mut Entity)> {
         let node_id: NodeId = self.selected_entity_key?;
         let node = self.tree_mut().get_node_mut(node_id)?;
         Some((node_id, node))
@@ -51,6 +52,14 @@ impl ClientState {
         let node_id: NodeId = self.selected_entity_key?;
         let node = self.tree().get_node(node_id)?;
         Some((node_id, node))
+    }
+
+    pub fn get_selected_entity_settings(&self) -> &SelectedRequestEntitySettings {
+        &self.selected_entity_settings
+    }
+
+    pub fn select_entity_settings(&mut self, val: SelectedRequestEntitySettings) {
+        self.selected_entity_settings = val
     }
 }
 
@@ -388,9 +397,10 @@ pub struct FolderEntityData {
 }
 
 /// Selected Entity partition to edit
-pub enum SelectedEntityPartition {
+#[derive(Clone, Debug, PartialEq)]
+pub enum SelectedRequestEntitySettings {
     Authentication,
     Headers,
     Body,
-    Settings
+    Settings,
 }

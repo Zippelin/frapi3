@@ -1,63 +1,33 @@
 use egui::{
-    Button, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Pos2, RichText, Separator,
-    Shape, Stroke, Theme, Ui, style::StyleModifier, vec2,
+    Align, ComboBox, CursorIcon, FontFamily, Layout, Pos2, RichText, Separator, Shape, Stroke, Ui,
+    vec2,
 };
 
 use crate::{
     state::{
-        FrapiState,
         actions::FrapiAction,
-        client::{Entity, EntityKind, NodeId},
+        client::{
+            Entity, EntityKind, NodeId, SelectedRequestEntitySettings,
+            request_data_model::{Method, RequestEntityData},
+        },
     },
-    ui::theme::FrapiTheme,
+    ui::{
+        page::client::{
+            entity_details::widget::{
+                builder::{build_breadcrumb_item, build_settings_selector_button},
+                style::{
+                    setup_breadcrumbs_separator, setup_method_drop_down,
+                    setup_method_drop_down_popup, setup_settings_selector,
+                },
+            },
+            widget::get_method_colors,
+        },
+        theme::FrapiTheme,
+    },
 };
 
-// Build parent chain for breadcrumb
-pub fn build_parents_chain(entity_id: NodeId, state: &FrapiState) -> Vec<(NodeId, Entity)> {
-    let mut chain = vec![];
-    let mut current_id = entity_id;
-
-    loop {
-        let node = match state.data().client().tree().get_node(current_id) {
-            Some(n) => n,
-            None => break,
-        };
-
-        let parent_id = match node.parent() {
-            Some(id) => id,
-            None => break, // дошли до root
-        };
-
-        chain.push((current_id, node.clone()));
-        current_id = *parent_id;
-    }
-
-    chain.reverse();
-    chain
-}
-
-fn get_breadcrumb_item<'a>(label: String, is_last: bool, theme: &FrapiTheme) -> Button<'a> {
-    Button::new(
-        RichText::new(label)
-            .font(FontId::new(
-                11.,
-                FontFamily::Name(theme.style().font().jb_mono_regular().into()),
-            ))
-            .color(if is_last {
-                theme.style().color().text().muted()
-            } else {
-                theme.style().color().text().secondary()
-            }),
-    )
-    .fill(Color32::TRANSPARENT)
-    .stroke(Stroke::NONE)
-}
-
-pub fn setup_breadcrumbs_separator(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-    ui.style_mut().visuals.widgets.noninteractive.bg_stroke =
-        (2., theme.style().color().border().subtle()).into()
-}
+pub(super) mod builder;
+pub(super) mod style;
 
 // Draw all breadcrumbs with click events
 pub fn draw_breadcrumbs(
@@ -78,7 +48,7 @@ pub fn draw_breadcrumbs(
             };
 
             let is_last = i < parents_chain.len() - 1;
-            let breadcrumb = ui.add(get_breadcrumb_item(name.clone(), is_last, theme));
+            let breadcrumb = ui.add(build_breadcrumb_item(name.clone(), is_last, theme));
 
             if breadcrumb.hovered() {
                 let rect = [
@@ -108,68 +78,135 @@ pub fn draw_breadcrumbs(
     });
 }
 
-// Setup style for URL textedit
-pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
+pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: &FrapiTheme) {
+    setup_method_drop_down(ui, theme);
 
-    ui.style_mut().visuals.widgets.inactive.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.hovered.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.hovered.expansion = 0.;
-    ui.style_mut().visuals.selection.stroke =
-        Stroke::new(1., theme.style().color().accents().blue());
+    let (text_color, _) = get_method_colors(&entity.method, theme);
+    ComboBox::from_id_salt("request-methods")
+        .selected_text(
+            RichText::new(format!("{}", entity.method.to_string().to_uppercase()))
+                .color(text_color)
+                .size(12.)
+                .family(FontFamily::Name(
+                    theme.style().font().jb_mono_regular().into(),
+                )),
+        )
+        .width(75.)
+        .popup_style(setup_method_drop_down_popup(theme))
+        .show_ui(ui, |ui| {
+            let (get_color, _) = get_method_colors(&Method::Get, theme);
+            let (post_color, _) = get_method_colors(&Method::Post, theme);
+            let (patch_color, _) = get_method_colors(&Method::Patch, theme);
+            let (put_color, _) = get_method_colors(&Method::Put, theme);
+            let (delete_color, _) = get_method_colors(&Method::Delete, theme);
+
+            ui.selectable_value(
+                &mut entity.method,
+                Method::Get,
+                RichText::new("Get".to_uppercase()).color(get_color),
+            );
+            ui.selectable_value(
+                &mut entity.method,
+                Method::Post,
+                RichText::new("Post".to_uppercase()).color(post_color),
+            );
+            ui.selectable_value(
+                &mut entity.method,
+                Method::Put,
+                RichText::new("Put".to_uppercase()).color(put_color),
+            );
+            ui.selectable_value(
+                &mut entity.method,
+                Method::Patch,
+                RichText::new("Patch".to_uppercase()).color(patch_color),
+            );
+            ui.selectable_value(
+                &mut entity.method,
+                Method::Delete,
+                RichText::new("Delete".to_uppercase()).color(delete_color),
+            );
+        });
 }
 
-// Setup style for combobox
-pub fn setup_method_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().spacing.button_padding = vec2(5., 13.);
+/// Draw Request Settings Tab Selector
+pub fn draw_settings_selector(
+    current_selected: SelectedRequestEntitySettings,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+) -> Option<SelectedRequestEntitySettings> {
+    let mut click_result = None;
 
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.inactive.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.inactive.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
+    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+        setup_settings_selector(ui, theme);
 
-    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.hovered.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
+        let auth_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Authentication",
+                current_selected == SelectedRequestEntitySettings::Authentication,
+                theme,
+            ),
+        );
+        if auth_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Authentication);
+        };
 
-    ui.style_mut().visuals.widgets.active.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.active.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.active.bg_fill = theme.style().color().panel().overlay();
+        let headers_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Headers",
+                current_selected == SelectedRequestEntitySettings::Headers,
+                theme,
+            ),
+        );
+        if headers_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Headers);
+        };
 
-    ui.style_mut().visuals.widgets.open.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.open.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.open.bg_stroke =
-        Stroke::new(1., theme.style().color().accents().blue());
-}
+        let body_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Body",
+                current_selected == SelectedRequestEntitySettings::Body,
+                theme,
+            ),
+        );
+        if body_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Body);
+        };
+        let settings_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Settings",
+                current_selected == SelectedRequestEntitySettings::Settings,
+                theme,
+            ),
+        );
+        if settings_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Settings);
+        };
 
-// Setup style for drop down menu
-pub fn setup_method_drop_down_popup(theme: &FrapiTheme) -> StyleModifier {
-    let font_family = FontFamily::Name(theme.style().font().jb_mono_regular().into());
-    let bg_color = theme.style().color().panel().overlay();
-    let hover_color = theme.style().color().panel().elevated();
-    StyleModifier::new(move |style| {
-        style.override_font_id = Some(FontId::new(11., font_family.clone()));
-        style.visuals.window_fill = bg_color;
-        style.visuals.widgets.hovered.bg_fill = hover_color;
-        style.visuals.widgets.hovered.weak_bg_fill = hover_color;
-        style.visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    })
-}
+        // Draw underline
+        let selected_rect = match current_selected {
+            SelectedRequestEntitySettings::Authentication => auth_response.rect,
+            SelectedRequestEntitySettings::Headers => headers_response.rect,
+            SelectedRequestEntitySettings::Body => body_response.rect,
+            SelectedRequestEntitySettings::Settings => settings_response.rect,
+        };
 
-pub fn play_button(theme: &'_ FrapiTheme) -> Button<'_> {
-    Button::new(
-        RichText::new(theme.icon().play())
-            .family(FontFamily::Name(
-                theme.style().font().jb_mono_regular().into(),
-            ))
-            .color(theme.style().color().text().primary()),
-    )
-    .fill(theme.style().color().accents().blue())
+        let line_from = Pos2::new(
+            selected_rect.min.x,
+            selected_rect.min.y + selected_rect.size().y,
+        );
+        let line_to: Pos2 = Pos2::new(
+            selected_rect.max.x,
+            selected_rect.min.y + selected_rect.size().y,
+        );
+        ui.painter().line_segment(
+            [line_from, line_to],
+            Stroke::new(2., theme.style().color().accents().blue()),
+        );
+    });
+
+    click_result
 }

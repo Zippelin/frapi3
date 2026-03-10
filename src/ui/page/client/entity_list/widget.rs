@@ -1,7 +1,6 @@
 use egui::{
-    Align, Button, Color32, CornerRadius, FontFamily, FontId, InnerResponse, Layout, Pos2, Rect,
-    Response, RichText, Sense, Stroke, TextFormat, Ui, UiBuilder,
-    collapsing_header::CollapsingState, text::LayoutJob, vec2,
+    Align, Color32, FontFamily, FontId, InnerResponse, Layout, Response, Sense, Stroke, TextFormat,
+    Ui, UiBuilder, collapsing_header::CollapsingState, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -9,10 +8,22 @@ use crate::{
         FrapiState,
         client::{EntityKind, NodeId, request_data_model::Method},
     },
-    ui::{page::client::widget::get_method_colors, theme::FrapiTheme},
+    ui::{
+        page::client::{
+            entity_list::widget::{
+                builder::{build_delete_button, build_entity_generic, build_fold_button},
+                style::{setup_button_style, setup_fold_buttons},
+            },
+            widget::get_method_colors,
+        },
+        theme::FrapiTheme,
+    },
 };
 
-pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
+pub(super) mod builder;
+pub(super) mod style;
+
+pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     let root_id = state.data().client().tree().root().clone();
 
     let children = state
@@ -25,7 +36,7 @@ pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTh
 
     for entity_id in children {
         if let Some((selection_response, delete_button_response)) =
-            entity_item(ui, entity_id.clone(), state, theme)
+            draw_entity_item(ui, entity_id.clone(), state, theme)
         {
             if selection_response.clicked() {
                 state.action_select(entity_id.clone());
@@ -40,7 +51,7 @@ pub fn update_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTh
     }
 }
 
-fn entity_item(
+fn draw_entity_item(
     ui: &mut Ui,
     id: NodeId,
     state: &mut FrapiState,
@@ -86,7 +97,7 @@ fn entity_item(
                 collapsing_state.show_body_indented(&header_response.response, ui, |ui| {
                     for child_id in entity.children() {
                         if let Some((selection_response, delete_button_response)) =
-                            entity_item(ui, child_id.clone(), state, theme)
+                            draw_entity_item(ui, child_id.clone(), state, theme)
                         {
                             if selection_response.clicked() {
                                 state.action_select(child_id.clone());
@@ -152,7 +163,7 @@ fn draw_entity_folder_header(
         },
     );
 
-    let header_button = entity_generic(job);
+    let header_button = build_entity_generic(job);
 
     let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
 
@@ -166,7 +177,7 @@ fn draw_entity_folder_header(
         setup_fold_buttons(ui);
         let toggle_button_response = ui.add_sized(
             vec2(5., 30.),
-            fold_button(collapsing_state.is_open(), theme),
+            build_fold_button(collapsing_state.is_open(), theme),
         );
         if toggle_button_response.clicked() {
             collapsing_state.toggle(ui);
@@ -184,7 +195,7 @@ fn draw_entity_folder_header(
     let delete_response = if is_hovered {
         Some(child_ui.add_sized(
             vec2(20., 20.),
-            delete_button(header.response.rect, ui, theme),
+            build_delete_button(header.response.rect, ui, theme),
         ))
     } else {
         None
@@ -248,7 +259,7 @@ fn draw_entity_request(
         },
     );
 
-    let select_button = entity_generic(job);
+    let select_button = build_entity_generic(job);
 
     let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
 
@@ -263,7 +274,7 @@ fn draw_entity_request(
     let delete_response = if is_hovered {
         Some(child_ui.add_sized(
             vec2(20., 20.),
-            delete_button(selection_response.rect, ui, theme),
+            build_delete_button(selection_response.rect, ui, theme),
         ))
     } else {
         None
@@ -344,7 +355,7 @@ fn draw_entity_websocket(
         },
     );
 
-    let select_button = entity_generic(job);
+    let select_button = build_entity_generic(job);
 
     let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
 
@@ -359,73 +370,11 @@ fn draw_entity_websocket(
     let delete_response = if is_hovered {
         Some(child_ui.add_sized(
             vec2(20., 20.),
-            delete_button(selection_response.rect, ui, theme),
+            build_delete_button(selection_response.rect, ui, theme),
         ))
     } else {
         None
     };
 
     (selection_response, delete_response)
-}
-
-/// Generic button for entity
-fn entity_generic<'a>(job: LayoutJob) -> Button<'a> {
-    Button::new(job)
-        .corner_radius(CornerRadius::same(6))
-        .truncate()
-        .right_text("")
-}
-
-/// Creating fold button for folders entity
-fn fold_button<'a>(is_open: bool, theme: &'a FrapiTheme) -> Button<'a> {
-    let name = if is_open {
-        theme.icon().right_bottom_triangle()
-    } else {
-        theme.icon().right_triangle()
-    };
-    Button::new(RichText::new(name).monospace())
-        .fill(Color32::TRANSPARENT)
-        .right_text("")
-}
-
-/// Creating delete button for folders entity.
-/// Ui need for calculation probable position of button before it created.
-fn delete_button<'a>(parent_rect: Rect, ui: &mut Ui, theme: &'a FrapiTheme) -> Button<'a> {
-    let delete_button_rect = Rect {
-        min: Pos2::new(parent_rect.max.x + 10., parent_rect.min.y + 5.),
-        max: Pos2::new(parent_rect.max.x + 30., parent_rect.max.y - 5.),
-    };
-    let is_hovered = ui.rect_contains_pointer(delete_button_rect);
-    let (fill, color) = if is_hovered {
-        (
-            theme.style().color().accents().red_bg(),
-            theme.style().color().accents().red(),
-        )
-    } else {
-        (Color32::TRANSPARENT, theme.style().color().text().muted())
-    };
-
-    Button::new(
-        RichText::new("x")
-            .font(FontId::new(14., FontFamily::Proportional))
-            .color(color),
-    )
-    .fill(fill)
-    .corner_radius(CornerRadius::same(4))
-}
-
-fn setup_fold_buttons(ui: &mut Ui) {
-    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
-    ui.style_mut().visuals.widgets.hovered.bg_fill = Color32::TRANSPARENT;
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
-    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-}
-
-fn setup_button_style(ui: &mut Ui) {
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
-    ui.style_mut().visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
 }

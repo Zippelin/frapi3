@@ -1,0 +1,78 @@
+use egui::{Button, Color32, FontFamily, FontId, RichText, Stroke};
+
+use crate::{
+    state::{
+        FrapiState,
+        client::{Entity, NodeId},
+    },
+    ui::theme::FrapiTheme,
+};
+
+// Build parent chain for breadcrumb
+pub fn build_parents_chain(entity_id: NodeId, state: &FrapiState) -> Vec<(NodeId, Entity)> {
+    let mut chain = vec![];
+    let mut current_id = entity_id;
+
+    loop {
+        let node = match state.data().client().tree().get_node(current_id) {
+            Some(n) => n,
+            None => break,
+        };
+
+        let parent_id = match node.parent() {
+            Some(id) => id,
+            None => break, // дошли до root
+        };
+
+        chain.push((current_id, node.clone()));
+        current_id = *parent_id;
+    }
+
+    chain.reverse();
+    chain
+}
+
+pub fn build_breadcrumb_item<'a>(label: String, is_last: bool, theme: &FrapiTheme) -> Button<'a> {
+    Button::new(
+        RichText::new(label)
+            .font(FontId::new(
+                11.,
+                FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+            ))
+            .color(if is_last {
+                theme.style().color().text().muted()
+            } else {
+                theme.style().color().text().secondary()
+            }),
+    )
+    .fill(Color32::TRANSPARENT)
+    .stroke(Stroke::NONE)
+}
+
+pub fn build_play_button(theme: &'_ FrapiTheme) -> Button<'_> {
+    Button::new(
+        RichText::new(theme.icon().play())
+            .family(FontFamily::Name(
+                theme.style().font().jb_mono_regular().into(),
+            ))
+            .color(theme.style().color().text().primary()),
+    )
+    .fill(theme.style().color().accents().blue())
+}
+
+/// Button for Request Settings Selector
+pub fn build_settings_selector_button<'a>(
+    name: &'a str,
+    is_selected: bool,
+    theme: &'a FrapiTheme,
+) -> Button<'a> {
+    Button::selectable(
+        is_selected,
+        RichText::new(name)
+            .family(FontFamily::Name(
+                theme.style().font().dm_sans_regular().into(),
+            ))
+            .size(12.),
+    )
+    .fill(Color32::TRANSPARENT)
+}

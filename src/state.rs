@@ -1,7 +1,7 @@
 use crate::{
     state::{
         actions::FrapiAction,
-        client::{ClientState, NodeId},
+        client::{ClientState, NodeId, SelectedRequestEntitySettings},
         server::ServerState,
         theme::SelectedTheme,
     },
@@ -82,6 +82,11 @@ impl FrapiState {
         self.actions.push(FrapiAction::CancelAll);
     }
 
+    pub fn action_switch_request_settings(&mut self, new_value: SelectedRequestEntitySettings) {
+        self.actions
+            .push(FrapiAction::SwitchRequestSettings(new_value));
+    }
+
     pub fn push_actions(&mut self, actions: Vec<FrapiAction>) {
         self.actions.extend(actions);
     }
@@ -94,7 +99,7 @@ impl FrapiState {
             match action {
                 FrapiAction::Select(node_id) => match self.selected_page {
                     FrapiPages::Client => {
-                        self.data.client_mut().select_entity(node_id);
+                        self.data_mut().client_mut().select_entity(node_id);
                     }
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
@@ -106,7 +111,7 @@ impl FrapiState {
                 FrapiAction::Delete(_default_key) => {}
                 FrapiAction::Unselect => match self.selected_page {
                     FrapiPages::Client => {
-                        self.data.client_mut().unselect_entity();
+                        self.data_mut().client_mut().unselect_entity();
                     }
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
@@ -115,6 +120,11 @@ impl FrapiState {
                 FrapiAction::SaveAll => {}
                 FrapiAction::CancelSelected => {}
                 FrapiAction::CancelAll => {}
+                FrapiAction::SwitchRequestSettings(selected_request_entity_settings) => {
+                    self.data_mut()
+                        .client_mut()
+                        .select_entity_settings(selected_request_entity_settings);
+                }
             }
         }
     }
