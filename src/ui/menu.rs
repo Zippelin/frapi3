@@ -64,26 +64,37 @@ impl PagesMenu {
                     ui.add_space(20.);
 
                     // Separator
-                    setup_element_separator(ui, theme);
-                    ui.add_sized(vec2(1., 17.), Separator::default().vertical());
+                    let is_changed = match state.selected_page {
+                        FrapiPages::Client => match state.data().client().get_selected_entity() {
+                            Some((_, entity)) => entity.is_changed(),
+                            None => false,
+                        },
+                        FrapiPages::Server => false,
+                        FrapiPages::Settings => false,
+                    };
 
-                    // Unsaved mark - lbl
-                    ui.add(unsaved_mark_title(theme));
+                    if is_changed {
+                        setup_element_separator(ui, theme);
+                        ui.add_sized(vec2(1., 17.), Separator::default().vertical());
 
-                    // Cancel changes - btn
-                    if ui
-                        .add_sized(vec2(70., 20.), menu_button_cancel_changes(theme))
-                        .clicked()
-                    {
-                        state.action_cancel_selected();
-                    }
+                        // Unsaved mark - lbl
+                        ui.add(unsaved_mark_title(theme));
 
-                    // Save changes - btn
-                    if ui
-                        .add_sized(vec2(90., 26.), menu_button_save_changes(theme))
-                        .clicked()
-                    {
-                        state.action_save_selected();
+                        // Cancel changes - btn
+                        if ui
+                            .add_sized(vec2(70., 20.), menu_button_cancel_changes(theme))
+                            .clicked()
+                        {
+                            state.action_cancel_selected();
+                        }
+
+                        // Save changes - btn
+                        if ui
+                            .add_sized(vec2(90., 26.), menu_button_save_changes(theme))
+                            .clicked()
+                        {
+                            state.action_save_selected();
+                        }
                     }
 
                     ui.add_space(ui.available_width() - 140.);

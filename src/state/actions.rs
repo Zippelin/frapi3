@@ -1,6 +1,7 @@
 use crate::state::client::{NodeId, SelectedRequestEntitySettings};
 
 /// All available actions for be executed after UI redraw
+#[derive(PartialEq, Clone, Debug)]
 pub enum FrapiAction {
     Select(NodeId),
     Unselect,
@@ -11,4 +12,5 @@ pub enum FrapiAction {
     CancelSelected,
     CancelAll,
     SwitchRequestSettings(SelectedRequestEntitySettings),
+    SelectedAsChanged,
 }

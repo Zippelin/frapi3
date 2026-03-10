@@ -36,7 +36,7 @@ pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
 }
 
 // Setup style for combobox
-pub fn setup_method_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
+pub fn setup_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().spacing.button_padding = vec2(5., 13.);
 
     ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
@@ -62,7 +62,7 @@ pub fn setup_method_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
 }
 
 // Setup style for drop down menu
-pub fn setup_method_drop_down_popup(theme: &FrapiTheme) -> StyleModifier {
+pub fn setup_drop_down_popup(theme: &FrapiTheme) -> StyleModifier {
     let font_family = FontFamily::Name(theme.style().font().jb_mono_regular().into());
     let bg_color = theme.style().color().panel().overlay();
     let hover_color = theme.style().color().panel().elevated();

@@ -1,16 +1,13 @@
-use egui::{Align, FontFamily, FontId, FontSelection, Layout, Margin, TextEdit, Ui, vec2};
+use egui::{Align, Layout, Ui, vec2};
 
 use crate::{
-    state::{
-        FrapiState,
-        actions::FrapiAction,
-        client::{Entity, EntityKind},
-    },
+    state::{FrapiState, actions::FrapiAction, client::SelectedRequestEntitySettings},
     ui::{
         page::client::entity_details::widget::{
-            builder::{build_parents_chain, build_play_button},
-            draw_breadcrumbs, draw_method_combobox, draw_settings_selector,
-            style::{setup_name_text_edit, setup_url_text_edit},
+            builder::{build_parents_chain, build_play_button, build_textedit},
+            draw_authentication_settings, draw_breadcrumbs, draw_entity_name, draw_method_combobox,
+            draw_settings_selector,
+            style::setup_url_text_edit,
         },
         theme::FrapiTheme,
     },
@@ -35,8 +32,6 @@ impl EntityDetails {
 
         draw_breadcrumbs(parents_chain, ui, &mut actions, theme);
 
-        state.push_actions(actions);
-
         let entity = match state
             .data_mut()
             .client_mut()
@@ -49,18 +44,24 @@ impl EntityDetails {
 
         entity.kind.begin_edit();
 
-        self.update_entity_name(ui, entity, theme);
+        if draw_entity_name(entity, ui, theme).changed() {
+            actions.push(FrapiAction::SelectedAsChanged);
+        };
 
         if entity.kind.is_request() {
-            self.update_request_entity(ui, state, theme)
+            self.update_request_entity(ui, state, theme, &mut actions)
         }
+
+        state.push_actions(actions);
     }
 
-    fn update_request_entity(&self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
-        let text_primary = theme.style().color().text().primary();
-        let text_jb_mono_regular = theme.style().font().jb_mono_regular();
-        let panel_overlay = theme.style().color().panel().overlay();
-
+    fn update_request_entity(
+        &self,
+        ui: &mut Ui,
+        state: &mut FrapiState,
+        theme: &FrapiTheme,
+        actions: &mut Vec<FrapiAction>,
+    ) {
         let currently_selected_settings =
             state.data().client().get_selected_entity_settings().clone();
 
@@ -76,54 +77,50 @@ impl EntityDetails {
 
         ui.add_space(20.);
         ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+            let old_selected_method = request_entity.method.clone();
+
             draw_method_combobox(request_entity, ui, theme);
+
+            if old_selected_method != request_entity.method
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
 
             setup_url_text_edit(ui, theme);
 
-            ui.add_sized(
-                vec2(ui.available_width() - 46., 36.),
-                TextEdit::singleline(&mut request_entity.url)
-                    .margin(Margin::same(12))
-                    .text_color(text_primary)
-                    .font(FontSelection::FontId(FontId::new(
-                        12.,
-                        FontFamily::Name(text_jb_mono_regular.into()),
-                    )))
-                    .background_color(panel_overlay),
-            );
+            if ui
+                .add_sized(
+                    vec2(ui.available_width() - 46., 36.),
+                    build_textedit(&mut request_entity.url, theme, None),
+                )
+                .changed()
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
 
             ui.add_sized(vec2(46., 36.), build_play_button(theme))
         });
 
         ui.add_space(10.);
-        if let Some(new_entity_settings) =
-            draw_settings_selector(currently_selected_settings, ui, theme)
-        {
-            state.action_switch_request_settings(new_entity_settings);
-        }
-    }
 
-    fn update_entity_name(&self, ui: &mut Ui, entity: &mut Entity, theme: &FrapiTheme) {
-        let name = match &mut entity.kind {
-            EntityKind::Request(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
-            EntityKind::Websocket(editable_entity) => {
-                &mut editable_entity.draft_mut().unwrap().name
+        // Draw Settings Selection and receiving new selection
+        let new_entity_settings = draw_settings_selector(&currently_selected_settings, ui, theme);
+
+        ui.add_space(10.);
+
+        match &currently_selected_settings {
+            SelectedRequestEntitySettings::Authentication => {
+                draw_authentication_settings(request_entity, ui, theme, actions)
             }
-            EntityKind::Folder(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
+            SelectedRequestEntitySettings::Headers => {}
+            SelectedRequestEntitySettings::Body => {}
+            SelectedRequestEntitySettings::Settings => {}
+        }
+
+        if let Some(new_entity_settings) = new_entity_settings {
+            state.action_switch_request_settings(new_entity_settings);
         };
-
-        setup_name_text_edit(ui, theme);
-
-        ui.add_sized(
-            vec2(ui.available_width(), 36.),
-            TextEdit::singleline(name)
-                .margin(Margin::same(12))
-                .text_color(theme.style().color().text().primary())
-                .font(FontSelection::FontId(FontId::new(
-                    18.,
-                    FontFamily::Name(theme.style().font().syne_bold().into()),
-                )))
-                .background_color(theme.style().color().panel().elevated()),
-        );
     }
 }

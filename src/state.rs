@@ -82,6 +82,11 @@ impl FrapiState {
         self.actions.push(FrapiAction::CancelAll);
     }
 
+    pub fn action_selected_as_changed(&mut self) {
+        self.actions.push(FrapiAction::SelectedAsChanged);
+    }
+
+    /// Switching panel for request settings
     pub fn action_switch_request_settings(&mut self, new_value: SelectedRequestEntitySettings) {
         self.actions
             .push(FrapiAction::SwitchRequestSettings(new_value));
@@ -125,6 +130,16 @@ impl FrapiState {
                         .client_mut()
                         .select_entity_settings(selected_request_entity_settings);
                 }
+                FrapiAction::SelectedAsChanged => match self.selected_page {
+                    FrapiPages::Client => {
+                        let result = self.data_mut().client_mut().get_selected_entity_mut();
+                        if let Some((_, node)) = result {
+                            node.as_changed();
+                        }
+                    }
+                    FrapiPages::Server => {}
+                    FrapiPages::Settings => {}
+                },
             }
         }
     }

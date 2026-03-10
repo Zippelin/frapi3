@@ -77,6 +77,7 @@ pub struct FrapiFont {
     syne_bold: String,
     syne_extrabold: String,
     dm_sans_regular: String,
+    dm_sans_extrabold: String,
     noto_sans_regular: String,
     jb_mono_thin: String,
     jb_mono_regular: String,
@@ -88,6 +89,7 @@ impl FrapiFont {
             syne_bold: "syne_bold".into(),
             syne_extrabold: "syne_extrabold".into(),
             dm_sans_regular: "dm_sans_regular".into(),
+            dm_sans_extrabold: "dm_sans_extrabold".into(),
             noto_sans_regular: "noto_sans_regular".into(),
             jb_mono_thin: "jb_mono_thin".into(),
             jb_mono_regular: "jb_mono_regular".into(),
@@ -102,6 +104,9 @@ impl FrapiFont {
     }
     pub fn dm_sans_regular(&self) -> String {
         self.dm_sans_regular.clone()
+    }
+    pub fn dm_sans_extrabold(&self) -> String {
+        self.dm_sans_extrabold.clone()
     }
     pub fn noto_sans_regular(&self) -> String {
         self.noto_sans_regular.clone()

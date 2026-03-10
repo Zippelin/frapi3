@@ -1,6 +1,6 @@
 use slotmap::{DefaultKey, SlotMap};
 
-use crate::state::client::request_data_model::{Method, RequestEntityData};
+use crate::state::client::request_data_model::{Authentication, Method, RequestEntityData};
 
 pub mod request_data_model;
 
@@ -102,6 +102,7 @@ impl Tree {
             name: "yandex".into(),
             url: "ya.ru".into(),
             method: Method::Get,
+            authentication: Authentication::Bearer("token".into()),
         };
 
         let req_01 = tree
@@ -112,6 +113,7 @@ impl Tree {
             name: "mail".into(),
             url: "mail.ru".into(),
             method: Method::Post,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_02 = tree
             .nodes
@@ -130,6 +132,7 @@ impl Tree {
             name: "claude".into(),
             url: "claude.ai".into(),
             method: Method::Patch,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_03 = tree
             .nodes
@@ -139,6 +142,7 @@ impl Tree {
             name: "open ai".into(),
             url: "openai.ai".into(),
             method: Method::Get,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_04 = tree
             .nodes
@@ -148,6 +152,7 @@ impl Tree {
             name: "gpt5".into(),
             url: "chatpgpt.ai".into(),
             method: Method::Put,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_05 = tree
             .nodes
@@ -162,6 +167,7 @@ impl Tree {
             name: "yaplakal".into(),
             url: "yaplakal.com".into(),
             method: Method::Get,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_06 = tree
             .nodes
@@ -179,6 +185,7 @@ impl Tree {
             name: "github".into(),
             url: "github.com".into(),
             method: Method::Delete,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_07 = tree
             .nodes
@@ -188,6 +195,7 @@ impl Tree {
             name: "stackoverflow".into(),
             url: "stackoverflow.com".into(),
             method: Method::Get,
+            authentication: Authentication::Bearer("token".into()),
         };
         let req_08 = tree
             .nodes
@@ -207,6 +215,7 @@ pub struct Entity {
     pub kind: EntityKind,
     parent: Option<NodeId>,
     children: Vec<NodeId>,
+    is_changed: bool,
 }
 
 impl Entity {
@@ -215,6 +224,7 @@ impl Entity {
             kind: EntityKind::request(data),
             parent,
             children: vec![],
+            is_changed: false,
         }
     }
     pub fn folder(name: String, description: String, parent: Option<NodeId>) -> Self {
@@ -222,6 +232,7 @@ impl Entity {
             kind: EntityKind::folder(name, description),
             parent,
             children: vec![],
+            is_changed: false,
         }
     }
 
@@ -235,6 +246,18 @@ impl Entity {
 
     pub fn parent(&self) -> Option<&NodeId> {
         self.parent.as_ref()
+    }
+
+    pub fn is_changed(&self) -> bool {
+        self.is_changed
+    }
+
+    pub fn as_changed(&mut self) {
+        self.is_changed = true
+    }
+
+    pub fn as_unchanged(&mut self) {
+        self.is_changed = false
     }
 }
 

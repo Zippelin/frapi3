@@ -67,6 +67,18 @@ impl Frapi {
         );
 
         fonts.families.insert(
+            FontFamily::Name(frapi_fonts.dm_sans_extrabold().into()),
+            vec!["DMSans-ExtraBold".to_owned()],
+        );
+
+        fonts.font_data.insert(
+            "DMSans-ExtraBold".into(),
+            Arc::new(FontData::from_static(include_bytes!(
+                "../assets/fonts/dm_sans/DMSans-ExtraBold.ttf"
+            ))),
+        );
+
+        fonts.families.insert(
             FontFamily::Name(frapi_fonts.dm_sans_regular().into()),
             vec!["DMSans-Regular".to_owned()],
         );

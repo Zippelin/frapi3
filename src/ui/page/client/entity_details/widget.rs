@@ -1,6 +1,6 @@
 use egui::{
-    Align, ComboBox, CursorIcon, FontFamily, Layout, Pos2, RichText, Separator, Shape, Stroke, Ui,
-    vec2,
+    Align, ComboBox, CursorIcon, FontFamily, FontId, FontSelection, Layout, Margin, Pos2, Response,
+    RichText, Separator, Shape, Stroke, TextEdit, Ui, vec2,
 };
 
 use crate::{
@@ -8,16 +8,19 @@ use crate::{
         actions::FrapiAction,
         client::{
             Entity, EntityKind, NodeId, SelectedRequestEntitySettings,
-            request_data_model::{Method, RequestEntityData},
+            request_data_model::{Authentication, Method, RequestEntityData},
         },
     },
     ui::{
         page::client::{
             entity_details::widget::{
-                builder::{build_breadcrumb_item, build_settings_selector_button},
+                builder::{
+                    build_breadcrumb_item, build_header_label, build_settings_selector_button,
+                    build_textedit,
+                },
                 style::{
-                    setup_breadcrumbs_separator, setup_method_drop_down,
-                    setup_method_drop_down_popup, setup_settings_selector,
+                    setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
+                    setup_name_text_edit, setup_settings_selector,
                 },
             },
             widget::get_method_colors,
@@ -79,7 +82,7 @@ pub fn draw_breadcrumbs(
 }
 
 pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: &FrapiTheme) {
-    setup_method_drop_down(ui, theme);
+    setup_drop_down(ui, theme);
 
     let (text_color, _) = get_method_colors(&entity.method, theme);
     ComboBox::from_id_salt("request-methods")
@@ -92,7 +95,7 @@ pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: 
                 )),
         )
         .width(75.)
-        .popup_style(setup_method_drop_down_popup(theme))
+        .popup_style(setup_drop_down_popup(theme))
         .show_ui(ui, |ui| {
             let (get_color, _) = get_method_colors(&Method::Get, theme);
             let (post_color, _) = get_method_colors(&Method::Post, theme);
@@ -130,7 +133,7 @@ pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: 
 
 /// Draw Request Settings Tab Selector
 pub fn draw_settings_selector(
-    current_selected: SelectedRequestEntitySettings,
+    current_selected: &SelectedRequestEntitySettings,
     ui: &mut Ui,
     theme: &FrapiTheme,
 ) -> Option<SelectedRequestEntitySettings> {
@@ -143,7 +146,7 @@ pub fn draw_settings_selector(
             vec2(75., 36.),
             build_settings_selector_button(
                 "Authentication",
-                current_selected == SelectedRequestEntitySettings::Authentication,
+                *current_selected == SelectedRequestEntitySettings::Authentication,
                 theme,
             ),
         );
@@ -155,7 +158,7 @@ pub fn draw_settings_selector(
             vec2(75., 36.),
             build_settings_selector_button(
                 "Headers",
-                current_selected == SelectedRequestEntitySettings::Headers,
+                *current_selected == SelectedRequestEntitySettings::Headers,
                 theme,
             ),
         );
@@ -167,7 +170,7 @@ pub fn draw_settings_selector(
             vec2(75., 36.),
             build_settings_selector_button(
                 "Body",
-                current_selected == SelectedRequestEntitySettings::Body,
+                *current_selected == SelectedRequestEntitySettings::Body,
                 theme,
             ),
         );
@@ -178,7 +181,7 @@ pub fn draw_settings_selector(
             vec2(75., 36.),
             build_settings_selector_button(
                 "Settings",
-                current_selected == SelectedRequestEntitySettings::Settings,
+                *current_selected == SelectedRequestEntitySettings::Settings,
                 theme,
             ),
         );
@@ -209,4 +212,146 @@ pub fn draw_settings_selector(
     });
 
     click_result
+}
+
+pub fn draw_authentication_settings(
+    entity: &mut RequestEntityData,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    ui.add(build_header_label(
+        "Authentication type".to_uppercase(),
+        theme,
+    ));
+
+    ui.add_space(10.);
+
+    setup_drop_down(ui, theme);
+
+    let old_authentication = entity.authentication.to_string();
+
+    ComboBox::from_id_salt("request-settings-authentication-list")
+        .selected_text(
+            RichText::new(format!(
+                "{}",
+                entity.authentication.to_string().to_uppercase()
+            ))
+            .color(theme.style().color().text().primary())
+            .size(12.)
+            .family(FontFamily::Name(
+                theme.style().font().jb_mono_regular().into(),
+            )),
+        )
+        .width(ui.available_width() / 2.)
+        .popup_style(setup_drop_down_popup(theme))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(
+                &mut entity.authentication,
+                Authentication::none(),
+                RichText::new("None".to_uppercase()),
+            );
+            ui.selectable_value(
+                &mut entity.authentication,
+                Authentication::default_basic(),
+                RichText::new("Basic".to_uppercase()),
+            );
+            ui.selectable_value(
+                &mut entity.authentication,
+                Authentication::default_bearer(),
+                RichText::new("Bearer".to_uppercase()),
+            );
+        });
+
+    // Register changes for Auth drop down change
+    if old_authentication != entity.authentication.to_string()
+        && !actions.contains(&FrapiAction::SelectedAsChanged)
+    {
+        actions.push(FrapiAction::SelectedAsChanged);
+    }
+
+    ui.add_space(10.);
+
+    match &mut entity.authentication {
+        Authentication::None => {}
+        Authentication::Bearer(token) => draw_authentication_bearer(token, ui, theme, actions),
+        Authentication::Basic { login, password } => {
+            draw_authentication_basic(login, password, ui, theme, actions)
+        }
+    }
+}
+
+pub fn draw_entity_name(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) -> Response {
+    let name = match &mut entity.kind {
+        EntityKind::Request(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
+        EntityKind::Websocket(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
+        EntityKind::Folder(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
+    };
+
+    setup_name_text_edit(ui, theme);
+
+    ui.add_sized(
+        vec2(ui.available_width(), 36.),
+        TextEdit::singleline(name)
+            .margin(Margin::same(12))
+            .text_color(theme.style().color().text().primary())
+            .font(FontSelection::FontId(FontId::new(
+                18.,
+                FontFamily::Name(theme.style().font().syne_bold().into()),
+            )))
+            .background_color(theme.style().color().panel().elevated()),
+    )
+}
+
+pub fn draw_authentication_basic(
+    login: &mut String,
+    password: &mut String,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    ui.add(build_header_label("Basic Auth".into(), theme));
+
+    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+        if ui
+            .add_sized(
+                vec2((ui.available_width() / 2.) - 10., 36.),
+                build_textedit(login, theme, Some("Login")),
+            )
+            .changed()
+            && !actions.contains(&FrapiAction::SelectedAsChanged)
+        {
+            actions.push(FrapiAction::SelectedAsChanged);
+        };
+        if ui
+            .add_sized(
+                vec2(ui.available_width(), 36.),
+                build_textedit(password, theme, Some("Password")),
+            )
+            .changed()
+            && !actions.contains(&FrapiAction::SelectedAsChanged)
+        {
+            actions.push(FrapiAction::SelectedAsChanged);
+        }
+    });
+}
+
+pub fn draw_authentication_bearer(
+    token: &mut String,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    ui.add(build_header_label("Bearer Auth".into(), theme));
+
+    if ui
+        .add_sized(
+            vec2(ui.available_width(), 36.),
+            build_textedit(token, theme, Some("Token")),
+        )
+        .changed()
+        && !actions.contains(&FrapiAction::SelectedAsChanged)
+    {
+        actions.push(FrapiAction::SelectedAsChanged);
+    };
 }

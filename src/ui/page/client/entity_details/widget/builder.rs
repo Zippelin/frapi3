@@ -1,4 +1,6 @@
-use egui::{Button, Color32, FontFamily, FontId, RichText, Stroke};
+use egui::{
+    Button, Color32, FontFamily, FontId, FontSelection, Label, Margin, RichText, Stroke, TextEdit,
+};
 
 use crate::{
     state::{
@@ -75,4 +77,36 @@ pub fn build_settings_selector_button<'a>(
             .size(12.),
     )
     .fill(Color32::TRANSPARENT)
+}
+
+pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
+    Label::new(
+        RichText::new(text)
+            .color(theme.style().color().text().muted())
+            .family(FontFamily::Name(
+                theme.style().font().dm_sans_extrabold().into(),
+            ))
+            .size(11.),
+    )
+    .selectable(false)
+}
+
+pub fn build_textedit<'a>(
+    text: &'a mut String,
+    theme: &'a FrapiTheme,
+    placeholder: Option<&str>,
+) -> TextEdit<'a> {
+    let mut textedit = TextEdit::singleline(text)
+        .margin(Margin::same(12))
+        .text_color(theme.style().color().text().primary())
+        .font(FontSelection::FontId(FontId::new(
+            12.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )))
+        .background_color(theme.style().color().panel().overlay());
+    if let Some(placeholder) = placeholder {
+        textedit = textedit.hint_text(placeholder);
+    }
+
+    textedit
 }
