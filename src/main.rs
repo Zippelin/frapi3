@@ -124,7 +124,9 @@ impl Frapi {
 
     pub fn run() {
         let frapi_app = Self::new();
-        let viewport = ViewportBuilder::default();
+        let viewport = ViewportBuilder::default()
+            .with_inner_size([1024.0, 600.])
+            .with_min_inner_size([1024.0, 600.]);
 
         let options = NativeOptions {
             viewport,
@@ -146,6 +148,7 @@ impl App for Frapi {
     }
 }
 
-fn main() {
+#[tokio::main]
+async fn main() {
     Frapi::run();
 }

@@ -1,6 +1,6 @@
 use egui::{Color32, Frame, Margin, Ui};
 
-use crate::{state::client::request_data_model::Method, ui::theme::FrapiTheme};
+use crate::{state::client::request::Method, ui::theme::FrapiTheme};
 
 pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new()

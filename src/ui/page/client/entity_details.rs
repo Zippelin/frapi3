@@ -27,7 +27,11 @@ impl EntityDetails {
     }
 
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
-        self.settings_panel.update(ui, state, theme);
-        self.responses_panel.update(ui, state, theme);
+        if state.data().client().selected_is_folder() {
+            self.settings_panel.update(ui, state, theme);
+        } else if state.data().client().selected_is_request() {
+            self.settings_panel.update(ui, state, theme);
+            self.responses_panel.update(ui, state, theme);
+        }
     }
 }

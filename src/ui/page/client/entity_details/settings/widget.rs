@@ -1,34 +1,35 @@
 use egui::{
     Align, ComboBox, CornerRadius, CursorIcon, FontFamily, FontId, FontSelection, Frame, Grid,
-    Layout, Margin, Pos2, Response, RichText, ScrollArea, Separator, Shape, Stroke, TextEdit, Ui,
-    vec2,
+    Layout, Margin, Pos2, Response, RichText, Separator, Shape, Stroke, TextEdit, Ui, vec2,
 };
+use egui::{Label, ScrollArea};
 
-use crate::ui::page::client::entity_details::settings::build_textedit;
-use crate::ui::page::client::entity_details::settings::widget::builder::build_header_row_add;
-use crate::ui::page::client::entity_details::settings::widget::builder::build_header_row_delete;
-use crate::ui::page::client::entity_details::settings::widget::builder::build_header_textedit;
-use crate::ui::page::client::entity_details::settings::widget::style::setup_settings_selector;
-use crate::ui::page::client::entity_details::settings::widget::style::{
-    setup_headers_delete, setup_headers_textedit,
-};
 use crate::{
     state::{
         actions::FrapiAction,
         client::{
             Entity, EntityKind, NodeId, SelectedRequestEntitySettings,
-            request_data_model::{Authentication, Method, RequestEntityData},
+            SelectedRequestEntitySettingsBody,
+            request::{Authentication, Method, RequestEntityData},
         },
     },
     ui::{
         page::client::{
-            entity_details::settings::widget::{
-                builder::{
-                    build_breadcrumb_item, build_header_label, build_settings_selector_button,
-                },
-                style::{
-                    setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
-                    setup_name_text_edit,
+            entity_details::settings::{
+                build_textedit,
+                widget::{
+                    builder::{
+                        build_breadcrumb_item, build_formatter, build_header_label,
+                        build_header_row_add, build_header_row_delete, build_header_textedit,
+                        build_settings_selector_body_button, build_settings_selector_button,
+                        build_textedit_settings_body_multiline,
+                    },
+                    style::{
+                        setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
+                        setup_formatter, setup_headers_delete, setup_headers_textedit,
+                        setup_name_text_edit, setup_settings_body_selector,
+                        setup_settings_body_textedit, setup_settings_selector,
+                    },
                 },
             },
             widget::get_method_colors,
@@ -104,7 +105,7 @@ pub fn draw_entity_name(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) ->
             .margin(Margin::same(12))
             .text_color(theme.style().color().text().primary())
             .font(FontSelection::FontId(FontId::new(
-                18.,
+                16.,
                 FontFamily::Name(theme.style().font().syne_bold().into()),
             )))
             .background_color(theme.style().color().panel().elevated()),
@@ -170,7 +171,7 @@ pub fn draw_settings_selector(
     let mut click_result = None;
 
     ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
-        setup_settings_selector(ui, theme);
+        setup_settings_body_selector(ui, theme);
 
         let auth_response = ui.add_sized(
             vec2(75., 36.),
@@ -257,58 +258,60 @@ pub fn draw_authentication_settings(
 
     ui.add_space(10.);
 
-    setup_drop_down(ui, theme);
+    ScrollArea::vertical().show(ui, |ui| {
+        setup_drop_down(ui, theme);
 
-    let old_authentication = entity.authentication.to_string();
+        let old_authentication = entity.authentication.to_string();
 
-    ComboBox::from_id_salt("request-settings-authentication-list")
-        .selected_text(
-            RichText::new(format!(
-                "{}",
-                entity.authentication.to_string().to_uppercase()
-            ))
-            .color(theme.style().color().text().primary())
-            .size(12.)
-            .family(FontFamily::Name(
-                theme.style().font().jb_mono_regular().into(),
-            )),
-        )
-        .width(ui.available_width() / 2.)
-        .popup_style(setup_drop_down_popup(theme))
-        .show_ui(ui, |ui| {
-            ui.selectable_value(
-                &mut entity.authentication,
-                Authentication::none(),
-                RichText::new("None".to_uppercase()),
-            );
-            ui.selectable_value(
-                &mut entity.authentication,
-                Authentication::default_basic(),
-                RichText::new("Basic".to_uppercase()),
-            );
-            ui.selectable_value(
-                &mut entity.authentication,
-                Authentication::default_bearer(),
-                RichText::new("Bearer".to_uppercase()),
-            );
-        });
+        ComboBox::from_id_salt("request-settings-authentication-list")
+            .selected_text(
+                RichText::new(format!(
+                    "{}",
+                    entity.authentication.to_string().to_uppercase()
+                ))
+                .color(theme.style().color().text().primary())
+                .size(12.)
+                .family(FontFamily::Name(
+                    theme.style().font().jb_mono_regular().into(),
+                )),
+            )
+            .width(ui.available_width() / 2.)
+            .popup_style(setup_drop_down_popup(theme))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(
+                    &mut entity.authentication,
+                    Authentication::none(),
+                    RichText::new("None".to_uppercase()),
+                );
+                ui.selectable_value(
+                    &mut entity.authentication,
+                    Authentication::default_basic(),
+                    RichText::new("Basic".to_uppercase()),
+                );
+                ui.selectable_value(
+                    &mut entity.authentication,
+                    Authentication::default_bearer(),
+                    RichText::new("Bearer".to_uppercase()),
+                );
+            });
 
-    // Register changes for Auth drop down change
-    if old_authentication != entity.authentication.to_string()
-        && !actions.contains(&FrapiAction::SelectedAsChanged)
-    {
-        actions.push(FrapiAction::SelectedAsChanged);
-    }
-
-    ui.add_space(10.);
-
-    match &mut entity.authentication {
-        Authentication::None => {}
-        Authentication::Bearer(token) => draw_authentication_bearer(token, ui, theme, actions),
-        Authentication::Basic { login, password } => {
-            draw_authentication_basic(login, password, ui, theme, actions)
+        // Register changes for Auth drop down change
+        if old_authentication != entity.authentication.to_string()
+            && !actions.contains(&FrapiAction::SelectedAsChanged)
+        {
+            actions.push(FrapiAction::SelectedAsChanged);
         }
-    }
+
+        ui.add_space(10.);
+
+        match &mut entity.authentication {
+            Authentication::None => {}
+            Authentication::Bearer(token) => draw_authentication_bearer(token, ui, theme, actions),
+            Authentication::Basic { login, password } => {
+                draw_authentication_basic(login, password, ui, theme, actions)
+            }
+        }
+    });
 }
 
 pub fn draw_authentication_basic(
@@ -372,18 +375,20 @@ pub fn draw_header_settings(
 ) {
     let available_width = ui.available_width();
     ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+        ui.style_mut().spacing.item_spacing = vec2(0., 0.);
         let mut corner_radius = CornerRadius::default();
         corner_radius.ne = 6;
         corner_radius.nw = 6;
         corner_radius.se = 0;
         corner_radius.sw = 0;
 
+        // Headers of table
         Frame::new()
             .fill(theme.style().color().panel().overlay())
             .inner_margin(Margin::same(1))
             .corner_radius(corner_radius)
             .show(ui, |ui| {
-                Grid::new("request-entity-headers")
+                Grid::new("request-entity-headers-labels")
                     .spacing(vec2(1., 1.))
                     .show(ui, |ui| {
                         let first_column_width = available_width / 2.;
@@ -409,46 +414,222 @@ pub fn draw_header_settings(
                             });
 
                         ui.end_row();
+                    });
+            });
 
-                        for (i, (header_key, header_value)) in
-                            &mut entity.headers.iter_mut().enumerate()
-                        {
+        // Content of table
+        ScrollArea::vertical().show(ui, |ui| {
+            Frame::new()
+                .fill(theme.style().color().panel().overlay())
+                .inner_margin(Margin::same(1))
+                .corner_radius(CornerRadius::ZERO)
+                .show(ui, |ui| {
+                    Grid::new("request-entity-headers-content")
+                        .spacing(vec2(1., 1.))
+                        .show(ui, |ui| {
+                            let first_column_width = available_width / 2.;
+                            let second_column_width = (available_width / 2.) - 36.;
+                            setup_headers_textedit(ui, theme);
+
+                            for (i, (header_key, header_value)) in
+                                &mut entity.headers.iter_mut().enumerate()
+                            {
+                                ui.add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_textedit(header_key, theme),
+                                );
+                                ui.add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_textedit(header_value, theme),
+                                );
+
+                                setup_headers_delete(ui, theme);
+                                if ui
+                                    .add_sized(vec2(26., 26.), build_header_row_delete(theme))
+                                    .clicked()
+                                {
+                                    actions.push(FrapiAction::DeleteRequestHeader(i));
+                                };
+                                ui.end_row();
+                            }
+
                             ui.add_sized(
                                 vec2(first_column_width, 26.),
-                                build_header_textedit(header_key, theme),
+                                build_header_textedit(&mut entity.headers_new_line.0, theme),
                             );
                             ui.add_sized(
                                 vec2(second_column_width, 26.),
-                                build_header_textedit(header_value, theme),
+                                build_header_textedit(&mut entity.headers_new_line.1, theme),
                             );
 
-                            setup_headers_delete(ui, theme);
                             if ui
-                                .add_sized(vec2(26., 26.), build_header_row_delete(theme))
+                                .add_sized(vec2(26., 26.), build_header_row_add(theme))
                                 .clicked()
                             {
-                                actions.push(FrapiAction::DeleteRequestHeader(i));
+                                actions.push(FrapiAction::AddRequestHeader);
                             };
                             ui.end_row();
-                        }
-
-                        ui.add_sized(
-                            vec2(first_column_width, 26.),
-                            build_header_textedit(&mut entity.headers_new_line.0, theme),
-                        );
-                        ui.add_sized(
-                            vec2(second_column_width, 26.),
-                            build_header_textedit(&mut entity.headers_new_line.1, theme),
-                        );
-
-                        if ui
-                            .add_sized(vec2(26., 26.), build_header_row_add(theme))
-                            .clicked()
-                        {
-                            actions.push(FrapiAction::AddRequestHeader);
-                        };
-                        ui.end_row();
-                    });
-            })
+                        });
+                })
+        });
     });
+}
+
+pub fn draw_body_settings(
+    entity: &mut RequestEntityData,
+    selected_body_part: SelectedRequestEntitySettingsBody,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    ui.add(build_header_label("Request body".to_uppercase(), theme));
+
+    let mut corner = CornerRadius::default();
+    corner.ne = 6;
+    corner.nw = 6;
+
+    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    Frame::new()
+        .fill(theme.style().color().panel().base())
+        .corner_radius(corner)
+        .inner_margin(Margin::same(5))
+        .show(ui, |ui| {
+            ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+                setup_settings_selector(ui, theme);
+
+                ui.add_space(5.);
+                if ui
+                    .add_sized(
+                        vec2(70., 30.),
+                        build_settings_selector_body_button(
+                            "JSON",
+                            selected_body_part == SelectedRequestEntitySettingsBody::Json,
+                            theme,
+                        ),
+                    )
+                    .clicked()
+                {
+                    actions.push(FrapiAction::SwitchRequestSettingsBody(
+                        SelectedRequestEntitySettingsBody::Json,
+                    ));
+                };
+
+                if ui
+                    .add_sized(
+                        vec2(70., 30.),
+                        build_settings_selector_body_button(
+                            "XML",
+                            selected_body_part == SelectedRequestEntitySettingsBody::Xml,
+                            theme,
+                        ),
+                    )
+                    .clicked()
+                {
+                    actions.push(FrapiAction::SwitchRequestSettingsBody(
+                        SelectedRequestEntitySettingsBody::Xml,
+                    ));
+                };
+
+                if ui
+                    .add_sized(
+                        vec2(70., 30.),
+                        build_settings_selector_body_button(
+                            "Form Data",
+                            selected_body_part == SelectedRequestEntitySettingsBody::FormData,
+                            theme,
+                        ),
+                    )
+                    .clicked()
+                {
+                    actions.push(FrapiAction::SwitchRequestSettingsBody(
+                        SelectedRequestEntitySettingsBody::FormData,
+                    ));
+                };
+
+                if ui
+                    .add_sized(
+                        vec2(70., 30.),
+                        build_settings_selector_body_button(
+                            "Raw",
+                            selected_body_part == SelectedRequestEntitySettingsBody::Raw,
+                            theme,
+                        ),
+                    )
+                    .clicked()
+                {
+                    actions.push(FrapiAction::SwitchRequestSettingsBody(
+                        SelectedRequestEntitySettingsBody::Raw,
+                    ));
+                };
+
+                ui.add_space(ui.available_width() - 90.);
+
+                setup_formatter(ui, theme);
+                ui.add_sized(vec2(70., 30.), build_formatter(theme));
+
+                ui.add_space(ui.available_width());
+            })
+        });
+
+    ScrollArea::vertical().show(ui, |ui| match selected_body_part {
+        SelectedRequestEntitySettingsBody::FormData => {
+            // TODO: add real FormData table
+            setup_settings_body_textedit(ui, theme);
+            ui.add_sized(
+                vec2(ui.available_width(), 300.),
+                build_textedit_settings_body_multiline(&mut entity.body.json, theme),
+            );
+        }
+        SelectedRequestEntitySettingsBody::Json => {
+            setup_settings_body_textedit(ui, theme);
+            if ui
+                .add_sized(
+                    vec2(ui.available_width(), 300.),
+                    build_textedit_settings_body_multiline(&mut entity.body.json, theme),
+                )
+                .changed()
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            };
+        }
+        SelectedRequestEntitySettingsBody::Xml => {
+            setup_settings_body_textedit(ui, theme);
+            if ui
+                .add_sized(
+                    vec2(ui.available_width(), 300.),
+                    build_textedit_settings_body_multiline(&mut entity.body.xml, theme),
+                )
+                .changed()
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            };
+        }
+        SelectedRequestEntitySettingsBody::Raw => {
+            setup_settings_body_textedit(ui, theme);
+            if ui
+                .add_sized(
+                    vec2(ui.available_width(), 300.),
+                    build_textedit_settings_body_multiline(&mut entity.body.raw, theme),
+                )
+                .changed()
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            };
+        }
+    });
+}
+
+pub fn draw_request_settings(
+    entity: &mut RequestEntityData,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    let _ = actions;
+    let _ = theme;
+    let _ = entity;
+    ui.add(Label::new("Settings tab. To be developed"));
 }

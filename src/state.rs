@@ -1,6 +1,6 @@
 use crate::{
     state::{
-        actions::FrapiAction,
+        actions::{DebugLevel, DebugMessage, FrapiAction},
         client::{ClientState, NodeId, SelectedRequestEntitySettings},
         server::ServerState,
         theme::SelectedTheme,
@@ -20,6 +20,7 @@ pub struct FrapiState {
     pub selected_theme: SelectedTheme,
     data: PageData,
     actions: Vec<FrapiAction>,
+    log: Vec<(DebugLevel, DebugMessage)>,
 }
 
 impl FrapiState {
@@ -29,6 +30,7 @@ impl FrapiState {
             selected_theme: SelectedTheme::Dark,
             data: PageData::new(),
             actions: vec![],
+            log: vec![],
         }
     }
 
@@ -96,6 +98,23 @@ impl FrapiState {
         self.actions.extend(actions);
     }
 
+    pub fn log(&self) -> &Vec<(DebugLevel, DebugMessage)> {
+        &self.log
+    }
+
+    pub fn log_clear(&mut self) {
+        self.log.clear();
+    }
+
+    pub fn log_clear_level(&mut self, level: DebugLevel) {
+        self.log = self
+            .log
+            .iter()
+            .filter(|(l, _)| *l == level)
+            .map(|el| el.clone())
+            .collect();
+    }
+
     // Process all actions stored
     // TODO: add all cases for all pages
     pub fn process_actions(&mut self) {
@@ -123,7 +142,15 @@ impl FrapiState {
                 },
                 FrapiAction::SaveSelected => {}
                 FrapiAction::SaveAll => {}
-                FrapiAction::CancelSelected => {}
+                FrapiAction::CancelSelected => match self.selected_page {
+                    FrapiPages::Client => {
+                        self.data_mut().cancel_client_selected_changes();
+                    }
+                    FrapiPages::Server => {
+                        self.data_mut().cancel_server_selected_changes();
+                    }
+                    FrapiPages::Settings => {}
+                },
                 FrapiAction::CancelAll => {}
                 FrapiAction::SwitchRequestSettings(selected_request_entity_settings) => {
                     self.data_mut()
@@ -179,6 +206,101 @@ impl FrapiState {
                         None => {}
                     }
                 }
+
+                FrapiAction::SwitchRequestSettingsBody(selected_request_entity_settings_body) => {
+                    self.data_mut()
+                        .client_mut()
+                        .select_entity_settings_body(selected_request_entity_settings_body);
+                }
+
+                FrapiAction::SelectedFormatBody(selected_request_entity_settings_body) => {
+                    let selected = self.data_mut().client_mut().get_selected_entity_mut();
+                    match selected {
+                        Some((_, entity)) => match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                match selected_request_entity_settings_body {
+                                    client::SelectedRequestEntitySettingsBody::Json => {
+                                        match editable_entity.draft_mut() {
+                                            Some(entity) => {
+                                                // TODO: add parse. Add error aller action
+                                            }
+                                            None => {}
+                                        }
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Xml => {
+                                        match editable_entity.draft_mut() {
+                                            Some(entity) => {
+                                                // TODO: add parse. Add error aller action
+                                            }
+                                            None => {}
+                                        }
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Raw => {}
+                                    client::SelectedRequestEntitySettingsBody::FormData => {}
+                                }
+                            }
+                            client::EntityKind::Websocket(editable_entity) => {
+                                match selected_request_entity_settings_body {
+                                    client::SelectedRequestEntitySettingsBody::Json => {
+                                        match editable_entity.draft_mut() {
+                                            Some(entity) => {
+                                                // TODO: add parse. Add error aller action
+                                            }
+                                            None => {}
+                                        }
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Xml => {
+                                        match editable_entity.draft_mut() {
+                                            Some(entity) => {
+                                                // TODO: add parse. Add error aller action
+                                            }
+                                            None => {}
+                                        }
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Raw => {}
+                                    client::SelectedRequestEntitySettingsBody::FormData => {}
+                                }
+                            }
+                            client::EntityKind::Folder(editable_entity) => {}
+                        },
+                        None => {}
+                    }
+                }
+                FrapiAction::ThrowDebug((debug_level, debug_message)) => {
+                    self.log.push((debug_level, debug_message));
+                }
+                FrapiAction::StartSelectedClient => match self.selected_page {
+                    FrapiPages::Client => {
+                        match self.data_mut().client_mut().get_selected_entity_mut() {
+                            Some((_, entity)) => entity.send(),
+                            None => {}
+                        }
+                    }
+                    // TODO: redo for real server case.
+                    FrapiPages::Server => {
+                        match self.data_mut().server_mut().get_selected_entity() {
+                            Some((_, _)) => {}
+                            None => {}
+                        }
+                    }
+                    FrapiPages::Settings => {}
+                },
+                FrapiAction::StopSelectedClient => match self.selected_page {
+                    FrapiPages::Client => {
+                        match self.data_mut().client_mut().get_selected_entity_mut() {
+                            Some((_, entity)) => entity.stop(),
+                            None => {}
+                        }
+                    }
+                    // TODO: redo for real server case.
+                    FrapiPages::Server => {
+                        match self.data_mut().server_mut().get_selected_entity() {
+                            Some((_, _)) => {}
+                            None => {}
+                        }
+                    }
+                    FrapiPages::Settings => {}
+                },
             }
         }
     }
@@ -211,5 +333,22 @@ impl PageData {
 
     pub fn server(&self) -> &ServerState {
         &self.server
+    }
+
+    pub fn cancel_client_selected_changes(&mut self) {
+        match &mut self.client_mut().get_selected_entity_mut() {
+            Some((_, entity)) => {
+                entity.kind.cancel();
+                entity.as_unchanged();
+            }
+            None => {}
+        }
+    }
+
+    pub fn cancel_server_selected_changes(&mut self) {
+        //    match &mut self.client_mut().get_selected_entity_mut(){
+        //     Some((_,entity)) => entity.kind.cancel(),
+        //     None => {},
+        //        }
     }
 }

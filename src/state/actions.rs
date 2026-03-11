@@ -1,4 +1,6 @@
-use crate::state::client::{NodeId, SelectedRequestEntitySettings};
+use crate::state::client::{
+    NodeId, SelectedRequestEntitySettings, SelectedRequestEntitySettingsBody,
+};
 
 /// All available actions for be executed after UI redraw
 #[derive(PartialEq, Clone, Debug)]
@@ -12,7 +14,26 @@ pub enum FrapiAction {
     CancelSelected,
     CancelAll,
     SwitchRequestSettings(SelectedRequestEntitySettings),
+    SwitchRequestSettingsBody(SelectedRequestEntitySettingsBody),
+    SelectedFormatBody(SelectedRequestEntitySettingsBody),
     SelectedAsChanged,
     DeleteRequestHeader(usize),
     AddRequestHeader,
+    ThrowDebug((DebugLevel, DebugMessage)),
+    StartSelectedClient,
+    StopSelectedClient,
+}
+
+#[derive(PartialEq, Clone, Debug)]
+pub enum DebugLevel {
+    Info,
+    Success,
+    Error,
+    Warning,
+}
+
+#[derive(PartialEq, Clone, Debug)]
+pub struct DebugMessage {
+    time: String,
+    message: String,
 }

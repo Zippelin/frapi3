@@ -7,6 +7,8 @@ pub struct RequestEntityData {
     pub method: Method,
     pub authentication: Authentication,
     pub headers: Vec<(String, String)>,
+    pub body: RequestBody,
+    /// Temp field, not for storing
     pub headers_new_line: (String, String),
 }
 
@@ -64,6 +66,36 @@ impl Display for Authentication {
                 login: _,
                 password: _,
             } => write!(f, "Basic"),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RequestBody {
+    pub raw: String,
+    pub json: String,
+    pub xml: String,
+    pub form_data: Vec<(String, String)>,
+}
+
+impl RequestBody {
+    pub fn new(raw: String, json: String, xml: String, form_data: Vec<(String, String)>) -> Self {
+        Self {
+            raw,
+            json,
+            xml,
+            form_data,
+        }
+    }
+}
+
+impl Default for RequestBody {
+    fn default() -> Self {
+        Self {
+            raw: Default::default(),
+            json: Default::default(),
+            xml: Default::default(),
+            form_data: Default::default(),
         }
     }
 }

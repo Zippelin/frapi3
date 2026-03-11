@@ -72,6 +72,31 @@ pub fn build_textedit<'a>(
     textedit
 }
 
+pub fn build_textedit_multiline<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
+    TextEdit::multiline(text)
+        .margin(Margin::same(12))
+        .text_color(theme.style().color().text().primary())
+        .font(FontSelection::FontId(FontId::new(
+            12.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )))
+        .background_color(theme.style().color().panel().overlay())
+}
+
+pub fn build_textedit_settings_body_multiline<'a>(
+    text: &'a mut String,
+    theme: &'a FrapiTheme,
+) -> TextEdit<'a> {
+    TextEdit::multiline(text)
+        .margin(Margin::same(12))
+        .text_color(theme.style().color().accents().green())
+        .font(FontSelection::FontId(FontId::new(
+            12.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )))
+        .background_color(theme.style().color().panel().overlay())
+}
+
 pub fn build_play_button(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
         RichText::new(theme.icon().play())
@@ -100,6 +125,33 @@ pub fn build_settings_selector_button<'a>(
     .fill(Color32::TRANSPARENT)
 }
 
+/// Button for Request Settings Selector
+pub fn build_settings_selector_body_button<'a>(
+    name: &'a str,
+    is_selected: bool,
+    theme: &'a FrapiTheme,
+) -> Button<'a> {
+    let mut button = Button::selectable(
+        is_selected,
+        RichText::new(name)
+            .family(FontFamily::Name(
+                theme.style().font().dm_sans_regular().into(),
+            ))
+            .size(10.),
+    )
+    .fill(Color32::TRANSPARENT)
+    .corner_radius(CornerRadius::same(6));
+    if is_selected {
+        button = button
+            .fill(theme.style().clone().color().accents().blue_bg())
+            .stroke(Stroke::new(
+                1.,
+                theme.style().clone().color().accents().blue(),
+            ));
+    };
+    button
+}
+
 pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)
@@ -126,6 +178,11 @@ pub fn build_header_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) ->
 pub fn build_header_row_delete(theme: &'_ FrapiTheme) -> Button<'_> {
     let _ = theme;
     Button::new(RichText::new("x")).corner_radius(CornerRadius::ZERO)
+}
+
+pub fn build_formatter(theme: &'_ FrapiTheme) -> Button<'_> {
+    let _ = theme;
+    Button::new(RichText::new("Format").size(12.))
 }
 
 pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {

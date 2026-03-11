@@ -6,7 +6,7 @@ use egui::{
 use crate::{
     state::{
         FrapiState,
-        client::{EntityKind, NodeId, request_data_model::Method},
+        client::{EntityKind, NodeId, request::Method},
     },
     ui::{
         page::client::{
@@ -57,14 +57,21 @@ fn draw_entity_item(
     state: &mut FrapiState,
     theme: &FrapiTheme,
 ) -> Option<(Response, Option<Response>)> {
-    let entity = state.data().client().tree().get_node(id)?.clone();
+    let selected_key = state.data().client().selected_entity_key().clone();
+
+    let entity = state.data_mut().client_mut().tree_mut().get_node_mut(id)?;
+
+    // Try receive responses from worker.
+    entity.try_recv();
+
+    let entity = entity.clone();
 
     match &entity.kind {
         EntityKind::Request(editable_entity) => {
             let response = draw_entity_request(
                 editable_entity.original().name.clone(),
                 editable_entity.original().method.clone(),
-                *state.data().client().selected_entity_key() == Some(id),
+                selected_key == Some(id),
                 theme,
                 ui,
             );
@@ -78,7 +85,7 @@ fn draw_entity_item(
             let (header_response, delete_button_response) = draw_entity_folder_header(
                 &mut collapsing_state,
                 editable_entity.original().name.clone(),
-                *state.data().client().selected_entity_key() == Some(id),
+                selected_key == Some(id),
                 theme,
                 ui,
             );

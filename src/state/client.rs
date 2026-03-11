@@ -1,8 +1,14 @@
 use slotmap::{DefaultKey, SlotMap};
 
-use crate::state::client::request_data_model::{Authentication, Method, RequestEntityData};
+use crate::state::client::{
+    request::{Authentication, Method, RequestBody, RequestEntityData},
+    response::ResponseEntityData,
+    worker::EntityWorker,
+};
 
-pub mod request_data_model;
+pub mod request;
+pub mod response;
+mod worker;
 
 pub type NodeId = DefaultKey;
 
@@ -10,15 +16,17 @@ pub struct ClientState {
     tree: Tree,
     selected_entity_key: Option<NodeId>,
     selected_entity_settings: SelectedRequestEntitySettings,
+    selected_entity_settings_body: SelectedRequestEntitySettingsBody,
 }
 
 impl ClientState {
     pub fn new() -> Self {
-        // TODO: remove mock data
+        // TODO: remove mock data Tree::mock_data()
         Self {
             tree: Tree::mock_data(),
             selected_entity_key: None,
             selected_entity_settings: SelectedRequestEntitySettings::Headers,
+            selected_entity_settings_body: SelectedRequestEntitySettingsBody::Raw,
         }
     }
 
@@ -60,6 +68,28 @@ impl ClientState {
 
     pub fn select_entity_settings(&mut self, val: SelectedRequestEntitySettings) {
         self.selected_entity_settings = val
+    }
+
+    pub fn get_selected_entity_settings_body(&self) -> &SelectedRequestEntitySettingsBody {
+        &self.selected_entity_settings_body
+    }
+
+    pub fn select_entity_settings_body(&mut self, val: SelectedRequestEntitySettingsBody) {
+        self.selected_entity_settings_body = val
+    }
+
+    pub fn selected_is_request(&self) -> bool {
+        match self.get_selected_entity() {
+            Some((_, entity)) => entity.kind.is_request(),
+            None => false,
+        }
+    }
+
+    pub fn selected_is_folder(&self) -> bool {
+        match self.get_selected_entity() {
+            Some((_, entity)) => entity.kind.is_folder(),
+            None => false,
+        }
     }
 }
 
@@ -114,6 +144,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers1,
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
 
         let req_01 = tree
@@ -132,6 +163,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers2,
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_02 = tree
             .nodes
@@ -157,6 +189,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers3,
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_03 = tree
             .nodes
@@ -172,6 +205,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers4,
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_04 = tree
             .nodes
@@ -184,6 +218,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_05 = tree
             .nodes
@@ -204,6 +239,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers5,
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_06 = tree
             .nodes
@@ -224,6 +260,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_07 = tree
             .nodes
@@ -236,6 +273,7 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
+            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
         };
         let req_08 = tree
             .nodes
@@ -256,6 +294,9 @@ pub struct Entity {
     parent: Option<NodeId>,
     children: Vec<NodeId>,
     is_changed: bool,
+    worker: EntityWorker,
+    is_busy: bool,
+    pub responses: Vec<ResponseEntityData>,
 }
 
 impl Entity {
@@ -265,14 +306,33 @@ impl Entity {
             parent,
             children: vec![],
             is_changed: false,
+            worker: EntityWorker::for_request(),
+            is_busy: false,
+            responses: vec![],
         }
     }
+
+    pub fn websocket(data: WebsocketEntityData, parent: Option<NodeId>) -> Self {
+        Self {
+            kind: EntityKind::websocket(data),
+            parent,
+            children: vec![],
+            is_changed: false,
+            worker: EntityWorker::for_websocket(),
+            is_busy: false,
+            responses: vec![],
+        }
+    }
+
     pub fn folder(name: String, description: String, parent: Option<NodeId>) -> Self {
         Self {
             kind: EntityKind::folder(name, description),
             parent,
             children: vec![],
             is_changed: false,
+            worker: EntityWorker::None,
+            is_busy: false,
+            responses: vec![],
         }
     }
 
@@ -299,6 +359,52 @@ impl Entity {
     pub fn as_unchanged(&mut self) {
         self.is_changed = false
     }
+
+    pub fn is_busy(&self) -> bool {
+        self.is_busy
+    }
+
+    pub fn start(&mut self) {
+        self.worker.start();
+        self.is_busy = true;
+    }
+
+    pub fn send(&mut self) {
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
+            EntityKind::Request(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_request(data.clone())
+                }
+            }
+            EntityKind::Websocket(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_websocket(data.clone())
+                }
+            }
+            EntityKind::Folder(_) => {}
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.worker.stop();
+        self.is_busy = false;
+    }
+
+    pub fn try_recv(&mut self) {
+        if self.kind.is_request() {
+            match self.worker.recv() {
+                Some(response) => {
+                    self.responses.push(response);
+                    self.is_busy = false
+                }
+                None => {}
+            }
+        }
+        // TODO: add for websocket
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -317,8 +423,7 @@ impl EntityKind {
         Self::Folder(EditableEntity::new(data))
     }
 
-    pub fn websocket(name: String, url: String) -> Self {
-        let data = WebsocketEntityData { name, url };
+    pub fn websocket(data: WebsocketEntityData) -> Self {
         Self::Websocket(EditableEntity::new(data))
     }
 
@@ -398,6 +503,14 @@ impl EntityKind {
             _ => None,
         }
     }
+
+    pub fn cancel(&mut self) {
+        match self {
+            EntityKind::Request(editable_entity) => editable_entity.cancel(),
+            EntityKind::Websocket(editable_entity) => editable_entity.cancel(),
+            EntityKind::Folder(editable_entity) => editable_entity.cancel(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -466,4 +579,13 @@ pub enum SelectedRequestEntitySettings {
     Headers,
     Body,
     Settings,
+}
+
+/// Selected Entity partition to edit
+#[derive(Clone, Debug, PartialEq)]
+pub enum SelectedRequestEntitySettingsBody {
+    Json,
+    Xml,
+    Raw,
+    FormData,
 }
