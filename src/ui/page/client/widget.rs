@@ -9,9 +9,7 @@ pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
 }
 
 pub fn panel_center_frame_surface(theme: &FrapiTheme) -> Frame {
-    Frame::new()
-        .fill(theme.style().color().panel().elevated())
-        .inner_margin(Margin::same(10))
+    Frame::new().fill(theme.style().color().panel().elevated())
 }
 
 pub fn invisible_spacer(ui: &mut Ui) {

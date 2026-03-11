@@ -13,4 +13,6 @@ pub enum FrapiAction {
     CancelAll,
     SwitchRequestSettings(SelectedRequestEntitySettings),
     SelectedAsChanged,
+    DeleteRequestHeader(usize),
+    AddRequestHeader,
 }

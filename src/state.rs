@@ -140,6 +140,45 @@ impl FrapiState {
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
+                FrapiAction::DeleteRequestHeader(id) => {
+                    match self.data_mut().client_mut().get_selected_entity_mut() {
+                        Some((_entity_key, entity)) => match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                match editable_entity.draft_mut() {
+                                    Some(request_entity) => {
+                                        request_entity.headers.remove(id);
+                                        entity.as_changed();
+                                    }
+                                    None => {}
+                                }
+                            }
+                            _ => {}
+                        },
+                        None => {}
+                    }
+                }
+                FrapiAction::AddRequestHeader => {
+                    match self.data_mut().client_mut().get_selected_entity_mut() {
+                        Some((_entity_key, entity)) => match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                match editable_entity.draft_mut() {
+                                    Some(request_entity) => {
+                                        request_entity.headers.push((
+                                            request_entity.headers_new_line.0.clone(),
+                                            request_entity.headers_new_line.1.clone(),
+                                        ));
+                                        request_entity.headers_new_line.0.clear();
+                                        request_entity.headers_new_line.1.clear();
+                                        entity.as_changed();
+                                    }
+                                    None => {}
+                                }
+                            }
+                            _ => {}
+                        },
+                        None => {}
+                    }
+                }
             }
         }
     }

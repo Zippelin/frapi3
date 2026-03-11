@@ -6,6 +6,8 @@ pub struct RequestEntityData {
     pub url: String,
     pub method: Method,
     pub authentication: Authentication,
+    pub headers: Vec<(String, String)>,
+    pub headers_new_line: (String, String),
 }
 
 #[derive(Clone, Debug, PartialEq)]

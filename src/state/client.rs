@@ -98,22 +98,40 @@ impl Tree {
     fn mock_data() -> Self {
         let mut tree = Self::new();
 
+        let mut headers1 = vec![];
+        headers1.push(("Token".into(), "iam_cool_token".into()));
+        headers1.push(("X-SomeHeader".into(), "important data".into()));
+        headers1.push((
+            "X-SomeHeader--XX-data".into(),
+            "important data here to".into(),
+        ));
+        headers1.push(("time".into(), "<Datetime>".into()));
+
         let data = RequestEntityData {
             name: "yandex".into(),
             url: "ya.ru".into(),
             method: Method::Get,
             authentication: Authentication::Bearer("token".into()),
+            headers: headers1,
+            headers_new_line: ("".into(), "".into()),
         };
 
         let req_01 = tree
             .nodes
             .insert(Entity::request(data, Some(tree.root.clone())));
 
+        let mut headers2 = vec![];
+        headers2.push(("method".into(), "iGet".into()));
+        headers2.push(("browser".into(), "chrome".into()));
+        headers2.push(("time".into(), "<Datetime>".into()));
+
         let data = RequestEntityData {
             name: "mail".into(),
             url: "mail.ru".into(),
             method: Method::Post,
             authentication: Authentication::Bearer("token".into()),
+            headers: headers2,
+            headers_new_line: ("".into(), "".into()),
         };
         let req_02 = tree
             .nodes
@@ -128,21 +146,32 @@ impl Tree {
             Some(tree.root.clone()),
         ));
 
+        let mut headers3 = vec![];
+        headers3.push(("method".into(), "Post".into()));
+        headers3.push(("browser".into(), "firefox".into()));
+
         let data = RequestEntityData {
             name: "claude".into(),
             url: "claude.ai".into(),
             method: Method::Patch,
             authentication: Authentication::Bearer("token".into()),
+            headers: headers3,
+            headers_new_line: ("".into(), "".into()),
         };
         let req_03 = tree
             .nodes
             .insert(Entity::request(data, Some(folder_01.clone())));
+
+        let mut headers4 = vec![];
+        headers4.push(("important header".into(), "data here".into()));
 
         let data = RequestEntityData {
             name: "open ai".into(),
             url: "openai.ai".into(),
             method: Method::Get,
             authentication: Authentication::Bearer("token".into()),
+            headers: headers4,
+            headers_new_line: ("".into(), "".into()),
         };
         let req_04 = tree
             .nodes
@@ -153,6 +182,8 @@ impl Tree {
             url: "chatpgpt.ai".into(),
             method: Method::Put,
             authentication: Authentication::Bearer("token".into()),
+            headers: vec![],
+            headers_new_line: ("".into(), "".into()),
         };
         let req_05 = tree
             .nodes
@@ -163,11 +194,16 @@ impl Tree {
         tree.nodes[folder_01].children.push(req_04);
         tree.nodes[folder_01].children.push(req_05);
 
+        let mut headers5 = vec![];
+        headers5.push(("install data".into(), "CM autofill cmd suppor".into()));
+
         let data = RequestEntityData {
             name: "yaplakal".into(),
             url: "yaplakal.com".into(),
             method: Method::Get,
             authentication: Authentication::Bearer("token".into()),
+            headers: headers5,
+            headers_new_line: ("".into(), "".into()),
         };
         let req_06 = tree
             .nodes
@@ -186,6 +222,8 @@ impl Tree {
             url: "github.com".into(),
             method: Method::Delete,
             authentication: Authentication::Bearer("token".into()),
+            headers: vec![],
+            headers_new_line: ("".into(), "".into()),
         };
         let req_07 = tree
             .nodes
@@ -196,6 +234,8 @@ impl Tree {
             url: "stackoverflow.com".into(),
             method: Method::Get,
             authentication: Authentication::Bearer("token".into()),
+            headers: vec![],
+            headers_new_line: ("".into(), "".into()),
         };
         let req_08 = tree
             .nodes

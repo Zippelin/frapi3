@@ -1,0 +1,149 @@
+use egui::{Align, Color32, Frame, Layout, Margin, ScrollArea, TopBottomPanel, Ui, vec2};
+
+use crate::state::client::SelectedRequestEntitySettings;
+use crate::ui::page::client::entity_details::settings::widget::builder::{
+    build_play_button, build_textedit,
+};
+use crate::ui::page::client::entity_details::settings::widget::{
+    draw_authentication_settings, draw_header_settings, draw_settings_selector,
+};
+use crate::{
+    state::{FrapiState, actions::FrapiAction},
+    ui::{
+        page::client::entity_details::settings::widget::{
+            builder::build_parents_chain, draw_breadcrumbs, draw_entity_name, draw_method_combobox,
+            style::setup_url_text_edit,
+        },
+        theme::FrapiTheme,
+    },
+};
+mod widget;
+
+pub struct EntityDetailsSettings {}
+
+impl EntityDetailsSettings {
+    pub fn new() -> Self {
+        Self {}
+    }
+
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
+        TopBottomPanel::top("entity-details-settings")
+            .frame(
+                Frame::new()
+                    .fill(Color32::TRANSPARENT)
+                    .inner_margin(Margin::same(10)),
+            )
+            .show_separator_line(true)
+            .resizable(true)
+            .default_height(ui.available_height() / 2.)
+            .min_height(300.)
+            .max_height(ui.available_height() - 100.)
+            .show_inside(ui, |ui| {
+                // Setting all available height so we can drag splitter even when no content.
+                ui.set_min_height(ui.available_height());
+
+                let selected_entity_id = match state.data().client().selected_entity_key() {
+                    Some(val) => val.clone(),
+                    None => return,
+                };
+
+                let parents_chain = build_parents_chain(selected_entity_id, state);
+                let mut actions: Vec<FrapiAction> = vec![];
+
+                draw_breadcrumbs(parents_chain, ui, &mut actions, theme);
+
+                let entity = match state
+                    .data_mut()
+                    .client_mut()
+                    .tree_mut()
+                    .get_node_mut(selected_entity_id)
+                {
+                    Some(val) => val,
+                    None => return,
+                };
+
+                entity.kind.begin_edit();
+
+                if draw_entity_name(entity, ui, theme).changed() {
+                    actions.push(FrapiAction::SelectedAsChanged);
+                };
+
+                if entity.kind.is_request() {
+                    self.update_request_entity(ui, state, theme, &mut actions)
+                }
+
+                state.push_actions(actions);
+            });
+    }
+
+    /// Wrapper for Request Entity
+    fn update_request_entity(
+        &self,
+        ui: &mut Ui,
+        state: &mut FrapiState,
+        theme: &FrapiTheme,
+        actions: &mut Vec<FrapiAction>,
+    ) {
+        let currently_selected_settings =
+            state.data().client().get_selected_entity_settings().clone();
+
+        let (_, entity) = match state.data_mut().client_mut().get_selected_entity_mut() {
+            Some(val) => val,
+            None => return,
+        };
+
+        let request_entity = match entity.kind.request_draft_mut() {
+            Some(val) => val,
+            None => return,
+        };
+
+        ui.add_space(20.);
+        ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+            let old_selected_method = request_entity.method.clone();
+
+            draw_method_combobox(request_entity, ui, theme);
+
+            if old_selected_method != request_entity.method
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+
+            setup_url_text_edit(ui, theme);
+            if ui
+                .add_sized(
+                    vec2(ui.available_width() - 46., 36.),
+                    build_textedit(&mut request_entity.url, theme, None),
+                )
+                .changed()
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+
+            ui.add_sized(vec2(46., 36.), build_play_button(theme))
+        });
+
+        ui.add_space(10.);
+
+        // Draw Settings Selection and receiving new selection
+        let new_entity_settings = draw_settings_selector(&currently_selected_settings, ui, theme);
+
+        ui.add_space(10.);
+
+        ScrollArea::vertical().show(ui, |ui| match &currently_selected_settings {
+            SelectedRequestEntitySettings::Authentication => {
+                draw_authentication_settings(request_entity, ui, theme, actions)
+            }
+            SelectedRequestEntitySettings::Headers => {
+                draw_header_settings(request_entity, ui, theme, actions)
+            }
+            SelectedRequestEntitySettings::Body => {}
+            SelectedRequestEntitySettings::Settings => {}
+        });
+
+        if let Some(new_entity_settings) = new_entity_settings {
+            state.action_switch_request_settings(new_entity_settings);
+        };
+    }
+}
