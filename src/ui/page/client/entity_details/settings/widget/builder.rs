@@ -97,15 +97,25 @@ pub fn build_textedit_settings_body_multiline<'a>(
         .background_color(theme.style().color().panel().overlay())
 }
 
-pub fn build_play_button(theme: &'_ FrapiTheme) -> Button<'_> {
+pub fn build_play_button(theme: &'_ FrapiTheme, is_busy: bool) -> Button<'_> {
+    let fill = if is_busy {
+        theme.style().color().accents().blue_bg()
+    } else {
+        theme.style().color().accents().blue()
+    };
+    let icon = if is_busy {
+        theme.icon().stop()
+    } else {
+        theme.icon().play()
+    };
     Button::new(
-        RichText::new(theme.icon().play())
+        RichText::new(icon)
             .family(FontFamily::Name(
                 theme.style().font().jb_mono_regular().into(),
             ))
             .color(theme.style().color().text().primary()),
     )
-    .fill(theme.style().color().accents().blue())
+    .fill(fill)
 }
 
 /// Button for Request Settings Selector

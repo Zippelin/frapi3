@@ -1,6 +1,7 @@
 use egui::{
-    Align, Color32, FontFamily, FontId, InnerResponse, Layout, Response, Sense, Stroke, TextFormat,
-    Ui, UiBuilder, collapsing_header::CollapsingState, text::LayoutJob, vec2,
+    Align, Button, Color32, CornerRadius, FontFamily, FontId, Frame, InnerResponse, Layout, Margin,
+    Popup, Response, RichText, Sense, Stroke, TextFormat, Ui, UiBuilder,
+    collapsing_header::CollapsingState, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -11,8 +12,14 @@ use crate::{
     ui::{
         page::client::{
             entity_list::widget::{
-                builder::{build_delete_button, build_entity_generic, build_fold_button},
-                style::{setup_button_style, setup_fold_buttons},
+                builder::{
+                    build_add_menu_button, build_delete_button, build_entity_generic,
+                    build_fold_button, build_header_label, build_search_textedit,
+                },
+                style::{
+                    setup_button_style, setup_fold_buttons, setup_request_add_popup_style,
+                    setup_request_add_style, setup_textedit_search_style,
+                },
             },
             widget::get_method_colors,
         },
@@ -33,6 +40,22 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
         .get_node(root_id)
         .map(|root| root.children().to_vec())
         .unwrap_or_default();
+
+    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+        ui.add(build_header_label("Requests".to_uppercase(), theme));
+        ui.add_space(ui.available_width() - 20.);
+        setup_request_add_style(ui, theme);
+        draw_request_add(ui, state, theme);
+    });
+    ui.add_space(10.);
+
+    setup_textedit_search_style(ui, theme);
+    ui.add_sized(
+        vec2(ui.available_width(), 26.),
+        build_search_textedit(state.entity_filter_mut(), theme),
+    );
+
+    ui.add_space(5.);
 
     for entity_id in children {
         if let Some((selection_response, delete_button_response)) =
@@ -271,7 +294,7 @@ fn draw_entity_request(
     let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
 
     let selection_btn_width = if is_hovered {
-        ui.available_width() - 33.
+        ui.available_width() - 36.
     } else {
         ui.available_width()
     };
@@ -384,4 +407,65 @@ fn draw_entity_websocket(
     };
 
     (selection_response, delete_response)
+}
+
+pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiTheme) {
+    // ui.scope(|ui| {
+    //     setup_request_add_popup_style(ui, theme);
+    //     ui.menu_button(RichText::new("+").size(16.), |ui| {
+    //         if ui.button("Request").clicked() {
+    //             state.action_add_client_request();
+    //         };
+    //         if ui.button("Websocket").clicked() {
+    //             state.action_add_client_websocket();
+    //         };
+    //         if ui.button("Folder").clicked() {
+    //             state.action_add_client_folder();
+    //         };
+    //     })
+    // });
+
+    let add_button_response = ui.add_sized(vec2(20., 20.), Button::new("+"));
+
+    let popup_id = ui.make_persistent_id("add-entity");
+
+    Popup::from_toggle_button_response(&add_button_response)
+        .id(popup_id)
+        .frame(
+            Frame::default()
+                .inner_margin(Margin::same(10))
+                .fill(theme.style().color().panel().elevated())
+                .stroke(Stroke::new(1., theme.style().color().border().default()))
+                .corner_radius(CornerRadius::same(6)),
+        )
+        .show(|ui| {
+            setup_request_add_popup_style(ui, theme);
+            if ui
+                .add_sized(
+                    vec2(ui.available_width(), 20.),
+                    build_add_menu_button("Request", theme),
+                )
+                .clicked()
+            {
+                state.action_add_client_request();
+            };
+            if ui
+                .add_sized(
+                    vec2(ui.available_width(), 20.),
+                    build_add_menu_button("Websocket", theme),
+                )
+                .clicked()
+            {
+                state.action_add_client_websocket();
+            };
+            if ui
+                .add_sized(
+                    vec2(ui.available_width(), 20.),
+                    build_add_menu_button("Folder", theme),
+                )
+                .clicked()
+            {
+                state.action_add_client_folder();
+            };
+        });
 }

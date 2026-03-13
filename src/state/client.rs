@@ -102,7 +102,10 @@ pub struct Tree {
 impl Tree {
     pub fn new() -> Self {
         let mut nodes = SlotMap::new();
-        let root = nodes.insert(Entity::folder("root".into(), "root".into(), None));
+        let root = nodes.insert(Entity::folder(
+            FolderEntityData::new("root".into(), "root".into()),
+            None,
+        ));
         Self { nodes, root }
     }
 
@@ -123,6 +126,16 @@ impl Tree {
     }
     pub fn get_node(&self, node_id: NodeId) -> Option<&Entity> {
         self.nodes.get(node_id)
+    }
+    pub fn push_node(&mut self, node: Entity, parent_id: NodeId) -> NodeId {
+        let new_node_id = self.nodes.insert(node);
+        match self.get_node_mut(parent_id) {
+            Some(parent_node) => {
+                parent_node.children_mut().push(new_node_id);
+            }
+            None => {}
+        }
+        new_node_id
     }
 
     fn mock_data() -> Self {
@@ -173,8 +186,7 @@ impl Tree {
         tree.nodes[tree.root].children.push(req_02);
 
         let folder_01 = tree.nodes.insert(Entity::folder(
-            "ai sites".into(),
-            "ai sites we can use".into(),
+            FolderEntityData::new("ai sites".into(), "ai sites we can use".into()),
             Some(tree.root.clone()),
         ));
 
@@ -248,8 +260,7 @@ impl Tree {
         tree.nodes[tree.root].children.push(req_06);
 
         let folder_02 = tree.nodes.insert(Entity::folder(
-            "programming".into(),
-            "sites about programming".into(),
+            FolderEntityData::new("programming".into(), "sites about programming".into()),
             Some(tree.root.clone()),
         ));
 
@@ -305,7 +316,7 @@ impl Entity {
             kind: EntityKind::request(data),
             parent,
             children: vec![],
-            is_changed: false,
+            is_changed: true,
             worker: EntityWorker::for_request(),
             is_busy: false,
             responses: vec![],
@@ -317,19 +328,19 @@ impl Entity {
             kind: EntityKind::websocket(data),
             parent,
             children: vec![],
-            is_changed: false,
+            is_changed: true,
             worker: EntityWorker::for_websocket(),
             is_busy: false,
             responses: vec![],
         }
     }
 
-    pub fn folder(name: String, description: String, parent: Option<NodeId>) -> Self {
+    pub fn folder(data: FolderEntityData, parent: Option<NodeId>) -> Self {
         Self {
-            kind: EntityKind::folder(name, description),
+            kind: EntityKind::folder(data),
             parent,
             children: vec![],
-            is_changed: false,
+            is_changed: true,
             worker: EntityWorker::None,
             is_busy: false,
             responses: vec![],
@@ -405,6 +416,10 @@ impl Entity {
         }
         // TODO: add for websocket
     }
+
+    pub fn commit(&mut self) {
+        self.kind.commit()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -418,8 +433,7 @@ impl EntityKind {
     pub fn request(data: RequestEntityData) -> Self {
         Self::Request(EditableEntity::new(data))
     }
-    pub fn folder(name: String, description: String) -> Self {
-        let data = FolderEntityData { name, description };
+    pub fn folder(data: FolderEntityData) -> Self {
         Self::Folder(EditableEntity::new(data))
     }
 
@@ -511,6 +525,14 @@ impl EntityKind {
             EntityKind::Folder(editable_entity) => editable_entity.cancel(),
         }
     }
+
+    pub fn commit(&mut self) {
+        match self {
+            EntityKind::Request(editable_entity) => editable_entity.commit(),
+            EntityKind::Websocket(editable_entity) => editable_entity.commit(),
+            EntityKind::Folder(editable_entity) => editable_entity.commit(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -570,6 +592,24 @@ pub struct WebsocketEntityData {
 pub struct FolderEntityData {
     pub name: String,
     pub description: String,
+}
+
+impl Default for FolderEntityData {
+    fn default() -> Self {
+        Self {
+            name: "New folder".into(),
+            description: Default::default(),
+        }
+    }
+}
+
+impl FolderEntityData {
+    pub fn new(name: &str, description: &str) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+        }
+    }
 }
 
 /// Selected Entity partition to edit

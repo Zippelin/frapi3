@@ -22,6 +22,9 @@ pub enum FrapiAction {
     ThrowDebug((DebugLevel, DebugMessage)),
     StartSelectedClient,
     StopSelectedClient,
+    AddClientRequest,
+    AddClientFolder,
+    AddClientWebsocket,
 }
 
 #[derive(PartialEq, Clone, Debug)]

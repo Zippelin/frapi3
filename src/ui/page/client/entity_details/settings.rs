@@ -126,9 +126,11 @@ impl EntityDetailsSettings {
         theme: &FrapiTheme,
         actions: &mut Vec<FrapiAction>,
     ) {
+        // Currently active settings tab
         let currently_selected_settings =
             state.data().client().get_selected_entity_settings().clone();
 
+        // Currently active request Body tab
         let currently_selected_settings_body = state
             .data()
             .client()
@@ -140,6 +142,7 @@ impl EntityDetailsSettings {
             None => return,
         };
 
+        let entity_is_busy = entity.is_busy();
         let request_entity = match entity.kind.request_draft_mut() {
             Some(val) => val,
             None => return,
@@ -170,10 +173,14 @@ impl EntityDetailsSettings {
             }
 
             if ui
-                .add_sized(vec2(46., 36.), build_play_button(theme))
+                .add_sized(vec2(46., 36.), build_play_button(theme, entity_is_busy))
                 .clicked()
             {
-                actions.push(FrapiAction::StartSelectedClient);
+                if entity_is_busy {
+                    actions.push(FrapiAction::StopSelectedClient)
+                } else {
+                    actions.push(FrapiAction::StartSelectedClient)
+                };
             }
         });
 

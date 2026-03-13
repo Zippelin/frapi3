@@ -1,5 +1,6 @@
 use egui::{
-    Button, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, RichText, Ui, text::LayoutJob,
+    Button, Color32, ComboBox, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin,
+    Pos2, Rect, RichText, TextEdit, Ui, text::LayoutJob,
 };
 
 use crate::ui::theme::FrapiTheme;
@@ -52,4 +53,34 @@ pub fn build_delete_button<'a>(
     )
     .fill(fill)
     .corner_radius(CornerRadius::same(4))
+}
+
+pub fn build_search_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
+    TextEdit::singleline(text)
+        .margin(Margin::same(5))
+        .text_color(theme.style().color().text().primary())
+        .font(FontSelection::FontId(FontId::new(
+            10.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )))
+        .background_color(theme.style().color().panel().overlay())
+        .hint_text("Requests search...")
+}
+
+pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
+    Label::new(
+        RichText::new(text)
+            .color(theme.style().color().text().muted())
+            .family(FontFamily::Name(
+                theme.style().font().dm_sans_extrabold().into(),
+            ))
+            .size(11.),
+    )
+    .selectable(false)
+}
+
+pub fn build_add_menu_button<'a>(text: &'a str, theme: &'a FrapiTheme) -> Button<'a> {
+    Button::new(RichText::new(text).color(theme.style().color().text().primary()))
+        .corner_radius(CornerRadius::same(5))
+        .right_text("")
 }

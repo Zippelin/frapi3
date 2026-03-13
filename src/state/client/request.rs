@@ -12,8 +12,23 @@ pub struct RequestEntityData {
     pub headers_new_line: (String, String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+impl Default for RequestEntityData {
+    fn default() -> Self {
+        Self {
+            name: "New Request".into(),
+            url: Default::default(),
+            method: Default::default(),
+            authentication: Default::default(),
+            headers: Default::default(),
+            body: Default::default(),
+            headers_new_line: Default::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
 pub enum Method {
+    #[default]
     Get,
     Post,
     Put,
@@ -33,11 +48,15 @@ impl Display for Method {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub enum Authentication {
+    #[default]
     None,
     Bearer(String),
-    Basic { login: String, password: String },
+    Basic {
+        login: String,
+        password: String,
+    },
 }
 
 impl Authentication {

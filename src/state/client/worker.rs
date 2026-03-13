@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::state::client::{
     WebsocketEntityData, request::RequestEntityData, response::ResponseEntityData,
 };
@@ -5,6 +7,7 @@ use crate::state::client::{
 use tokio::{
     select, spawn,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
+    time,
 };
 
 #[derive(Debug)]
@@ -47,6 +50,7 @@ impl EntityWorker {
     }
     pub fn send_websocket(&self, request: WebsocketEntityData) {}
 
+    /// Receiving data from Entity worker
     pub fn recv(&mut self) -> Option<ResponseEntityData> {
         match self {
             EntityWorker::None => None,
@@ -96,7 +100,7 @@ impl RequestWorker {
     }
 
     pub fn start(&mut self) {
-        let (send_to_thread, mut thread_receiver) = unbounded_channel::<RequestThreadCommand>();
+        let (send_to_thread, thread_receiver) = unbounded_channel::<RequestThreadCommand>();
         let (send_to_worker, worker_receiver) = unbounded_channel::<ResponseEntityData>();
 
         if self.send_to_thread.is_some() || self.worker_receiver.is_some() {
@@ -106,22 +110,7 @@ impl RequestWorker {
         self.send_to_thread = Some(send_to_thread);
         self.worker_receiver = Some(worker_receiver);
 
-        spawn(async move {
-            let send_to_worker = send_to_worker;
-
-            select! {
-                result = thread_receiver.recv() => {
-                    match result {
-                        Some(command) => match command {
-                            RequestThreadCommand::Stop => return,
-                            RequestThreadCommand::Request(request) => process_request(request, send_to_worker),
-
-                        },
-                        None => return
-                    }
-                }
-            };
-        });
+        spawn(request_executor(thread_receiver, send_to_worker));
     }
 
     pub fn send(&mut self, request: RequestEntityData) {
@@ -159,14 +148,46 @@ impl RequestThreadCommand {
     }
 }
 
-fn process_request(request: RequestEntityData, sender: UnboundedSender<ResponseEntityData>) {
-    println!("received data: {request:?}");
-    let _ = sender.send(ResponseEntityData::new(
-        "start_time".into(),
-        "end_time".into(),
-        "text".into(),
-        200,
-        vec![],
-        request.clone(),
-    ));
+// Thread with Http Request/
+// When it start to work ANY second command will lead to cancellation of prev execution.
+async fn request_executor(
+    mut command_receiver: UnboundedReceiver<RequestThreadCommand>,
+    response_sender: UnboundedSender<ResponseEntityData>,
+) {
+    let received_data = command_receiver.recv().await;
+
+    match received_data {
+        Some(command) => match command {
+            RequestThreadCommand::Stop => return,
+            RequestThreadCommand::Request(request_entity_data) => {
+                let request = async {
+                    // TODO: add real request here
+                    println!("Doing log request");
+                    let _ = time::sleep(Duration::from_secs(5)).await;
+                    println!("End log request");
+
+                    let _ = response_sender.send(ResponseEntityData::new(
+                        "start_time".into(),
+                        "end_time".into(),
+                        "text".into(),
+                        200,
+                        vec![],
+                        request_entity_data.clone(),
+                    ));
+                };
+
+                let termination_signal = async { command_receiver.recv().await };
+
+                select! {
+                    _ = request => {
+                        println!("Done executing");
+                    }
+                    _ = termination_signal => {
+                          println!("Execution canceled");
+                    }
+                }
+            }
+        },
+        None => return,
+    }
 }

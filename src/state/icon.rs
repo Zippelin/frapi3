@@ -10,6 +10,7 @@ pub struct FrapiIcon {
     right_triangle: String,
     right_bottom_triangle: String,
     play: String,
+    stop: String,
 }
 
 impl FrapiIcon {
@@ -25,6 +26,7 @@ impl FrapiIcon {
             right_triangle: "▶".to_string(),
             right_bottom_triangle: "◢".to_string(),
             play: "▶".to_string(),
+            stop: "■".to_string(),
         }
     }
 
@@ -51,6 +53,9 @@ impl FrapiIcon {
     }
     pub fn play(&self) -> String {
         self.play.clone()
+    }
+    pub fn stop(&self) -> String {
+        self.stop.clone()
     }
     pub fn right_triangle(&self) -> String {
         self.right_triangle.clone()

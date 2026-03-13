@@ -1,7 +1,10 @@
 use crate::{
     state::{
         actions::{DebugLevel, DebugMessage, FrapiAction},
-        client::{ClientState, NodeId, SelectedRequestEntitySettings},
+        client::{
+            ClientState, Entity, FolderEntityData, NodeId, SelectedRequestEntitySettings,
+            request::RequestEntityData,
+        },
         server::ServerState,
         theme::SelectedTheme,
     },
@@ -21,6 +24,7 @@ pub struct FrapiState {
     data: PageData,
     actions: Vec<FrapiAction>,
     log: Vec<(DebugLevel, DebugMessage)>,
+    entity_filter: String,
 }
 
 impl FrapiState {
@@ -31,6 +35,7 @@ impl FrapiState {
             data: PageData::new(),
             actions: vec![],
             log: vec![],
+            entity_filter: "".into(),
         }
     }
 
@@ -88,6 +93,18 @@ impl FrapiState {
         self.actions.push(FrapiAction::SelectedAsChanged);
     }
 
+    pub fn action_add_client_request(&mut self) {
+        self.actions.push(FrapiAction::AddClientRequest);
+    }
+
+    pub fn action_add_client_folder(&mut self) {
+        self.actions.push(FrapiAction::AddClientFolder);
+    }
+
+    pub fn action_add_client_websocket(&mut self) {
+        self.actions.push(FrapiAction::AddClientWebsocket);
+    }
+
     /// Switching panel for request settings
     pub fn action_switch_request_settings(&mut self, new_value: SelectedRequestEntitySettings) {
         self.actions
@@ -104,6 +121,13 @@ impl FrapiState {
 
     pub fn log_clear(&mut self) {
         self.log.clear();
+    }
+
+    pub fn entity_filter(&self) -> &String {
+        &self.entity_filter
+    }
+    pub fn entity_filter_mut(&mut self) -> &mut String {
+        &mut self.entity_filter
     }
 
     pub fn log_clear_level(&mut self, level: DebugLevel) {
@@ -140,7 +164,19 @@ impl FrapiState {
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
-                FrapiAction::SaveSelected => {}
+                FrapiAction::SaveSelected => match self.selected_page {
+                    FrapiPages::Client => {
+                        match self.data_mut().client_mut().get_selected_entity_mut() {
+                            Some((_, entity)) => {
+                                entity.commit();
+                                entity.as_unchanged();
+                            }
+                            None => {}
+                        }
+                    }
+                    FrapiPages::Server => todo!(),
+                    FrapiPages::Settings => {}
+                },
                 FrapiAction::SaveAll => {}
                 FrapiAction::CancelSelected => match self.selected_page {
                     FrapiPages::Client => {
@@ -206,13 +242,11 @@ impl FrapiState {
                         None => {}
                     }
                 }
-
                 FrapiAction::SwitchRequestSettingsBody(selected_request_entity_settings_body) => {
                     self.data_mut()
                         .client_mut()
                         .select_entity_settings_body(selected_request_entity_settings_body);
                 }
-
                 FrapiAction::SelectedFormatBody(selected_request_entity_settings_body) => {
                     let selected = self.data_mut().client_mut().get_selected_entity_mut();
                     match selected {
@@ -301,6 +335,91 @@ impl FrapiState {
                     }
                     FrapiPages::Settings => {}
                 },
+                FrapiAction::AddClientRequest => {
+                    match self.data_mut().client_mut().get_selected_entity() {
+                        Some((selected_entity_id, selected_entity)) => {
+                            let new_entity = Entity::request(
+                                RequestEntityData::default(),
+                                Some(selected_entity_id.clone()),
+                            );
+
+                            let parent_id = if selected_entity.kind.is_folder() {
+                                selected_entity_id
+                            } else {
+                                match selected_entity.parent() {
+                                    Some(val) => val.clone(),
+                                    None => self.data().client().tree().root().clone(),
+                                }
+                            };
+
+                            let new_node_id = self
+                                .data_mut()
+                                .client_mut()
+                                .tree_mut()
+                                .push_node(new_entity, parent_id);
+
+                            self.data_mut().client_mut().select_entity(new_node_id);
+                        }
+                        None => {
+                            let root_id = self.data().client().tree().root().clone();
+                            let new_entity = Entity::request(
+                                RequestEntityData::default(),
+                                Some(root_id.clone()),
+                            );
+
+                            let new_node_id = self
+                                .data_mut()
+                                .client_mut()
+                                .tree_mut()
+                                .push_node(new_entity, root_id);
+
+                            self.data_mut().client_mut().select_entity(new_node_id);
+                        }
+                    }
+                }
+                FrapiAction::AddClientFolder => {
+                    match self.data_mut().client_mut().get_selected_entity() {
+                        Some((selected_entity_id, selected_entity)) => {
+                            let new_entity = Entity::folder(
+                                FolderEntityData::default(),
+                                Some(selected_entity_id.clone()),
+                            );
+
+                            let parent_id = if selected_entity.kind.is_folder() {
+                                selected_entity_id
+                            } else {
+                                match selected_entity.parent() {
+                                    Some(val) => val.clone(),
+                                    None => self.data().client().tree().root().clone(),
+                                }
+                            };
+
+                            let new_node_id = self
+                                .data_mut()
+                                .client_mut()
+                                .tree_mut()
+                                .push_node(new_entity, parent_id);
+
+                            self.data_mut().client_mut().select_entity(new_node_id);
+                        }
+                        None => {
+                            let root_id = self.data().client().tree().root().clone();
+                            let new_entity =
+                                Entity::folder(FolderEntityData::default(), Some(root_id.clone()));
+
+                            let new_node_id = self
+                                .data_mut()
+                                .client_mut()
+                                .tree_mut()
+                                .push_node(new_entity, root_id);
+
+                            self.data_mut().client_mut().select_entity(new_node_id);
+                        }
+                    }
+                }
+                FrapiAction::AddClientWebsocket => {
+                    // TODO: add new websocket entity
+                }
             }
         }
     }
@@ -346,6 +465,7 @@ impl PageData {
     }
 
     pub fn cancel_server_selected_changes(&mut self) {
+        // TODO: add server cancel when Servers are ready
         //    match &mut self.client_mut().get_selected_entity_mut(){
         //     Some((_,entity)) => entity.kind.cancel(),
         //     None => {},
