@@ -1,3 +1,8 @@
+use std::collections::HashSet;
+
+use egui::Context;
+use serde_json::Value;
+
 use crate::{
     state::{
         actions::{DebugLevel, DebugMessage, FrapiAction},
@@ -25,10 +30,16 @@ pub struct FrapiState {
     actions: Vec<FrapiAction>,
     log: Vec<(DebugLevel, DebugMessage)>,
     entity_filter: String,
+    log_filter: HashSet<DebugLevel>,
 }
 
 impl FrapiState {
     pub fn new() -> Self {
+        let mut log_filter = HashSet::new();
+        log_filter.insert(DebugLevel::Info);
+        log_filter.insert(DebugLevel::Success);
+        log_filter.insert(DebugLevel::Error);
+        log_filter.insert(DebugLevel::Warning);
         Self {
             selected_page: FrapiPages::Client,
             selected_theme: SelectedTheme::Dark,
@@ -36,6 +47,7 @@ impl FrapiState {
             actions: vec![],
             log: vec![],
             entity_filter: "".into(),
+            log_filter,
         }
     }
 
@@ -56,6 +68,10 @@ impl FrapiState {
 
     pub fn data(&self) -> &PageData {
         &self.data
+    }
+
+    pub fn action_throw_debug(&mut self, level: DebugLevel, msg: DebugMessage) {
+        self.actions.push(FrapiAction::ThrowDebug((level, msg)));
     }
 
     pub fn action_delete(&mut self, id: NodeId) {
@@ -105,6 +121,14 @@ impl FrapiState {
         self.actions.push(FrapiAction::AddClientWebsocket);
     }
 
+    pub fn action_remove_log(&mut self, id: usize) {
+        self.actions.push(FrapiAction::RemoveLog(id));
+    }
+
+    pub fn action_toggle_right_panel(&mut self) {
+        self.actions.push(FrapiAction::ToggleRightPanel);
+    }
+
     /// Switching panel for request settings
     pub fn action_switch_request_settings(&mut self, new_value: SelectedRequestEntitySettings) {
         self.actions
@@ -123,27 +147,28 @@ impl FrapiState {
         self.log.clear();
     }
 
+    pub fn log_filter(&self) -> &HashSet<DebugLevel> {
+        &self.log_filter
+    }
+
+    pub fn log_if_filtered(&self, level: &DebugLevel) -> bool {
+        self.log_filter.contains(level)
+    }
+
     pub fn entity_filter(&self) -> &String {
         &self.entity_filter
     }
+
     pub fn entity_filter_mut(&mut self) -> &mut String {
         &mut self.entity_filter
     }
 
-    pub fn log_clear_level(&mut self, level: DebugLevel) {
-        self.log = self
-            .log
-            .iter()
-            .filter(|(l, _)| *l == level)
-            .map(|el| el.clone())
-            .collect();
-    }
-
     // Process all actions stored
     // TODO: add all cases for all pages
-    pub fn process_actions(&mut self) {
-        for i in 0..self.actions.len() {
-            let action = self.actions.remove(i);
+    pub fn process_actions(&mut self, ctx: &Context) {
+        while self.actions.len() > 0 {
+            let action = self.actions.remove(0);
+
             match action {
                 FrapiAction::Select(node_id) => match self.selected_page {
                     FrapiPages::Client => {
@@ -256,7 +281,36 @@ impl FrapiState {
                                     client::SelectedRequestEntitySettingsBody::Json => {
                                         match editable_entity.draft_mut() {
                                             Some(entity) => {
-                                                // TODO: add parse. Add error aller action
+                                                let formatted_string: Result<
+                                                    Value,
+                                                    serde_json::Error,
+                                                > = serde_json::from_str(&entity.body.json);
+
+                                                match formatted_string {
+                                                    Ok(val) => {
+                                                        entity.body.json =
+                                                            match serde_json::to_string_pretty(&val)
+                                                            {
+                                                                Ok(val) => val,
+                                                                Err(err) => {
+                                                                    self.action_throw_debug(
+                                                                        DebugLevel::Error,
+                                                                        DebugMessage::new(format!( "Cant parse request json body. Error: {err}").as_str()),
+                                                                    );
+                                                                    return;
+                                                                }
+                                                            }
+                                                    }
+                                                    Err(err) => {
+                                                        self.action_throw_debug(
+                                                        DebugLevel::Error,
+                                                        DebugMessage::new(
+                                                           format!( "Cant parse request json body. Error: {err}").as_str(),
+                                                        ),
+                                                    );
+                                                        return;
+                                                    }
+                                                }
                                             }
                                             None => {}
                                         }
@@ -306,7 +360,7 @@ impl FrapiState {
                 FrapiAction::StartSelectedClient => match self.selected_page {
                     FrapiPages::Client => {
                         match self.data_mut().client_mut().get_selected_entity_mut() {
-                            Some((_, entity)) => entity.send(),
+                            Some((_, entity)) => entity.send(ctx),
                             None => {}
                         }
                     }
@@ -417,8 +471,68 @@ impl FrapiState {
                         }
                     }
                 }
-                FrapiAction::AddClientWebsocket => {
-                    // TODO: add new websocket entity
+                FrapiAction::AddClientWebsocket => todo!(),
+                FrapiAction::RemoveLog(id) => {
+                    self.log.remove(id);
+                }
+                FrapiAction::FilterLogs(debug_levels) => {
+                    if debug_levels.len() == 4 {
+                        self.log_filter.extend(debug_levels);
+                    } else {
+                        for requested_level in &debug_levels {
+                            if self.log_filter.contains(requested_level) {
+                                self.log_filter.remove(&requested_level);
+                            } else {
+                                self.log_filter.insert(requested_level.clone());
+                            }
+                        }
+                    }
+                }
+                FrapiAction::ClearLogs => self.log_clear(),
+                FrapiAction::ToggleRightPanel => match self.selected_page {
+                    FrapiPages::Client => self.data_mut().client_mut().toggle_right_panel(),
+                    FrapiPages::Server => todo!(),
+                    FrapiPages::Settings => {}
+                },
+                FrapiAction::AddRequestFormBodyRow => {
+                    let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
+
+                    match &mut selected {
+                        Some((_, entity)) => match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                match &mut editable_entity.draft_mut() {
+                                    Some(editable) => {
+                                        editable.body.form_data.push((
+                                            editable.body.form_data_new_value.0.clone(),
+                                            editable.body.form_data_new_value.1.clone(),
+                                        ));
+                                        editable.body.form_data_new_value = ("".into(), "".into());
+                                    }
+                                    None => {}
+                                }
+                            }
+                            _ => {}
+                        },
+                        None => {}
+                    }
+                }
+                FrapiAction::DeleteRequestFormBodyRow(id) => {
+                    let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
+
+                    match &mut selected {
+                        Some((_, entity)) => match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                match &mut editable_entity.draft_mut() {
+                                    Some(editable) => {
+                                        editable.body.form_data.remove(id);
+                                    }
+                                    None => {}
+                                }
+                            }
+                            _ => {}
+                        },
+                        None => {}
+                    }
                 }
             }
         }

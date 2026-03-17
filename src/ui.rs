@@ -45,7 +45,7 @@ impl FrapiUI {
             }
         }
 
-        self.state.process_actions();
+        self.state.process_actions(ctx);
     }
 
     fn setup_theme(&mut self) {

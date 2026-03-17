@@ -14,25 +14,22 @@ use crate::{
         },
     },
     ui::{
-        page::client::{
-            entity_details::settings::{
-                build_textedit,
-                widget::{
-                    builder::{
-                        build_breadcrumb_item, build_formatter, build_header_label,
-                        build_header_row_add, build_header_row_delete, build_header_textedit,
-                        build_settings_selector_body_button, build_settings_selector_button,
-                        build_textedit_settings_body_multiline,
-                    },
-                    style::{
-                        setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
-                        setup_formatter, setup_headers_delete, setup_headers_textedit,
-                        setup_name_text_edit, setup_settings_body_selector,
-                        setup_settings_body_textedit, setup_settings_selector,
-                    },
+        page::client::entity_details::settings::{
+            build_textedit,
+            widget::{
+                builder::{
+                    build_breadcrumb_item, build_formatter, build_header_label,
+                    build_header_row_add, build_header_row_delete, build_header_textedit,
+                    build_settings_selector_body_button, build_settings_selector_button,
+                    build_textedit_settings_body_multiline,
+                },
+                style::{
+                    setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
+                    setup_formatter, setup_headers_delete, setup_headers_textedit,
+                    setup_name_text_edit, setup_settings_body_selector,
+                    setup_settings_body_textedit, setup_settings_selector,
                 },
             },
-            widget::get_method_colors,
         },
         theme::FrapiTheme,
     },
@@ -115,7 +112,7 @@ pub fn draw_entity_name(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) ->
 pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     setup_drop_down(ui, theme);
 
-    let (text_color, _) = get_method_colors(&entity.method, theme);
+    let (text_color, _) = theme.style().color().method().by_method(&entity.method);
     ComboBox::from_id_salt("request-methods")
         .selected_text(
             RichText::new(format!("{}", entity.method.to_string().to_uppercase()))
@@ -128,36 +125,31 @@ pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: 
         .width(75.)
         .popup_style(setup_drop_down_popup(theme))
         .show_ui(ui, |ui| {
-            let (get_color, _) = get_method_colors(&Method::Get, theme);
-            let (post_color, _) = get_method_colors(&Method::Post, theme);
-            let (patch_color, _) = get_method_colors(&Method::Patch, theme);
-            let (put_color, _) = get_method_colors(&Method::Put, theme);
-            let (delete_color, _) = get_method_colors(&Method::Delete, theme);
-
             ui.selectable_value(
                 &mut entity.method,
                 Method::Get,
-                RichText::new("Get".to_uppercase()).color(get_color),
+                RichText::new("Get".to_uppercase()).color(theme.style().color().method().get()),
             );
             ui.selectable_value(
                 &mut entity.method,
                 Method::Post,
-                RichText::new("Post".to_uppercase()).color(post_color),
+                RichText::new("Post".to_uppercase()).color(theme.style().color().method().post()),
             );
             ui.selectable_value(
                 &mut entity.method,
                 Method::Put,
-                RichText::new("Put".to_uppercase()).color(put_color),
+                RichText::new("Put".to_uppercase()).color(theme.style().color().method().put()),
             );
             ui.selectable_value(
                 &mut entity.method,
                 Method::Patch,
-                RichText::new("Patch".to_uppercase()).color(patch_color),
+                RichText::new("Patch".to_uppercase()).color(theme.style().color().method().patch()),
             );
             ui.selectable_value(
                 &mut entity.method,
                 Method::Delete,
-                RichText::new("Delete".to_uppercase()).color(delete_color),
+                RichText::new("Delete".to_uppercase())
+                    .color(theme.style().color().method().delete()),
             );
         });
 }
@@ -562,10 +554,19 @@ pub fn draw_body_settings(
                     ));
                 };
 
-                ui.add_space(ui.available_width() - 90.);
+                if selected_body_part == SelectedRequestEntitySettingsBody::Json
+                    || selected_body_part == SelectedRequestEntitySettingsBody::Xml
+                {
+                    ui.add_space(ui.available_width() - 90.);
 
-                setup_formatter(ui, theme);
-                ui.add_sized(vec2(70., 30.), build_formatter(theme));
+                    setup_formatter(ui, theme);
+                    if ui
+                        .add_sized(vec2(70., 30.), build_formatter(theme))
+                        .clicked()
+                    {
+                        actions.push(FrapiAction::SelectedFormatBody(selected_body_part.clone()));
+                    };
+                }
 
                 ui.add_space(ui.available_width());
             })
@@ -573,11 +574,12 @@ pub fn draw_body_settings(
 
     ScrollArea::vertical().show(ui, |ui| match selected_body_part {
         SelectedRequestEntitySettingsBody::FormData => {
-            // TODO: add real FormData table
-            setup_settings_body_textedit(ui, theme);
-            ui.add_sized(
-                vec2(ui.available_width(), 300.),
-                build_textedit_settings_body_multiline(&mut entity.body.json, theme),
+            draw_form_data_settings_body(
+                &mut entity.body.form_data,
+                &mut entity.body.form_data_new_value,
+                ui,
+                theme,
+                actions,
             );
         }
         SelectedRequestEntitySettingsBody::Json => {
@@ -632,4 +634,115 @@ pub fn draw_request_settings(
     let _ = theme;
     let _ = entity;
     ui.add(Label::new("Settings tab. To be developed"));
+}
+
+pub fn draw_form_data_settings_body(
+    form_data: &mut Vec<(String, String)>,
+    form_data_new_value: &mut (String, String),
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    let available_width = ui.available_width();
+    ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+        ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+        let mut corner_radius = CornerRadius::default();
+        corner_radius.ne = 6;
+        corner_radius.nw = 6;
+        corner_radius.se = 0;
+        corner_radius.sw = 0;
+
+        // Headers of table
+        Frame::new()
+            .fill(theme.style().color().panel().overlay())
+            .inner_margin(Margin::same(1))
+            .corner_radius(corner_radius)
+            .show(ui, |ui| {
+                Grid::new("request-entity-body-formdata-title")
+                    .spacing(vec2(1., 1.))
+                    .show(ui, |ui| {
+                        let first_column_width = available_width / 2.;
+                        let second_column_width = (available_width / 2.) - 36.;
+                        setup_headers_textedit(ui, theme);
+
+                        Frame::new()
+                            .fill(theme.style().color().panel().overlay())
+                            .show(ui, |ui| {
+                                ui.add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_label("Key".into(), theme),
+                                );
+                            });
+
+                        Frame::new()
+                            .fill(theme.style().color().panel().overlay())
+                            .show(ui, |ui| {
+                                ui.add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_label("Value".into(), theme),
+                                );
+                            });
+
+                        ui.end_row();
+                    });
+            });
+
+        // Content of table
+        ScrollArea::vertical().show(ui, |ui| {
+            Frame::new()
+                .fill(theme.style().color().panel().overlay())
+                .inner_margin(Margin::same(1))
+                .corner_radius(CornerRadius::ZERO)
+                .show(ui, |ui| {
+                    Grid::new("request-entity-headers-content")
+                        .spacing(vec2(1., 1.))
+                        .show(ui, |ui| {
+                            let first_column_width = available_width / 2.;
+                            let second_column_width = (available_width / 2.) - 36.;
+                            setup_headers_textedit(ui, theme);
+
+                            for (i, (key, value)) in &mut form_data.iter_mut().enumerate() {
+                                ui.add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_textedit(key, theme),
+                                );
+                                ui.add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_textedit(value, theme),
+                                );
+
+                                setup_headers_delete(ui, theme);
+                                if ui
+                                    .add_sized(vec2(26., 26.), build_header_row_delete(theme))
+                                    .clicked()
+                                {
+                                    actions.push(FrapiAction::DeleteRequestFormBodyRow(i));
+                                };
+                                ui.end_row();
+                            }
+
+                            if ui
+                                .add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_textedit(&mut form_data_new_value.0, theme),
+                                )
+                                .changed()
+                            {
+                                actions.push(FrapiAction::AddRequestFormBodyRow);
+                            };
+                            if ui
+                                .add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_textedit(&mut form_data_new_value.1, theme),
+                                )
+                                .changed()
+                            {
+                                actions.push(FrapiAction::AddRequestFormBodyRow);
+                            };
+
+                            ui.end_row();
+                        });
+                })
+        });
+    });
 }

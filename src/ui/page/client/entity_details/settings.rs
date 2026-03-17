@@ -1,5 +1,6 @@
 use egui::{Align, Color32, Frame, Layout, Margin, TopBottomPanel, Ui, vec2};
 
+use crate::state::actions::{DebugLevel, DebugMessage};
 use crate::state::client::SelectedRequestEntitySettings;
 use crate::ui::page::client::entity_details::settings::widget::builder::{
     build_header_label, build_play_button, build_textedit, build_textedit_multiline,
@@ -177,9 +178,20 @@ impl EntityDetailsSettings {
                 .clicked()
             {
                 if entity_is_busy {
-                    actions.push(FrapiAction::StopSelectedClient)
+                    actions.push(FrapiAction::StopSelectedClient);
                 } else {
-                    actions.push(FrapiAction::StartSelectedClient)
+                    actions.push(FrapiAction::StartSelectedClient);
+                    actions.push(FrapiAction::ThrowDebug((
+                        DebugLevel::Info,
+                        DebugMessage::new(
+                            format!(
+                                "-> {}: {}",
+                                request_entity.method.to_string().to_uppercase(),
+                                request_entity.url
+                            )
+                            .as_str(),
+                        ),
+                    )));
                 };
             }
         });

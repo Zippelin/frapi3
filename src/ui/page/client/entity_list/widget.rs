@@ -1,7 +1,7 @@
 use egui::{
     Align, Button, Color32, CornerRadius, FontFamily, FontId, Frame, InnerResponse, Layout, Margin,
-    Popup, Response, RichText, Sense, Stroke, TextFormat, Ui, UiBuilder,
-    collapsing_header::CollapsingState, text::LayoutJob, vec2,
+    Popup, Response, Sense, Stroke, TextFormat, Ui, UiBuilder, collapsing_header::CollapsingState,
+    text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -10,18 +10,15 @@ use crate::{
         client::{EntityKind, NodeId, request::Method},
     },
     ui::{
-        page::client::{
-            entity_list::widget::{
-                builder::{
-                    build_add_menu_button, build_delete_button, build_entity_generic,
-                    build_fold_button, build_header_label, build_search_textedit,
-                },
-                style::{
-                    setup_button_style, setup_fold_buttons, setup_request_add_popup_style,
-                    setup_request_add_style, setup_textedit_search_style,
-                },
+        page::client::entity_list::widget::{
+            builder::{
+                build_add_menu_button, build_delete_button, build_entity_generic,
+                build_fold_button, build_header_label, build_search_textedit,
             },
-            widget::get_method_colors,
+            style::{
+                setup_button_style, setup_fold_buttons, setup_request_add_popup_style,
+                setup_request_add_style, setup_textedit_search_style,
+            },
         },
         theme::FrapiTheme,
     },
@@ -74,6 +71,9 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
     }
 }
 
+// Draw entity.
+// During draw checking received data from worker.
+// During draw apply filter.
 fn draw_entity_item(
     ui: &mut Ui,
     id: NodeId,
@@ -81,11 +81,66 @@ fn draw_entity_item(
     theme: &FrapiTheme,
 ) -> Option<(Response, Option<Response>)> {
     let selected_key = state.data().client().selected_entity_key().clone();
+    let filter = state.entity_filter().clone();
 
     let entity = state.data_mut().client_mut().tree_mut().get_node_mut(id)?;
 
     // Try receive responses from worker.
     entity.try_recv();
+
+    // Apply filter
+    match &entity.kind {
+        EntityKind::Request(editable_entity) => match editable_entity.draft() {
+            Some(draft) => {
+                if !(draft.url.contains(&filter)
+                    || draft.url.contains(&filter)
+                    || draft.url.contains(&filter))
+                {
+                    return None;
+                }
+            }
+            None => {
+                if !(editable_entity.original().url.contains(&filter)
+                    || editable_entity.original().url.contains(&filter)
+                    || editable_entity.original().url.contains(&filter))
+                {
+                    return None;
+                }
+            }
+        },
+        EntityKind::Websocket(editable_entity) => match editable_entity.draft() {
+            Some(draft) => {
+                if !(draft.url.contains(&filter)
+                    || draft.url.contains(&filter)
+                    || draft.url.contains(&filter))
+                {
+                    return None;
+                }
+            }
+            None => {
+                if !(editable_entity.original().url.contains(&filter)
+                    || editable_entity.original().url.contains(&filter)
+                    || editable_entity.original().url.contains(&filter))
+                {
+                    return None;
+                }
+            }
+        },
+        EntityKind::Folder(editable_entity) => match editable_entity.draft() {
+            Some(draft) => {
+                if !(draft.name.contains(&filter) || draft.description.contains(&filter)) {
+                    return None;
+                }
+            }
+            None => {
+                if !(editable_entity.original().name.contains(&filter)
+                    || editable_entity.original().description.contains(&filter))
+                {
+                    return None;
+                }
+            }
+        },
+    }
 
     let entity = entity.clone();
 
@@ -162,7 +217,6 @@ fn draw_entity_folder_header(
     collapsing_state: &mut CollapsingState,
     label: String,
     is_selected: bool,
-
     theme: &FrapiTheme,
     ui: &mut Ui,
 ) -> (InnerResponse<Response>, Option<Response>) {
@@ -246,7 +300,7 @@ fn draw_entity_request(
 
     let mut job = LayoutJob::default();
 
-    let (method_color, method_bg) = get_method_colors(&method, theme);
+    let (method_color, method_bg) = theme.style().color().method().by_method(&method);
 
     // Calculating method label string to be equal size across all strings.
     // Max word len "delete" = 6
@@ -410,21 +464,6 @@ fn draw_entity_websocket(
 }
 
 pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiTheme) {
-    // ui.scope(|ui| {
-    //     setup_request_add_popup_style(ui, theme);
-    //     ui.menu_button(RichText::new("+").size(16.), |ui| {
-    //         if ui.button("Request").clicked() {
-    //             state.action_add_client_request();
-    //         };
-    //         if ui.button("Websocket").clicked() {
-    //             state.action_add_client_websocket();
-    //         };
-    //         if ui.button("Folder").clicked() {
-    //             state.action_add_client_folder();
-    //         };
-    //     })
-    // });
-
     let add_button_response = ui.add_sized(vec2(20., 20.), Button::new("+"));
 
     let popup_id = ui.make_persistent_id("add-entity");

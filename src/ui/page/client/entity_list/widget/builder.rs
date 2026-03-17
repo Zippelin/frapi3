@@ -1,6 +1,6 @@
 use egui::{
-    Button, Color32, ComboBox, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin,
-    Pos2, Rect, RichText, TextEdit, Ui, text::LayoutJob,
+    Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin, Pos2, Rect,
+    RichText, TextEdit, Ui, text::LayoutJob,
 };
 
 use crate::ui::theme::FrapiTheme;

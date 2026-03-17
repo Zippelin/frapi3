@@ -1,3 +1,4 @@
+use egui::{Context, Ui};
 use slotmap::{DefaultKey, SlotMap};
 
 use crate::state::client::{
@@ -17,6 +18,7 @@ pub struct ClientState {
     selected_entity_key: Option<NodeId>,
     selected_entity_settings: SelectedRequestEntitySettings,
     selected_entity_settings_body: SelectedRequestEntitySettingsBody,
+    right_panel_is_visible: bool,
 }
 
 impl ClientState {
@@ -27,6 +29,7 @@ impl ClientState {
             selected_entity_key: None,
             selected_entity_settings: SelectedRequestEntitySettings::Headers,
             selected_entity_settings_body: SelectedRequestEntitySettingsBody::Raw,
+            right_panel_is_visible: false,
         }
     }
 
@@ -91,6 +94,14 @@ impl ClientState {
             None => false,
         }
     }
+
+    pub fn toggle_right_panel(&mut self) {
+        self.right_panel_is_visible = !self.right_panel_is_visible;
+    }
+
+    pub fn right_panel_is_visible(&self) -> bool {
+        self.right_panel_is_visible
+    }
 }
 
 #[derive(Debug)]
@@ -137,7 +148,6 @@ impl Tree {
         }
         new_node_id
     }
-
     fn mock_data() -> Self {
         let mut tree = Self::new();
 
@@ -380,14 +390,14 @@ impl Entity {
         self.is_busy = true;
     }
 
-    pub fn send(&mut self) {
+    pub fn send(&mut self, ctx: &Context) {
         if !self.is_busy {
             self.start();
         }
         match &self.kind {
             EntityKind::Request(editable_entity) => {
                 if let Some(data) = &editable_entity.draft {
-                    self.worker.send_request(data.clone())
+                    self.worker.send_request(data.clone(), ctx)
                 }
             }
             EntityKind::Websocket(editable_entity) => {
@@ -561,6 +571,10 @@ impl<T: Clone> EditableEntity<T> {
 
     pub fn draft_mut(&mut self) -> Option<&mut T> {
         self.draft.as_mut()
+    }
+
+    pub fn draft(&self) -> Option<&T> {
+        self.draft.as_ref()
     }
 
     pub fn current(&self) -> &T {

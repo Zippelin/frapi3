@@ -1,5 +1,7 @@
 use egui::Color32;
 
+use crate::state::client::request::Method;
+
 #[derive(Clone)]
 pub struct Color {
     accents: AccentsColor,
@@ -7,6 +9,7 @@ pub struct Color {
     text: TextColor,
     border: BorderColor,
     method: MethodColor,
+    response_code: ResponseCodeColor,
 }
 
 impl Color {
@@ -17,6 +20,7 @@ impl Color {
             text: TextColor::dark(),
             border: BorderColor::dark(),
             method: MethodColor::dark(),
+            response_code: ResponseCodeColor::dark(),
         }
     }
 
@@ -27,6 +31,7 @@ impl Color {
             text: TextColor::light(),
             border: BorderColor::light(),
             method: MethodColor::light(),
+            response_code: ResponseCodeColor::light(),
         }
     }
 
@@ -45,6 +50,9 @@ impl Color {
     pub fn method(&self) -> &MethodColor {
         &self.method
     }
+    pub fn response_code(&self) -> &ResponseCodeColor {
+        &self.response_code
+    }
 }
 
 #[derive(Clone)]
@@ -54,6 +62,7 @@ pub struct PanelColor {
     elevated: Color32,
     overlay: Color32,
     selection: Color32,
+    hover: Color32,
 }
 
 impl PanelColor {
@@ -64,6 +73,7 @@ impl PanelColor {
             elevated: Color32::from_hex("#1c1d23").unwrap(),
             overlay: Color32::from_hex("#232530").unwrap(),
             selection: Color32::from_hex("#1e2540").unwrap(),
+            hover: Color32::from_hex("#2a2c38").unwrap(),
         }
     }
     pub fn light() -> Self {
@@ -73,6 +83,7 @@ impl PanelColor {
             elevated: Color32::from_hex("#ffffff").unwrap(),
             overlay: Color32::from_hex("#f5f6fa").unwrap(),
             selection: Color32::from_hex("#1e2540").unwrap(),
+            hover: Color32::from_hex("#eaecf4").unwrap(),
         }
     }
 
@@ -90,6 +101,9 @@ impl PanelColor {
     }
     pub fn selection(&self) -> Color32 {
         self.selection.clone()
+    }
+    pub fn hover(&self) -> Color32 {
+        self.hover.clone()
     }
 }
 
@@ -306,5 +320,73 @@ impl MethodColor {
     }
     pub fn ws(&self) -> Color32 {
         self.ws.clone()
+    }
+    pub fn by_method(&self, method: &Method) -> (Color32, Color32) {
+        match method {
+            Method::Get => (self.get(), self.get().gamma_multiply(0.12)),
+            Method::Post => (self.post(), self.post().gamma_multiply(0.12)),
+            Method::Put => (self.put(), self.put().gamma_multiply(0.12)),
+            Method::Patch => (self.patch(), self.patch().gamma_multiply(0.12)),
+            Method::Delete => (self.delete(), self.delete().gamma_multiply(0.12)),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct ResponseCodeColor {
+    code_1xx: Color32,
+    code_2xx: Color32,
+    code_3xx: Color32,
+    code_4xx: Color32,
+    code_5xx: Color32,
+}
+
+impl ResponseCodeColor {
+    pub fn dark() -> Self {
+        Self {
+            code_1xx: Color32::from_hex("#8b8fa8").unwrap(),
+            code_2xx: Color32::from_hex("#3ecf8e").unwrap(),
+            code_3xx: Color32::from_hex("#fffa66").unwrap(),
+            code_4xx: Color32::from_hex("#f0883e").unwrap(),
+            code_5xx: Color32::from_hex("#f47067").unwrap(),
+        }
+    }
+    pub fn light() -> Self {
+        Self {
+            code_1xx: Color32::from_hex("#8b8fa8").unwrap(),
+            code_2xx: Color32::from_hex("#3ecf8e").unwrap(),
+            code_3xx: Color32::from_hex("#fffa66").unwrap(),
+            code_4xx: Color32::from_hex("#f0883e").unwrap(),
+            code_5xx: Color32::from_hex("#f47067").unwrap(),
+        }
+    }
+
+    pub fn code_1xx(&self) -> Color32 {
+        self.code_1xx.clone()
+    }
+    pub fn code_2xx(&self) -> Color32 {
+        self.code_2xx.clone()
+    }
+    pub fn code_3xx(&self) -> Color32 {
+        self.code_3xx.clone()
+    }
+    pub fn code_4xx(&self) -> Color32 {
+        self.code_4xx.clone()
+    }
+    pub fn code_5xx(&self) -> Color32 {
+        self.code_5xx.clone()
+    }
+    pub fn by_code(&self, code: u32) -> (Color32, Color32) {
+        if 0 < code && code < 200 {
+            (self.code_1xx(), self.code_1xx().gamma_multiply(0.12))
+        } else if 200 <= code && code < 300 {
+            (self.code_2xx(), self.code_2xx().gamma_multiply(0.12))
+        } else if 300 <= code && code < 400 {
+            (self.code_3xx(), self.code_3xx().gamma_multiply(0.12))
+        } else if 400 <= code && code < 500 {
+            (self.code_4xx(), self.code_4xx().gamma_multiply(0.12))
+        } else {
+            (self.code_5xx(), self.code_5xx().gamma_multiply(0.12))
+        }
     }
 }

@@ -3,7 +3,9 @@ use egui::{Align, CentralPanel, Color32, Frame, Layout, Margin, Ui};
 use crate::{
     state::FrapiState,
     ui::{
-        page::client::entity_details::responses::widget::builder::build_header_label,
+        page::client::entity_details::responses::widget::{
+            builder::build_header_label, draw_responses,
+        },
         theme::FrapiTheme,
     },
 };
@@ -37,13 +39,14 @@ impl EntityDetailsResponses {
                     .fill(theme.style().color().panel().base())
                     .inner_margin(Margin::same(10))
                     .show(ui, |ui| {
-                        let data = state.data().client().get_selected_entity();
+                        ui.set_width(ui.available_width());
+                        ui.set_height(ui.available_height());
+
+                        let data = state.data_mut().client_mut().get_selected_entity_mut();
 
                         match data {
                             Some((_, entity)) => {
-                                for response in &entity.responses {
-                                    ui.label(response.start_time.clone());
-                                }
+                                draw_responses(entity, ui, theme);
                             }
                             None => {}
                         }

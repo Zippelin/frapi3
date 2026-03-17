@@ -1,3 +1,5 @@
+use chrono::Local;
+
 use crate::state::client::{
     NodeId, SelectedRequestEntitySettings, SelectedRequestEntitySettingsBody,
 };
@@ -7,7 +9,10 @@ use crate::state::client::{
 pub enum FrapiAction {
     Select(NodeId),
     Unselect,
-    Move { id: NodeId, new_parent: NodeId },
+    Move {
+        id: NodeId,
+        new_parent: NodeId,
+    },
     Delete(NodeId),
     SaveSelected,
     SaveAll,
@@ -25,9 +30,16 @@ pub enum FrapiAction {
     AddClientRequest,
     AddClientFolder,
     AddClientWebsocket,
+    RemoveLog(usize),
+    /// Toggle Filter. If Level already in filter and we send again - it will be removed.
+    FilterLogs(Vec<DebugLevel>),
+    ClearLogs,
+    ToggleRightPanel,
+    AddRequestFormBodyRow,
+    DeleteRequestFormBodyRow(usize),
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone, Debug, Eq, Hash)]
 pub enum DebugLevel {
     Info,
     Success,
@@ -39,4 +51,22 @@ pub enum DebugLevel {
 pub struct DebugMessage {
     time: String,
     message: String,
+}
+
+impl DebugMessage {
+    pub fn new(msg: &str) -> Self {
+        let time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
+        let time = time[0..time.len() - 6].to_string();
+        Self {
+            time,
+            message: msg.to_string(),
+        }
+    }
+
+    pub fn time(&self) -> &String {
+        &self.time
+    }
+    pub fn message(&self) -> &String {
+        &self.message
+    }
 }

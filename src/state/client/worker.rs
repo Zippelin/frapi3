@@ -4,6 +4,8 @@ use crate::state::client::{
     WebsocketEntityData, request::RequestEntityData, response::ResponseEntityData,
 };
 
+use chrono::Local;
+use egui::Context;
 use tokio::{
     select, spawn,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
@@ -42,9 +44,9 @@ impl EntityWorker {
         }
     }
 
-    pub fn send_request(&mut self, request: RequestEntityData) {
+    pub fn send_request(&mut self, request: RequestEntityData, ctx: &Context) {
         match self {
-            EntityWorker::Request(request_worker) => request_worker.send(request),
+            EntityWorker::Request(request_worker) => request_worker.send(request, ctx),
             _ => {}
         }
     }
@@ -81,6 +83,7 @@ impl RequestWorker {
     }
 
     pub fn recv(&mut self) -> Option<ResponseEntityData> {
+        // println!("recv");
         match &mut self.worker_receiver {
             Some(worker_receiver) => match worker_receiver.try_recv() {
                 Ok(data) => {
@@ -113,9 +116,9 @@ impl RequestWorker {
         spawn(request_executor(thread_receiver, send_to_worker));
     }
 
-    pub fn send(&mut self, request: RequestEntityData) {
+    pub fn send(&mut self, request: RequestEntityData, ctx: &Context) {
         if let Some(send_to_thread) = &mut self.send_to_thread {
-            let _ = send_to_thread.send(RequestThreadCommand::request(request));
+            let _ = send_to_thread.send(RequestThreadCommand::request(request, ctx.clone()));
         }
     }
 
@@ -139,12 +142,12 @@ impl WebsocketWorker {
 
 pub enum RequestThreadCommand {
     Stop,
-    Request(RequestEntityData),
+    Request(RequestEntityData, Context),
 }
 
 impl RequestThreadCommand {
-    pub fn request(data: RequestEntityData) -> Self {
-        Self::Request(data)
+    pub fn request(data: RequestEntityData, ctx: Context) -> Self {
+        Self::Request(data, ctx)
     }
 }
 
@@ -159,19 +162,33 @@ async fn request_executor(
     match received_data {
         Some(command) => match command {
             RequestThreadCommand::Stop => return,
-            RequestThreadCommand::Request(request_entity_data) => {
+            RequestThreadCommand::Request(request_entity_data, ctx) => {
                 let request = async {
+                    let start_time = Local::now();
+
                     // TODO: add real request here
                     println!("Doing log request");
-                    let _ = time::sleep(Duration::from_secs(5)).await;
+                    let _ = time::sleep(Duration::from_secs(1)).await;
                     println!("End log request");
+                    let end_time = Local::now();
 
+                    let time_spend: chrono::TimeDelta = start_time - end_time;
+
+                    let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                    let end_time = end_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
                     let _ = response_sender.send(ResponseEntityData::new(
-                        "start_time".into(),
-                        "end_time".into(),
+                        start_time[0..start_time.len() - 6].to_string(),
+                        end_time[0..end_time.len() - 6].to_string(),
+                        time_spend.abs().num_milliseconds(),
                         "text".into(),
                         200,
-                        vec![],
+                        vec![
+                            ("key".into(), "token fkdsfklsdf".into()),
+                            ("allow".into(), "token true".into()),
+                            ("ref".into(), "http://someref.com".into()),
+                            ("XX-Auth".into(), "hNMLNKJNKJ".into()),
+                            ("responded".into(), "classical app".into()),
+                        ],
                         request_entity_data.clone(),
                     ));
                 };
@@ -181,11 +198,13 @@ async fn request_executor(
                 select! {
                     _ = request => {
                         println!("Done executing");
+
                     }
                     _ = termination_signal => {
                           println!("Execution canceled");
                     }
                 }
+                ctx.request_repaint();
             }
         },
         None => return,

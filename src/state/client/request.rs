@@ -95,6 +95,8 @@ pub struct RequestBody {
     pub json: String,
     pub xml: String,
     pub form_data: Vec<(String, String)>,
+    /// Temp value for new data in FormData
+    pub form_data_new_value: (String, String),
 }
 
 impl RequestBody {
@@ -104,6 +106,7 @@ impl RequestBody {
             json,
             xml,
             form_data,
+            form_data_new_value: ("".into(), "".into()),
         }
     }
 }
@@ -115,6 +118,7 @@ impl Default for RequestBody {
             json: Default::default(),
             xml: Default::default(),
             form_data: Default::default(),
+            form_data_new_value: ("".into(), "".into()),
         }
     }
 }
