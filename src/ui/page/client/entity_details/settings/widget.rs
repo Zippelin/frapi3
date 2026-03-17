@@ -660,6 +660,7 @@ pub fn draw_form_data_settings_body(
             .show(ui, |ui| {
                 Grid::new("request-entity-body-formdata-title")
                     .spacing(vec2(1., 1.))
+                    .num_columns(3)
                     .show(ui, |ui| {
                         let first_column_width = available_width / 2.;
                         let second_column_width = (available_width / 2.) - 36.;
@@ -683,6 +684,11 @@ pub fn draw_form_data_settings_body(
                                 );
                             });
 
+                        Frame::new()
+                            .fill(theme.style().color().panel().overlay())
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                            });
                         ui.end_row();
                     });
             });
@@ -694,7 +700,7 @@ pub fn draw_form_data_settings_body(
                 .inner_margin(Margin::same(1))
                 .corner_radius(CornerRadius::ZERO)
                 .show(ui, |ui| {
-                    Grid::new("request-entity-headers-content")
+                    Grid::new("request-entity-body-formdata-content")
                         .spacing(vec2(1., 1.))
                         .show(ui, |ui| {
                             let first_column_width = available_width / 2.;
