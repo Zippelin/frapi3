@@ -80,13 +80,20 @@ fn draw_entity_item(
     state: &mut FrapiState,
     theme: &FrapiTheme,
 ) -> Option<(Response, Option<Response>)> {
+    let mut actions = vec![];
     let selected_key = state.data().client().selected_entity_key().clone();
     let filter = state.entity_filter().clone();
 
     let entity = state.data_mut().client_mut().tree_mut().get_node_mut(id)?;
 
     // Try receive responses from worker.
-    entity.try_recv();
+    if let Some(action) = entity.try_recv() {
+        actions.push(action);
+    };
+
+    let entity = entity.clone();
+    // Pushing early actions, since state already free.
+    state.push_actions(actions);
 
     // Apply filter
     match &entity.kind {
@@ -141,8 +148,6 @@ fn draw_entity_item(
             }
         },
     }
-
-    let entity = entity.clone();
 
     match &entity.kind {
         EntityKind::Request(editable_entity) => {

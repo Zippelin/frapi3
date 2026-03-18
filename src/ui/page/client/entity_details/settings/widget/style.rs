@@ -179,3 +179,21 @@ pub fn setup_settings_body_textedit(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.active.expansion = 0.;
     ui.style_mut().visuals.selection.stroke = Stroke::NONE;
 }
+
+pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
+    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(3);
+    ui.style_mut().visuals.widgets.inactive.fg_stroke =
+        Stroke::new(1., theme.style().color().text().primary());
+    ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+
+    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(3);
+    ui.style_mut().visuals.widgets.hovered.fg_stroke =
+        Stroke::new(1., theme.style().color().text().primary());
+    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+
+    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(3);
+    ui.style_mut().visuals.widgets.active.fg_stroke =
+        Stroke::new(1., theme.style().color().text().primary());
+    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
+}

@@ -1,6 +1,6 @@
 use egui::{
-    Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin, RichText,
-    Stroke, TextEdit,
+    Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin,
+    RichText, Stroke, TextEdit,
 };
 
 use crate::{
@@ -198,4 +198,8 @@ pub fn build_formatter(theme: &'_ FrapiTheme) -> Button<'_> {
 pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(RichText::new("+").color(theme.style().color().accents().blue()))
         .corner_radius(CornerRadius::ZERO)
+}
+
+pub fn build_bool_switch<'a>(state: &'a mut bool, theme: &'a FrapiTheme) -> Checkbox<'a> {
+    Checkbox::without_text(state)
 }

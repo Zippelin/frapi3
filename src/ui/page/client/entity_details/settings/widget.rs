@@ -4,6 +4,8 @@ use egui::{
 };
 use egui::{Label, ScrollArea};
 
+use crate::ui::page::client::entity_details::settings::widget::builder::build_bool_switch;
+use crate::ui::page::client::entity_details::settings::widget::style::setup_bool_switch;
 use crate::{
     state::{
         actions::FrapiAction,
@@ -420,20 +422,38 @@ pub fn draw_header_settings(
                         .spacing(vec2(1., 1.))
                         .show(ui, |ui| {
                             let first_column_width = available_width / 2.;
-                            let second_column_width = (available_width / 2.) - 36.;
-                            setup_headers_textedit(ui, theme);
+                            let second_column_width = (available_width / 2.) - 76.;
 
                             for (i, (is_active, header_key, header_value)) in
                                 &mut entity.headers.iter_mut().enumerate()
                             {
-                                ui.add_sized(
-                                    vec2(first_column_width, 26.),
-                                    build_header_textedit(header_key, theme),
-                                );
-                                ui.add_sized(
-                                    vec2(second_column_width, 26.),
-                                    build_header_textedit(header_value, theme),
-                                );
+                                setup_bool_switch(ui, theme);
+                                if ui
+                                    .add_sized(vec2(10., 26.), build_bool_switch(is_active, theme))
+                                    .changed()
+                                {
+                                    actions.push(FrapiAction::SelectedAsChanged);
+                                };
+
+                                setup_headers_textedit(ui, theme);
+                                if ui
+                                    .add_sized(
+                                        vec2(first_column_width, 26.),
+                                        build_header_textedit(header_key, theme),
+                                    )
+                                    .changed()
+                                {
+                                    actions.push(FrapiAction::SelectedAsChanged);
+                                };
+                                if ui
+                                    .add_sized(
+                                        vec2(second_column_width, 26.),
+                                        build_header_textedit(header_value, theme),
+                                    )
+                                    .changed()
+                                {
+                                    actions.push(FrapiAction::SelectedAsChanged);
+                                };
 
                                 setup_headers_delete(ui, theme);
                                 if ui
@@ -445,6 +465,8 @@ pub fn draw_header_settings(
                                 ui.end_row();
                             }
 
+                            ui.allocate_space(vec2(10., 26.));
+                            setup_headers_textedit(ui, theme);
                             ui.add_sized(
                                 vec2(first_column_width, 26.),
                                 build_header_textedit(&mut entity.headers_new_line.0, theme),

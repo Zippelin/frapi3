@@ -1,10 +1,13 @@
 use egui::{Context, Ui};
 use slotmap::{DefaultKey, SlotMap};
 
-use crate::state::client::{
-    request::{Authentication, Method, RequestBody, RequestEntityData},
-    response::{FinalizedRequest, ResponseEntityData},
-    worker::EntityWorker,
+use crate::state::{
+    actions::{DebugLevel, DebugMessage, FrapiAction},
+    client::{
+        request::{Authentication, Method, RequestBody, RequestEntityData},
+        response::{FinalizedRequest, ResponseEntityData},
+        worker::EntityWorker,
+    },
 };
 
 pub mod request;
@@ -480,17 +483,39 @@ impl Entity {
         self.is_busy = false;
     }
 
-    pub fn try_recv(&mut self) {
+    pub fn try_recv(&mut self) -> Option<FrapiAction> {
         if self.kind.is_request() {
             match self.worker.recv() {
                 Some(response) => {
+                    let response_code = *response.code();
+                    let response_url = response.request().url.clone();
                     self.responses.push(response);
-                    self.is_busy = false
+                    self.is_busy = false;
+                    let action = if response_code >= 400 {
+                        FrapiAction::ThrowDebug((
+                            DebugLevel::Error,
+                            DebugMessage::new(
+                                format!("<-({}) {}", response_code, response_url).as_str(),
+                            ),
+                        ))
+                    } else {
+                        FrapiAction::ThrowDebug((
+                            DebugLevel::Success,
+                            DebugMessage::new(
+                                format!("<-({}) {}", response_code, response_url).as_str(),
+                            ),
+                        ))
+                    };
+                    return Some(action);
                 }
-                None => {}
+                None => {
+                    return None;
+                }
             }
-        }
+        };
         // TODO: add for websocket
+
+        return None;
     }
 
     pub fn commit(&mut self) {

@@ -152,7 +152,7 @@ impl RequestThreadCommand {
     }
 }
 
-// Thread with Http Request/
+// Thread with Http Request
 // When it start to work ANY second command will lead to cancellation of prev execution.
 async fn request_executor(
     mut command_receiver: UnboundedReceiver<RequestThreadCommand>,
