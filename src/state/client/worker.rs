@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use crate::state::client::{
-    WebsocketEntityData, request::RequestEntityData, response::ResponseEntityData,
+    WebsocketEntityData,
+    response::{FinalizedRequest, ResponseEntityData},
 };
 
 use chrono::Local;
@@ -44,7 +45,7 @@ impl EntityWorker {
         }
     }
 
-    pub fn send_request(&mut self, request: RequestEntityData, ctx: &Context) {
+    pub fn send_request(&mut self, request: FinalizedRequest, ctx: &Context) {
         match self {
             EntityWorker::Request(request_worker) => request_worker.send(request, ctx),
             _ => {}
@@ -116,7 +117,7 @@ impl RequestWorker {
         spawn(request_executor(thread_receiver, send_to_worker));
     }
 
-    pub fn send(&mut self, request: RequestEntityData, ctx: &Context) {
+    pub fn send(&mut self, request: FinalizedRequest, ctx: &Context) {
         if let Some(send_to_thread) = &mut self.send_to_thread {
             let _ = send_to_thread.send(RequestThreadCommand::request(request, ctx.clone()));
         }
@@ -142,11 +143,11 @@ impl WebsocketWorker {
 
 pub enum RequestThreadCommand {
     Stop,
-    Request(RequestEntityData, Context),
+    Request(FinalizedRequest, Context),
 }
 
 impl RequestThreadCommand {
-    pub fn request(data: RequestEntityData, ctx: Context) -> Self {
+    pub fn request(data: FinalizedRequest, ctx: Context) -> Self {
         Self::Request(data, ctx)
     }
 }

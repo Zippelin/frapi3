@@ -88,3 +88,17 @@ pub fn build_response_request_value(text: &str, theme: &FrapiTheme) -> Label {
     )
     .wrap()
 }
+
+pub fn build_textedit_settings_body_multiline<'a>(
+    text: &'a mut String,
+    theme: &'a FrapiTheme,
+) -> TextEdit<'a> {
+    TextEdit::multiline(text)
+        .margin(Margin::same(12))
+        .text_color(theme.style().color().accents().green())
+        .font(FontSelection::FontId(FontId::new(
+            12.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )))
+        .background_color(theme.style().color().panel().overlay())
+}

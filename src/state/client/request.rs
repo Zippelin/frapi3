@@ -6,7 +6,7 @@ pub struct RequestEntityData {
     pub url: String,
     pub method: Method,
     pub authentication: Authentication,
-    pub headers: Vec<(String, String)>,
+    pub headers: Vec<(bool, String, String)>,
     pub body: RequestBody,
     /// Temp field, not for storing
     pub headers_new_line: (String, String),

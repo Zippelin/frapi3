@@ -252,6 +252,7 @@ impl FrapiState {
                                 match editable_entity.draft_mut() {
                                     Some(request_entity) => {
                                         request_entity.headers.push((
+                                            true,
                                             request_entity.headers_new_line.0.clone(),
                                             request_entity.headers_new_line.1.clone(),
                                         ));
@@ -357,22 +358,43 @@ impl FrapiState {
                 FrapiAction::ThrowDebug((debug_level, debug_message)) => {
                     self.log.push((debug_level, debug_message));
                 }
-                FrapiAction::StartSelectedClient => match self.selected_page {
-                    FrapiPages::Client => {
-                        match self.data_mut().client_mut().get_selected_entity_mut() {
-                            Some((_, entity)) => entity.send(ctx),
-                            None => {}
+                FrapiAction::StartSelectedClient => {
+                    let selected_body = self
+                        .data()
+                        .client()
+                        .get_selected_entity_settings_body()
+                        .clone();
+
+                    match self.selected_page {
+                        FrapiPages::Client => {
+                            match self.data_mut().client_mut().get_selected_entity_mut() {
+                                Some((_, entity)) => match selected_body {
+                                    client::SelectedRequestEntitySettingsBody::Json => {
+                                        entity.send_as_json(ctx)
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Xml => {
+                                        entity.send_as_xml(ctx)
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Raw => {
+                                        entity.send_as_raw(ctx)
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::FormData => {
+                                        entity.send_as_form_data(ctx)
+                                    }
+                                },
+                                None => {}
+                            }
                         }
-                    }
-                    // TODO: redo for real server case.
-                    FrapiPages::Server => {
-                        match self.data_mut().server_mut().get_selected_entity() {
-                            Some((_, _)) => {}
-                            None => {}
+                        // TODO: redo for real server case.
+                        FrapiPages::Server => {
+                            match self.data_mut().server_mut().get_selected_entity() {
+                                Some((_, _)) => {}
+                                None => {}
+                            }
                         }
+                        FrapiPages::Settings => {}
                     }
-                    FrapiPages::Settings => {}
-                },
+                }
                 FrapiAction::StopSelectedClient => match self.selected_page {
                     FrapiPages::Client => {
                         match self.data_mut().client_mut().get_selected_entity_mut() {

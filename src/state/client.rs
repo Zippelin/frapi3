@@ -3,7 +3,7 @@ use slotmap::{DefaultKey, SlotMap};
 
 use crate::state::client::{
     request::{Authentication, Method, RequestBody, RequestEntityData},
-    response::ResponseEntityData,
+    response::{FinalizedRequest, ResponseEntityData},
     worker::EntityWorker,
 };
 
@@ -152,13 +152,14 @@ impl Tree {
         let mut tree = Self::new();
 
         let mut headers1 = vec![];
-        headers1.push(("Token".into(), "iam_cool_token".into()));
-        headers1.push(("X-SomeHeader".into(), "important data".into()));
+        headers1.push((true, "Token".into(), "iam_cool_token".into()));
+        headers1.push((false, "X-SomeHeader".into(), "important data".into()));
         headers1.push((
+            true,
             "X-SomeHeader--XX-data".into(),
             "important data here to".into(),
         ));
-        headers1.push(("time".into(), "<Datetime>".into()));
+        headers1.push((true, "time".into(), "<Datetime>".into()));
 
         let data = RequestEntityData {
             name: "yandex".into(),
@@ -175,9 +176,9 @@ impl Tree {
             .insert(Entity::request(data, Some(tree.root.clone())));
 
         let mut headers2 = vec![];
-        headers2.push(("method".into(), "iGet".into()));
-        headers2.push(("browser".into(), "chrome".into()));
-        headers2.push(("time".into(), "<Datetime>".into()));
+        headers2.push((true, "method".into(), "iGet".into()));
+        headers2.push((false, "browser".into(), "chrome".into()));
+        headers2.push((true, "time".into(), "<Datetime>".into()));
 
         let data = RequestEntityData {
             name: "mail".into(),
@@ -201,8 +202,8 @@ impl Tree {
         ));
 
         let mut headers3 = vec![];
-        headers3.push(("method".into(), "Post".into()));
-        headers3.push(("browser".into(), "firefox".into()));
+        headers3.push((true, "method".into(), "Post".into()));
+        headers3.push((true, "browser".into(), "firefox".into()));
 
         let data = RequestEntityData {
             name: "claude".into(),
@@ -218,7 +219,7 @@ impl Tree {
             .insert(Entity::request(data, Some(folder_01.clone())));
 
         let mut headers4 = vec![];
-        headers4.push(("important header".into(), "data here".into()));
+        headers4.push((true, "important header".into(), "data here".into()));
 
         let data = RequestEntityData {
             name: "open ai".into(),
@@ -252,7 +253,11 @@ impl Tree {
         tree.nodes[folder_01].children.push(req_05);
 
         let mut headers5 = vec![];
-        headers5.push(("install data".into(), "CM autofill cmd suppor".into()));
+        headers5.push((
+            true,
+            "install data".into(),
+            "CM autofill cmd support".into(),
+        ));
 
         let data = RequestEntityData {
             name: "yaplakal".into(),
@@ -390,14 +395,75 @@ impl Entity {
         self.is_busy = true;
     }
 
-    pub fn send(&mut self, ctx: &Context) {
+    pub fn send_as_raw(&mut self, ctx: &Context) {
         if !self.is_busy {
             self.start();
         }
         match &self.kind {
             EntityKind::Request(editable_entity) => {
                 if let Some(data) = &editable_entity.draft {
-                    self.worker.send_request(data.clone(), ctx)
+                    self.worker
+                        .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
+                }
+            }
+            EntityKind::Websocket(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_websocket(data.clone())
+                }
+            }
+            EntityKind::Folder(_) => {}
+        }
+    }
+
+    pub fn send_as_json(&mut self, ctx: &Context) {
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
+            EntityKind::Request(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker
+                        .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
+                }
+            }
+            EntityKind::Websocket(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_websocket(data.clone())
+                }
+            }
+            EntityKind::Folder(_) => {}
+        }
+    }
+
+    pub fn send_as_xml(&mut self, ctx: &Context) {
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
+            EntityKind::Request(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker
+                        .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
+                }
+            }
+            EntityKind::Websocket(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_websocket(data.clone())
+                }
+            }
+            EntityKind::Folder(_) => {}
+        }
+    }
+
+    pub fn send_as_form_data(&mut self, ctx: &Context) {
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
+            EntityKind::Request(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker
+                        .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
                 }
             }
             EntityKind::Websocket(editable_entity) => {

@@ -423,7 +423,7 @@ pub fn draw_header_settings(
                             let second_column_width = (available_width / 2.) - 36.;
                             setup_headers_textedit(ui, theme);
 
-                            for (i, (header_key, header_value)) in
+                            for (i, (is_active, header_key, header_value)) in
                                 &mut entity.headers.iter_mut().enumerate()
                             {
                                 ui.add_sized(
@@ -646,17 +646,12 @@ pub fn draw_form_data_settings_body(
     let available_width = ui.available_width();
     ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
         ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-        let mut corner_radius = CornerRadius::default();
-        corner_radius.ne = 6;
-        corner_radius.nw = 6;
-        corner_radius.se = 0;
-        corner_radius.sw = 0;
 
         // Headers of table
         Frame::new()
             .fill(theme.style().color().panel().overlay())
             .inner_margin(Margin::same(1))
-            .corner_radius(corner_radius)
+            .corner_radius(CornerRadius::ZERO)
             .show(ui, |ui| {
                 Grid::new("request-entity-body-formdata-title")
                     .spacing(vec2(1., 1.))
@@ -704,7 +699,7 @@ pub fn draw_form_data_settings_body(
                         .spacing(vec2(1., 1.))
                         .show(ui, |ui| {
                             let first_column_width = available_width / 2.;
-                            let second_column_width = (available_width / 2.) - 36.;
+                            let second_column_width = (available_width / 2.) - 30.;
                             setup_headers_textedit(ui, theme);
 
                             for (i, (key, value)) in &mut form_data.iter_mut().enumerate() {

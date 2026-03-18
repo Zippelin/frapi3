@@ -6,14 +6,14 @@ use egui::{
 use crate::{
     state::client::{
         Entity,
-        response::{ResponseEntityData, ResponseSection},
+        response::{FinalizedRequestBody, ResponseEntityData, ResponseSection},
     },
     ui::{
         page::client::entity_details::responses::widget::{
             builder::{
                 build_response_headers_cell, build_response_headers_title, build_response_raw_text,
                 build_response_request_title, build_response_request_value,
-                build_response_selector_button,
+                build_response_selector_button, build_textedit_settings_body_multiline,
             },
             style::{setup_response_body_selector, setup_response_raw_text_style},
         },
@@ -159,7 +159,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
 
                 ui.add(build_response_request_title("Method:", theme));
                 ui.add(build_response_request_value(
-                    &response.request().method.to_string(),
+                    &response.request().method.to_string().to_uppercase(),
                     theme,
                 ));
                 ui.end_row();
@@ -171,20 +171,12 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                 ));
                 ui.end_row();
 
-                ui.add(build_response_request_title("Body:", theme));
-
-                ui.add(build_response_request_value(
-                    &response.request().body.raw,
-                    theme,
-                ));
-                ui.end_row();
-
                 ui.add(build_response_request_title("Headers:", theme));
 
                 Grid::new("response-request-headers")
                     .num_columns(2)
                     .striped(true)
-                    .spacing(vec2(5., 1.))
+                    .spacing(vec2(5., 5.))
                     .show(ui, |ui| {
                         for (header_key, header_value) in &response.request().headers {
                             ui.add(build_response_request_title(&header_key, theme));
@@ -195,6 +187,61 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                             ui.end_row();
                         }
                     });
+                ui.end_row();
+
+                match &response.request().body {
+                    FinalizedRequestBody::Raw(raw) => {
+                        ui.add(build_response_request_title("Body(Raw):", theme));
+                        ui.vertical(|ui| {
+                            ui.add(build_response_request_title("RawData:", theme));
+                            ui.add_space(5.);
+                            ui.add_sized(
+                                vec2(ui.available_width() - 10., 100.),
+                                build_textedit_settings_body_multiline(&mut raw.clone(), theme),
+                            );
+                        })
+                    }
+                    FinalizedRequestBody::Json(json) => {
+                        ui.add(build_response_request_title("Body(Json):", theme));
+                        ui.vertical(|ui| {
+                            ui.add(build_response_request_title("JsonData:", theme));
+                            ui.add_space(5.);
+                            ui.add_sized(
+                                vec2(ui.available_width() - 10., 100.),
+                                build_textedit_settings_body_multiline(&mut json.clone(), theme),
+                            );
+                        })
+                    }
+                    FinalizedRequestBody::Xml(xml) => {
+                        ui.add(build_response_request_title("Body(Xml):", theme));
+                        ui.vertical(|ui| {
+                            ui.add(build_response_request_title("XmlData:", theme));
+                            ui.add_space(5.);
+                            ui.add_sized(
+                                vec2(ui.available_width() - 10., 100.),
+                                build_textedit_settings_body_multiline(&mut xml.clone(), theme),
+                            );
+                        })
+                    }
+                    FinalizedRequestBody::FormData(items) => {
+                        ui.add(build_response_request_title("Body(FormData):", theme));
+                        Grid::new("response-request-body-form-data")
+                            .striped(true)
+                            .spacing(vec2(5., 5.))
+                            .num_columns(2)
+                            .show(ui, |ui| {
+                                for (key, value) in items {
+                                    ui.add(build_response_request_title(key, theme));
+                                    ui.horizontal(|ui| {
+                                        ui.add(build_response_request_title(value, theme));
+                                        ui.add_space(ui.available_width());
+                                    });
+                                    ui.end_row();
+                                }
+                            })
+                    }
+                };
+
                 ui.end_row();
             });
     });

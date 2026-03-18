@@ -1,4 +1,4 @@
-use crate::state::client::request::RequestEntityData;
+use crate::state::client::request::{Authentication, Method, RequestEntityData};
 
 #[derive(Clone, Debug)]
 pub struct ResponseEntityData {
@@ -8,7 +8,7 @@ pub struct ResponseEntityData {
     text: String,
     code: u32,
     headers: Vec<(String, String)>,
-    request: RequestEntityData,
+    request: FinalizedRequest,
     section: ResponseSection,
 }
 
@@ -20,7 +20,7 @@ impl ResponseEntityData {
         text: String,
         code: u32,
         headers: Vec<(String, String)>,
-        request: RequestEntityData,
+        request: FinalizedRequest,
     ) -> Self {
         Self {
             start_time,
@@ -49,7 +49,7 @@ impl ResponseEntityData {
     pub fn headers(&self) -> &Vec<(String, String)> {
         &self.headers
     }
-    pub fn request(&self) -> &RequestEntityData {
+    pub fn request(&self) -> &FinalizedRequest {
         &self.request
     }
     pub fn time_delta(&self) -> &i64 {
@@ -69,4 +69,64 @@ pub enum ResponseSection {
     Body,
     Headers,
     Request,
+}
+
+/// This is stored and finalized copy on client request.
+/// Added to avoid ambiguities of headers and body type.
+#[derive(Clone, Debug)]
+pub struct FinalizedRequest {
+    pub url: String,
+    pub method: Method,
+    pub authentication: Authentication,
+    pub headers: Vec<(String, String)>,
+    pub body: FinalizedRequestBody,
+}
+
+impl FinalizedRequest {
+    pub fn from_body_raw(value: RequestEntityData) -> Self {
+        FinalizedRequest::from(value)
+    }
+    pub fn from_body_json(value: RequestEntityData) -> Self {
+        let json_body = value.body.json.clone();
+        let mut request = FinalizedRequest::from(value);
+        request.body = FinalizedRequestBody::Json(json_body);
+        request
+    }
+    pub fn from_body_xml(value: RequestEntityData) -> Self {
+        let xml_body = value.body.xml.clone();
+        let mut request = FinalizedRequest::from(value);
+        request.body = FinalizedRequestBody::Json(xml_body);
+        request
+    }
+    pub fn from_body_form_data(value: RequestEntityData) -> Self {
+        let data_body = value.body.form_data.clone();
+        let mut request = FinalizedRequest::from(value);
+        request.body = FinalizedRequestBody::FormData(data_body);
+        request
+    }
+}
+
+impl From<RequestEntityData> for FinalizedRequest {
+    fn from(value: RequestEntityData) -> Self {
+        Self {
+            url: value.url.clone(),
+            method: value.method.clone(),
+            authentication: value.authentication.clone(),
+            headers: value
+                .headers
+                .iter()
+                .filter(|el| el.0)
+                .map(|el| (el.1.clone(), el.2.clone()))
+                .collect(),
+            body: FinalizedRequestBody::Raw("".into()),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum FinalizedRequestBody {
+    Raw(String),
+    Json(String),
+    Xml(String),
+    FormData(Vec<(String, String)>),
 }
