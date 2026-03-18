@@ -48,6 +48,18 @@ impl Display for Method {
     }
 }
 
+impl Into<reqwest::Method> for Method {
+    fn into(self) -> reqwest::Method {
+        match self {
+            Method::Get => reqwest::Method::GET,
+            Method::Post => reqwest::Method::POST,
+            Method::Put => reqwest::Method::PUT,
+            Method::Patch => reqwest::Method::PATCH,
+            Method::Delete => reqwest::Method::DELETE,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Authentication {
     #[default]

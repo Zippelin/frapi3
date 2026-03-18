@@ -64,6 +64,7 @@ pub fn build_response_headers_cell(text: &str, theme: &FrapiTheme) -> Label {
             )),
     )
     .halign(Align::Min)
+    .wrap()
 }
 
 pub fn build_response_request_title(text: &str, theme: &FrapiTheme) -> Label {
@@ -75,6 +76,7 @@ pub fn build_response_request_title(text: &str, theme: &FrapiTheme) -> Label {
             ))
             .color(theme.style().color().text().secondary()),
     )
+    .wrap()
 }
 
 pub fn build_response_request_value(text: &str, theme: &FrapiTheme) -> Label {

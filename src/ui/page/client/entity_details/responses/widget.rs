@@ -1,7 +1,10 @@
+use std::f32;
+
 use egui::{
-    Align, CornerRadius, FontFamily, Frame, Grid, InnerResponse, Label, Layout, Margin, RichText,
-    ScrollArea, Sense, Stroke, Ui, UiBuilder, collapsing_header::CollapsingState, vec2,
+    Align, Color32, CornerRadius, FontFamily, Frame, Grid, InnerResponse, Label, Layout, Margin,
+    RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder, collapsing_header::CollapsingState, vec2,
 };
+use egui_extras::{Column, TableBuilder};
 
 use crate::{
     state::client::{
@@ -129,13 +132,15 @@ fn draw_response_folded_data(response: &mut ResponseEntityData, ui: &mut Ui, the
         };
     });
 
-    Frame::new()
-        .inner_margin(Margin::same(15))
-        .show(ui, |ui| match response.section() {
+    let available_width = ui.available_width();
+    Frame::new().inner_margin(Margin::same(15)).show(ui, |ui| {
+        ui.set_width(available_width - 50.);
+        match response.section() {
             ResponseSection::Body => draw_response_raw_text(response, ui, theme),
             ResponseSection::Headers => draw_response_headers(response, ui, theme),
             ResponseSection::Request => draw_response_request(response, ui, theme),
-        });
+        };
+    });
 }
 
 fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
@@ -257,77 +262,115 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &Fr
 
 fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     let available_width = ui.available_width();
-    let mut corner_radius = CornerRadius::default();
-    corner_radius.ne = 6;
-    corner_radius.nw = 6;
-    corner_radius.se = 0;
-    corner_radius.sw = 0;
-    Frame::new()
-        .fill(theme.style().color().panel().surface())
-        .inner_margin(Margin::same(1))
-        .corner_radius(corner_radius)
-        .show(ui, |ui| {
-            Frame::new().corner_radius(corner_radius).show(ui, |ui| {
-                Grid::new(ui.make_persistent_id("response-headers-titles-table"))
-                    .num_columns(2)
-                    .spacing(vec2(1., 1.))
+
+    // Calc heights for all rows.
+    let font_id = egui::FontId::new(
+        11.0,
+        FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+    );
+    let margin = 10.;
+
+    // Считаем высоты СНАРУЖИ TableBuilder, пока ui доступен
+    let row_heights: Vec<f32> = response
+        .headers()
+        .into_iter()
+        .map(|(key, value)| {
+            let key_height = ui.fonts(|f| {
+                f.layout(
+                    key.to_string(),
+                    font_id.clone(),
+                    Color32::WHITE,
+                    available_width / 2.,
+                )
+                .rect
+                .height()
+            });
+
+            let value_height = ui.fonts(|f| {
+                f.layout(
+                    value.to_string(),
+                    font_id.clone(),
+                    Color32::WHITE,
+                    available_width / 2.,
+                )
+                .rect
+                .height()
+            });
+
+            key_height.max(value_height) + margin
+        })
+        .collect();
+
+    ui.set_width(available_width - 50.);
+    TableBuilder::new(ui)
+        .column(Column::exact(available_width / 2.))
+        .column(Column::exact(available_width / 2.))
+        .header(26., |mut ui| {
+            ui.col(|ui| {
+                let mut left_corner_radius = CornerRadius::default();
+                left_corner_radius.nw = 6;
+                Frame::new()
+                    .fill(theme.style().color().panel().overlay())
+                    .corner_radius(left_corner_radius)
+                    .inner_margin(Margin::same(5))
                     .show(ui, |ui| {
-                        let mut left_corner_radius = CornerRadius::default();
-                        left_corner_radius.nw = 6;
-                        Frame::new()
-                            .fill(theme.style().color().panel().overlay())
-                            .corner_radius(left_corner_radius)
-                            .inner_margin(Margin::symmetric(5, 5))
-                            .show(ui, |ui| {
-                                ui.add_sized(
-                                    vec2(available_width / 2., 26.),
-                                    build_response_headers_title("Header", theme),
-                                );
-                            });
-
-                        let mut right_corner_radius = CornerRadius::default();
-                        right_corner_radius.ne = 6;
-                        Frame::new()
-                            .fill(theme.style().color().panel().overlay())
-                            .inner_margin(Margin::symmetric(5, 5))
-                            .corner_radius(right_corner_radius)
-                            .show(ui, |ui| {
-                                ui.add_sized(
-                                    vec2((available_width / 2.) - 10., 26.),
-                                    build_response_headers_title("Key", theme),
-                                );
-                            });
-
-                        ui.end_row();
+                        ui.set_width(available_width / 2.);
+                        ui.add(build_response_headers_title("Header", theme));
                     });
             });
 
-            ScrollArea::vertical().show(ui, |ui| {
-                Grid::new(ui.make_persistent_id("response-headers-table"))
-                    .num_columns(2)
-                    .spacing(vec2(1., 1.))
+            ui.col(|ui| {
+                let mut right_corner_radius = CornerRadius::default();
+                right_corner_radius.ne = 6;
+                Frame::new()
+                    .fill(theme.style().color().panel().overlay())
+                    .inner_margin(Margin::same(5))
+                    .corner_radius(right_corner_radius)
                     .show(ui, |ui| {
-                        for (header_key, header_value) in response.headers() {
-                            Frame::new()
-                                .fill(theme.style().color().panel().hover())
-                                .inner_margin(Margin::symmetric(5, 5))
-                                .show(ui, |ui| {
-                                    ui.set_width(available_width / 2.);
-                                    ui.add(build_response_headers_cell(header_key, theme));
-                                });
-
-                            Frame::new()
-                                .fill(theme.style().color().panel().hover())
-                                .inner_margin(Margin::symmetric(5, 5))
-                                .show(ui, |ui| {
-                                    ui.set_width((available_width / 2.) - 10.);
-                                    ui.add(build_response_headers_cell(header_value, theme));
-                                });
-
-                            ui.end_row();
-                        }
+                        ui.set_width(available_width / 2.);
+                        ui.add(build_response_headers_title("Key", theme));
                     });
             });
+        })
+        .body(|mut ui| {
+            for ((header_key, header_value), row_height) in
+                response.headers().iter().zip(row_heights)
+            {
+                ui.row(row_height + 10., |mut ui| {
+                    ui.col(|ui| {
+                        let mut margin = Margin::default();
+                        margin.top = 1;
+                        margin.left = 0;
+                        margin.bottom = 1;
+                        margin.right = 1;
+                        Frame::new()
+                            .fill(theme.style().color().panel().hover())
+                            .inner_margin(Margin::symmetric(5, 5))
+                            .outer_margin(margin)
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.set_min_height(row_height);
+                                ui.add(build_response_headers_cell(header_key, theme));
+                            });
+                    });
+                    let mut margin = Margin::default();
+                    margin.top = 1;
+                    margin.left = 1;
+                    margin.bottom = 1;
+                    margin.right = 0;
+                    ui.col(|ui| {
+                        Frame::new()
+                            .fill(theme.style().color().panel().hover())
+                            .inner_margin(Margin::symmetric(5, 5))
+                            .outer_margin(margin)
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.set_min_height(row_height);
+                                ui.add(build_response_headers_cell(header_value, theme));
+                            });
+                    });
+                });
+            }
         });
 }
 

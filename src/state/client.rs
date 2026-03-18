@@ -166,7 +166,7 @@ impl Tree {
 
         let data = RequestEntityData {
             name: "yandex".into(),
-            url: "ya.ru".into(),
+            url: "http://ya.ru".into(),
             method: Method::Get,
             authentication: Authentication::Bearer("token".into()),
             headers: headers1,

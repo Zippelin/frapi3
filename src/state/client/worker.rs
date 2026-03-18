@@ -2,11 +2,13 @@ use std::time::Duration;
 
 use crate::state::client::{
     WebsocketEntityData,
-    response::{FinalizedRequest, ResponseEntityData},
+    request::Authentication,
+    response::{FinalizedRequest, FinalizedRequestBody, ResponseEntityData},
 };
 
 use chrono::Local;
 use egui::Context;
+use reqwest::{Client, StatusCode, header::CONTENT_TYPE, multipart::Form};
 use tokio::{
     select, spawn,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
@@ -167,31 +169,134 @@ async fn request_executor(
                 let request = async {
                     let start_time = Local::now();
 
-                    // TODO: add real request here
-                    println!("Doing log request");
-                    let _ = time::sleep(Duration::from_secs(1)).await;
-                    println!("End log request");
-                    let end_time = Local::now();
+                    let builder = Client::builder();
+                    // TODO: setup cookies and other settings
 
+                    let client = match builder.build() {
+                        Ok(val) => val,
+                        Err(err) => {
+                            let end_time = Local::now();
+                            let time_spend: chrono::TimeDelta = start_time - end_time;
+                            let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                            let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
+
+                            let _ = response_sender.send(ResponseEntityData::new(
+                                start_time[0..start_time.len() - 6].to_string(),
+                                end_time[0..end_time.len() - 6].to_string(),
+                                time_spend.abs().num_milliseconds(),
+                                format!("Builder error: {err}"),
+                                503,
+                                vec![],
+                                request_entity_data.clone(),
+                            ));
+                            return;
+                        }
+                    };
+
+                    let mut requester = client.request(
+                        request_entity_data.method.clone().into(),
+                        request_entity_data.url.clone(),
+                    );
+
+                    match &request_entity_data.authentication {
+                        Authentication::None => {}
+                        Authentication::Basic { login, password } => {
+                            requester = requester.basic_auth(login.clone(), Some(password.clone()));
+                        }
+                        Authentication::Bearer(token) => {
+                            requester = requester.bearer_auth(token.clone());
+                        }
+                    };
+
+                    match &request_entity_data.body {
+                        FinalizedRequestBody::Raw(raw) => {
+                            requester = requester
+                                .body(raw.clone())
+                                .header(CONTENT_TYPE, "text/plain");
+                        }
+                        FinalizedRequestBody::Json(json) => {
+                            requester = requester
+                                .json(&json)
+                                .header(CONTENT_TYPE, "application/json");
+                        }
+                        FinalizedRequestBody::Xml(xml) => {
+                            requester =
+                                requester.body(xml.clone()).header(CONTENT_TYPE, "text/xml");
+                        }
+                        // TODO: add files load. Need adjust UI.
+                        FinalizedRequestBody::FormData(items) => {
+                            requester = requester.header(CONTENT_TYPE, "multipart/form-data");
+                            let mut form = Form::new();
+
+                            for (key, value) in items {
+                                form = form.text(key.clone(), value.clone());
+                            }
+                            requester = requester.multipart(form);
+                        }
+                    }
+
+                    for (key, value) in &request_entity_data.headers {
+                        requester = requester.header(key.clone(), value.clone());
+                    }
+
+                    let start_time = Local::now();
+                    let request_result = requester.send().await;
+
+                    let end_time = Local::now();
                     let time_spend: chrono::TimeDelta = start_time - end_time;
 
-                    let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                    let end_time = end_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                    let _ = response_sender.send(ResponseEntityData::new(
-                        start_time[0..start_time.len() - 6].to_string(),
-                        end_time[0..end_time.len() - 6].to_string(),
-                        time_spend.abs().num_milliseconds(),
-                        "text".into(),
-                        200,
-                        vec![
-                            ("key".into(), "token fkdsfklsdf".into()),
-                            ("allow".into(), "token true".into()),
-                            ("ref".into(), "http://someref.com".into()),
-                            ("XX-Auth".into(), "hNMLNKJNKJ".into()),
-                            ("responded".into(), "classical app".into()),
-                        ],
-                        request_entity_data.clone(),
-                    ));
+                    match request_result {
+                        Ok(result) => {
+                            let code = result.status().as_u16().clone() as u32;
+                            let headers = result
+                                .headers()
+                                .iter()
+                                .map(|el| {
+                                    (
+                                        el.0.as_str().to_string(),
+                                        el.1.to_str().unwrap_or("<Unknown>").to_string(),
+                                    )
+                                })
+                                .collect();
+
+                            let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                            let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                            let _ = response_sender.send(ResponseEntityData::new(
+                                start_time[0..start_time.len() - 6].to_string(),
+                                end_time[0..start_time.len() - 6].to_string(),
+                                time_spend.abs().num_milliseconds(),
+                                match &result.text().await {
+                                    Ok(val) => val.clone(),
+                                    Err(err) => err.to_string(),
+                                },
+                                code,
+                                headers,
+                                request_entity_data.clone(),
+                            ));
+                        }
+                        Err(err) => {
+                            let code = err
+                                .status()
+                                .unwrap_or(StatusCode::from_u16(503).unwrap())
+                                .as_u16() as u32;
+
+                            let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                            let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                            let _ = response_sender.send(ResponseEntityData::new(
+                                start_time[0..start_time.len() - 6].to_string(),
+                                end_time[0..start_time.len() - 6].to_string(),
+                                time_spend.abs().num_milliseconds(),
+                                err.status()
+                                    .unwrap_or(StatusCode::from_u16(503).unwrap())
+                                    .canonical_reason()
+                                    .unwrap_or("default")
+                                    .to_string(),
+                                code,
+                                vec![],
+                                request_entity_data.clone(),
+                            ));
+                        }
+                    }
                 };
 
                 let termination_signal = async { command_receiver.recv().await };

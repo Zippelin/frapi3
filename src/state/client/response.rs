@@ -9,6 +9,7 @@ pub struct ResponseEntityData {
     code: u32,
     headers: Vec<(String, String)>,
     request: FinalizedRequest,
+    // For UI visualization panel of response
     section: ResponseSection,
 }
 

@@ -201,5 +201,6 @@ pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
 }
 
 pub fn build_bool_switch<'a>(state: &'a mut bool, theme: &'a FrapiTheme) -> Checkbox<'a> {
+    let _ = theme;
     Checkbox::without_text(state)
 }
