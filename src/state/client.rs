@@ -154,6 +154,17 @@ impl Tree {
     fn mock_data() -> Self {
         let mut tree = Self::new();
 
+        let html = r#"<!DOCTYPE html>
+<html>
+<body>
+
+<h1>My First Heading</h1>
+<p>My first paragraph.</p>
+
+</body>
+</html>"#
+            .to_string();
+
         let mut headers1 = vec![];
         headers1.push((true, "Token".into(), "iam_cool_token".into()));
         headers1.push((false, "X-SomeHeader".into(), "important data".into()));
@@ -171,7 +182,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers1,
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
 
         let req_01 = tree
@@ -190,7 +207,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers2,
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_02 = tree
             .nodes
@@ -215,7 +238,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers3,
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_03 = tree
             .nodes
@@ -231,7 +260,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers4,
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_04 = tree
             .nodes
@@ -244,7 +279,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_05 = tree
             .nodes
@@ -269,7 +310,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: headers5,
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_06 = tree
             .nodes
@@ -289,7 +336,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_07 = tree
             .nodes
@@ -302,7 +355,13 @@ impl Tree {
             authentication: Authentication::Bearer("token".into()),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new("some data".into(), "".into(), "tt".into(), vec![]),
+            body: RequestBody::new(
+                "some data".into(),
+                "".into(),
+                "tt".into(),
+                vec![],
+                html.clone(),
+            ),
         };
         let req_08 = tree
             .nodes
@@ -447,6 +506,26 @@ impl Entity {
                 if let Some(data) = &editable_entity.draft {
                     self.worker
                         .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
+                }
+            }
+            EntityKind::Websocket(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_websocket(data.clone())
+                }
+            }
+            EntityKind::Folder(_) => {}
+        }
+    }
+
+    pub fn send_as_html(&mut self, ctx: &Context) {
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
+            EntityKind::Request(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker
+                        .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
                 }
             }
             EntityKind::Websocket(editable_entity) => {
@@ -733,4 +812,5 @@ pub enum SelectedRequestEntitySettingsBody {
     Xml,
     Raw,
     FormData,
+    Html,
 }

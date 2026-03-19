@@ -29,7 +29,7 @@ impl EntityDetailsSettings {
         Self {}
     }
 
-    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &mut FrapiTheme) {
         // If Entity is Folder we cant resize.
         TopBottomPanel::top("entity-details-settings")
             .frame(
@@ -124,7 +124,7 @@ impl EntityDetailsSettings {
         &self,
         ui: &mut Ui,
         state: &mut FrapiState,
-        theme: &FrapiTheme,
+        theme: &mut FrapiTheme,
         actions: &mut Vec<FrapiAction>,
     ) {
         // Currently active settings tab

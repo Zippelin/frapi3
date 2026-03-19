@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use egui::{
     Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin,
-    RichText, Stroke, TextEdit,
+    RichText, Stroke, TextBuffer, TextEdit, Ui,
 };
 
 use crate::{
@@ -85,16 +87,24 @@ pub fn build_textedit_multiline<'a>(text: &'a mut String, theme: &'a FrapiTheme)
 
 pub fn build_textedit_settings_body_multiline<'a>(
     text: &'a mut String,
-    theme: &'a FrapiTheme,
+    text_color: Color32,
+    font_family: String,
+    background_color: Color32,
+    layout: Option<&'a mut dyn FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley>>,
 ) -> TextEdit<'a> {
-    TextEdit::multiline(text)
+    let mut te = TextEdit::multiline(text)
         .margin(Margin::same(12))
-        .text_color(theme.style().color().accents().green())
+        .text_color(text_color)
         .font(FontSelection::FontId(FontId::new(
             12.,
-            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+            FontFamily::Name(font_family.into()),
         )))
-        .background_color(theme.style().color().panel().overlay())
+        .code_editor()
+        .background_color(background_color);
+    if let Some(layout) = layout {
+        te = te.layouter(layout);
+    };
+    te
 }
 
 pub fn build_play_button(theme: &'_ FrapiTheme, is_busy: bool) -> Button<'_> {

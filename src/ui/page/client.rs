@@ -36,7 +36,7 @@ impl ClientPage {
         }
     }
 
-    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState, theme: &FrapiTheme) {
+    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState, theme: &mut FrapiTheme) {
         SidePanel::left("entity-list")
             .frame(panel_frame_surface(theme))
             .min_width(200.)

@@ -220,7 +220,6 @@ async fn request_executor(
                             requester =
                                 requester.body(xml.clone()).header(CONTENT_TYPE, "text/xml");
                         }
-                        // TODO: add files load. Need adjust UI.
                         FinalizedRequestBody::FormData(items) => {
                             requester = requester.header(CONTENT_TYPE, "multipart/form-data");
                             let mut form = Form::new();
@@ -229,6 +228,11 @@ async fn request_executor(
                                 form = form.text(key.clone(), value.clone());
                             }
                             requester = requester.multipart(form);
+                        }
+                        FinalizedRequestBody::Html(html) => {
+                            requester = requester
+                                .body(html.clone())
+                                .header(CONTENT_TYPE, "text/html");
                         }
                     }
 

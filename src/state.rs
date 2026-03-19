@@ -326,6 +326,14 @@ impl FrapiState {
                                     }
                                     client::SelectedRequestEntitySettingsBody::Raw => {}
                                     client::SelectedRequestEntitySettingsBody::FormData => {}
+                                    client::SelectedRequestEntitySettingsBody::Html => {
+                                        match editable_entity.draft_mut() {
+                                            Some(entity) => {
+                                                // TODO: add parse. Add error aller action
+                                            }
+                                            None => {}
+                                        }
+                                    }
                                 }
                             }
                             client::EntityKind::Websocket(editable_entity) => {
@@ -348,6 +356,7 @@ impl FrapiState {
                                     }
                                     client::SelectedRequestEntitySettingsBody::Raw => {}
                                     client::SelectedRequestEntitySettingsBody::FormData => {}
+                                    client::SelectedRequestEntitySettingsBody::Html => {}
                                 }
                             }
                             client::EntityKind::Folder(editable_entity) => {}
@@ -380,6 +389,9 @@ impl FrapiState {
                                     }
                                     client::SelectedRequestEntitySettingsBody::FormData => {
                                         entity.send_as_form_data(ctx)
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Html => {
+                                        entity.send_as_xml(ctx)
                                     }
                                 },
                                 None => {}

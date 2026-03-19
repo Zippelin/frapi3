@@ -1,3 +1,18 @@
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    num::NonZeroUsize,
+    sync::Arc,
+};
+
+use egui::{Color32, FontId, TextBuffer, TextFormat, Ui, text::LayoutJob};
+use lru::LruCache;
+use syntect::{
+    easy::HighlightLines,
+    highlighting::{Theme, ThemeSet},
+    parsing::SyntaxSet,
+    util::LinesWithEndings,
+};
+
 use crate::state::{color::Color, icon::FrapiIcon};
 
 #[derive(Clone)]
@@ -35,6 +50,13 @@ impl FrapiTheme {
         }
     }
 
+    pub fn style_mut(&mut self) -> &mut FrapiStyle {
+        match self {
+            FrapiTheme::Light { style, icon: _ } => style,
+            FrapiTheme::Dark { style, icon: _ } => style,
+        }
+    }
+
     pub fn icon(&self) -> &FrapiIcon {
         match &self {
             FrapiTheme::Light { style: _, icon } => icon,
@@ -47,6 +69,7 @@ impl FrapiTheme {
 pub struct FrapiStyle {
     color: Color,
     font: FrapiFont,
+    code_highlighter: CodeHighlighter,
 }
 
 impl FrapiStyle {
@@ -54,6 +77,7 @@ impl FrapiStyle {
         Self {
             color: Color::dark(),
             font: FrapiFont::new(),
+            code_highlighter: CodeHighlighter::dark(),
         }
     }
 
@@ -61,6 +85,7 @@ impl FrapiStyle {
         Self {
             color: Color::light(),
             font: FrapiFont::new(),
+            code_highlighter: CodeHighlighter::light(),
         }
     }
 
@@ -69,6 +94,22 @@ impl FrapiStyle {
     }
     pub fn font(&self) -> &FrapiFont {
         &self.font
+    }
+
+    pub fn highlight_json_layout(
+        &mut self,
+    ) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        self.code_highlighter.layout_json()
+    }
+    pub fn highlight_xml_layout(
+        &mut self,
+    ) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        self.code_highlighter.layout_xml()
+    }
+    pub fn highlight_html_layout(
+        &mut self,
+    ) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        self.code_highlighter.layout_html()
     }
 }
 
@@ -116,5 +157,102 @@ impl FrapiFont {
     }
     pub fn jb_mono_regular(&self) -> String {
         self.jb_mono_regular.clone()
+    }
+}
+
+#[derive(Clone)]
+pub struct CodeHighlighter {
+    ps: SyntaxSet,
+    theme: Theme,
+    cache: LruCache<(u64, String), LayoutJob>,
+}
+
+impl CodeHighlighter {
+    pub fn dark() -> Self {
+        let ts = ThemeSet::load_defaults();
+        Self {
+            ps: SyntaxSet::load_defaults_newlines(),
+            theme: ts.themes["base16-ocean.dark"].clone(),
+            cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
+        }
+    }
+
+    pub fn light() -> Self {
+        let ts = ThemeSet::load_defaults();
+        Self {
+            ps: SyntaxSet::load_defaults_newlines(),
+            theme: ts.themes["base16-ocean.light"].clone(),
+            cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
+        }
+    }
+
+    fn hash_text(text: &str) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    // TODO: consider buffer layouts for already shown texts, so it wont process each frame.
+    pub fn highlight(&mut self, code: &str, lang: &str) -> LayoutJob {
+        let key = (Self::hash_text(code), lang.to_string());
+
+        if let Some(job) = self.cache.get(&key) {
+            return job.clone(); // LayoutJob: Clone
+        }
+
+        let syntax = self
+            .ps
+            .find_syntax_by_extension(lang)
+            .unwrap_or_else(|| self.ps.find_syntax_plain_text());
+
+        let mut h = HighlightLines::new(syntax, &self.theme);
+        let mut job = LayoutJob::default();
+
+        for line in LinesWithEndings::from(code) {
+            let ranges = h.highlight_line(line, &self.ps).unwrap_or_default();
+
+            for (style, text) in ranges {
+                let fg = style.foreground;
+                let color = Color32::from_rgb(fg.r, fg.g, fg.b);
+
+                // Line fill (optional)
+                let bg = style.background;
+                let bg_color = Color32::from_rgb(bg.r, bg.g, bg.b);
+
+                job.append(
+                    text,
+                    0.0,
+                    TextFormat {
+                        font_id: FontId::monospace(11.0),
+                        color,
+                        background: bg_color,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        job
+    }
+
+    pub fn layout_json(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
+            let mut job = self.highlight(string.as_str(), "json");
+            job.wrap.max_width = wrap_width;
+            ui.fonts(|f| f.layout_job(job))
+        }
+    }
+    pub fn layout_xml(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
+            let mut job = self.highlight(string.as_str(), "xml");
+            job.wrap.max_width = wrap_width;
+            ui.fonts(|f| f.layout_job(job))
+        }
+    }
+    pub fn layout_html(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
+            let mut job = self.highlight(string.as_str(), "html");
+            job.wrap.max_width = wrap_width;
+            ui.fonts(|f| f.layout_job(job))
+        }
     }
 }

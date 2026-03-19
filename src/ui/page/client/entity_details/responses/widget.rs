@@ -298,6 +298,13 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                 build_textedit_settings_body_multiline(&mut xml.clone(), theme),
             );
         }),
+        FinalizedRequestBody::Html(html) => ui.vertical(|ui| {
+            ui.add_space(5.);
+            ui.add_sized(
+                vec2(ui.available_width(), 100.),
+                build_textedit_settings_body_multiline(&mut html.clone(), theme),
+            );
+        }),
         FinalizedRequestBody::FormData(items) => Grid::new("response-request-body-form-data")
             .striped(true)
             .spacing(vec2(5., 5.))

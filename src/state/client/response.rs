@@ -99,6 +99,12 @@ impl FinalizedRequest {
         request.body = FinalizedRequestBody::Json(xml_body);
         request
     }
+    pub fn from_body_html(value: RequestEntityData) -> Self {
+        let xml_body = value.body.html.clone();
+        let mut request = FinalizedRequest::from(value);
+        request.body = FinalizedRequestBody::Html(xml_body);
+        request
+    }
     pub fn from_body_form_data(value: RequestEntityData) -> Self {
         let data_body = value.body.form_data.clone();
         let mut request = FinalizedRequest::from(value);
@@ -129,5 +135,6 @@ pub enum FinalizedRequestBody {
     Raw(String),
     Json(String),
     Xml(String),
+    Html(String),
     FormData(Vec<(String, String)>),
 }

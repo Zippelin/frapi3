@@ -493,7 +493,7 @@ pub fn draw_body_settings(
     entity: &mut RequestEntityData,
     selected_body_part: SelectedRequestEntitySettingsBody,
     ui: &mut Ui,
-    theme: &FrapiTheme,
+    theme: &mut FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
     ui.add(build_header_label("Request body".to_uppercase(), theme));
@@ -548,6 +548,22 @@ pub fn draw_body_settings(
                     .add_sized(
                         vec2(70., 30.),
                         build_settings_selector_body_button(
+                            "HTML",
+                            selected_body_part == SelectedRequestEntitySettingsBody::Html,
+                            theme,
+                        ),
+                    )
+                    .clicked()
+                {
+                    actions.push(FrapiAction::SwitchRequestSettingsBody(
+                        SelectedRequestEntitySettingsBody::Html,
+                    ));
+                };
+
+                if ui
+                    .add_sized(
+                        vec2(70., 30.),
+                        build_settings_selector_body_button(
                             "Form Data",
                             selected_body_part == SelectedRequestEntitySettingsBody::FormData,
                             theme,
@@ -594,54 +610,101 @@ pub fn draw_body_settings(
             })
         });
 
-    ScrollArea::vertical().show(ui, |ui| match selected_body_part {
-        SelectedRequestEntitySettingsBody::FormData => {
-            draw_form_data_settings_body(
-                &mut entity.body.form_data,
-                &mut entity.body.form_data_new_value,
-                ui,
-                theme,
-                actions,
-            );
-        }
-        SelectedRequestEntitySettingsBody::Json => {
-            setup_settings_body_textedit(ui, theme);
-            if ui
-                .add_sized(
-                    vec2(ui.available_width(), 300.),
-                    build_textedit_settings_body_multiline(&mut entity.body.json, theme),
-                )
-                .changed()
-                && !actions.contains(&FrapiAction::SelectedAsChanged)
-            {
-                actions.push(FrapiAction::SelectedAsChanged);
-            };
-        }
-        SelectedRequestEntitySettingsBody::Xml => {
-            setup_settings_body_textedit(ui, theme);
-            if ui
-                .add_sized(
-                    vec2(ui.available_width(), 300.),
-                    build_textedit_settings_body_multiline(&mut entity.body.xml, theme),
-                )
-                .changed()
-                && !actions.contains(&FrapiAction::SelectedAsChanged)
-            {
-                actions.push(FrapiAction::SelectedAsChanged);
-            };
-        }
-        SelectedRequestEntitySettingsBody::Raw => {
-            setup_settings_body_textedit(ui, theme);
-            if ui
-                .add_sized(
-                    vec2(ui.available_width(), 300.),
-                    build_textedit_settings_body_multiline(&mut entity.body.raw, theme),
-                )
-                .changed()
-                && !actions.contains(&FrapiAction::SelectedAsChanged)
-            {
-                actions.push(FrapiAction::SelectedAsChanged);
-            };
+    ScrollArea::vertical().show(ui, |ui| {
+        let text_color = theme.style().color().accents().green().clone();
+        let font_family = theme.style().font().jb_mono_regular().clone();
+        let background_color = theme.style().color().panel().overlay().clone();
+
+        match selected_body_part {
+            SelectedRequestEntitySettingsBody::FormData => {
+                draw_form_data_settings_body(
+                    &mut entity.body.form_data,
+                    &mut entity.body.form_data_new_value,
+                    ui,
+                    theme,
+                    actions,
+                );
+            }
+            SelectedRequestEntitySettingsBody::Json => {
+                setup_settings_body_textedit(ui, theme);
+                let mut layout = theme.style_mut().highlight_json_layout();
+                if ui
+                    .add_sized(
+                        vec2(ui.available_width(), 300.),
+                        build_textedit_settings_body_multiline(
+                            &mut entity.body.json,
+                            text_color,
+                            font_family,
+                            background_color,
+                            Some(&mut layout),
+                        ),
+                    )
+                    .changed()
+                    && !actions.contains(&FrapiAction::SelectedAsChanged)
+                {
+                    actions.push(FrapiAction::SelectedAsChanged);
+                };
+            }
+            SelectedRequestEntitySettingsBody::Xml => {
+                setup_settings_body_textedit(ui, theme);
+                let mut layout = theme.style_mut().highlight_xml_layout();
+                if ui
+                    .add_sized(
+                        vec2(ui.available_width(), 300.),
+                        build_textedit_settings_body_multiline(
+                            &mut entity.body.xml,
+                            text_color,
+                            font_family,
+                            background_color,
+                            Some(&mut layout),
+                        ),
+                    )
+                    .changed()
+                    && !actions.contains(&FrapiAction::SelectedAsChanged)
+                {
+                    actions.push(FrapiAction::SelectedAsChanged);
+                };
+            }
+            SelectedRequestEntitySettingsBody::Raw => {
+                setup_settings_body_textedit(ui, theme);
+
+                if ui
+                    .add_sized(
+                        vec2(ui.available_width(), 300.),
+                        build_textedit_settings_body_multiline(
+                            &mut entity.body.raw,
+                            text_color,
+                            font_family,
+                            background_color,
+                            None,
+                        ),
+                    )
+                    .changed()
+                    && !actions.contains(&FrapiAction::SelectedAsChanged)
+                {
+                    actions.push(FrapiAction::SelectedAsChanged);
+                };
+            }
+            SelectedRequestEntitySettingsBody::Html => {
+                setup_settings_body_textedit(ui, theme);
+                let mut layout = theme.style_mut().highlight_html_layout();
+                if ui
+                    .add_sized(
+                        vec2(ui.available_width(), 300.),
+                        build_textedit_settings_body_multiline(
+                            &mut entity.body.html,
+                            text_color,
+                            font_family,
+                            background_color,
+                            Some(&mut layout),
+                        ),
+                    )
+                    .changed()
+                    && !actions.contains(&FrapiAction::SelectedAsChanged)
+                {
+                    actions.push(FrapiAction::SelectedAsChanged);
+                };
+            }
         }
     });
 }

@@ -38,7 +38,10 @@ impl FrapiUI {
         self.pages_menu.update(ctx, &mut self.state, &self.theme);
 
         match &self.state.selected_page {
-            page::FrapiPages::Client => self.client_page.update(ctx, &mut self.state, &self.theme),
+            page::FrapiPages::Client => {
+                self.client_page
+                    .update(ctx, &mut self.state, &mut self.theme)
+            }
             page::FrapiPages::Server => todo!(),
             page::FrapiPages::Settings => {
                 self.settings_page.update(ctx, &mut self.state, &self.theme)
