@@ -42,3 +42,19 @@ pub fn setup_response_raw_text_style(ui: &mut Ui, theme: &FrapiTheme) {
 
     ui.style_mut().visuals.selection.stroke = Stroke::NONE;
 }
+
+/// Setup TextEdit for Json Body
+pub fn setup_body_textedit(ui: &mut Ui, theme: &FrapiTheme) {
+    let _ = theme;
+    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    ui.style_mut().visuals.widgets.hovered.expansion = 0.;
+
+    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
+    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::ZERO;
+    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::ZERO;
+    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
+    ui.style_mut().visuals.widgets.active.expansion = 0.;
+    ui.style_mut().visuals.selection.stroke = Stroke::NONE;
+}

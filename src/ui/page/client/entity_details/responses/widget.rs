@@ -18,7 +18,9 @@ use crate::{
                 build_response_request_title, build_response_request_value,
                 build_response_selector_button, build_textedit_settings_body_multiline,
             },
-            style::{setup_response_body_selector, setup_response_raw_text_style},
+            style::{
+                setup_body_textedit, setup_response_body_selector, setup_response_raw_text_style,
+            },
         },
         theme::FrapiTheme,
     },
@@ -144,112 +146,173 @@ fn draw_response_folded_data(response: &mut ResponseEntityData, ui: &mut Ui, the
 }
 
 fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
+    let available_width = ui.available_width();
+
+    let base_headers = vec![
+        ("Url:".to_string(), response.request().url.clone()),
+        (
+            "Method:".to_string(),
+            response.request().method.to_string().to_uppercase(),
+        ),
+        (
+            "Authentication:".to_string(),
+            response.request().authentication.to_string(),
+        ),
+    ];
+
+    let heights = calculate_headers_rows_max_height(&base_headers, &available_width, ui, theme);
+
     ui.add(build_response_request_title("Saved Request Data", theme));
     ui.add_space(10.);
-    ScrollArea::vertical().show(ui, |ui| {
-        Grid::new("response-request")
-            .spacing(vec2(5., 1.))
+    TableBuilder::new(ui)
+        .column(Column::auto())
+        .column(Column::remainder())
+        .id_salt("response-request-base")
+        .striped(true)
+        .header(30., |mut ui| {
+            let first_col = ui.col(|ui| {
+                let mut corner_radius = CornerRadius::default();
+                corner_radius.nw = 6;
+                corner_radius.sw = 6;
+                Frame::new()
+                    .fill(theme.style().color().panel().surface())
+                    .inner_margin(Margin::same(5))
+                    .corner_radius(corner_radius)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(build_response_request_title("Base", theme));
+                    });
+            });
+            let mut corner_radius = CornerRadius::default();
+            corner_radius.ne = 6;
+            corner_radius.se = 6;
+            ui.col(|ui| {
+                Frame::new()
+                    .fill(theme.style().color().panel().surface())
+                    .corner_radius(corner_radius)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.set_height(first_col.0.height());
+                    });
+            });
+        })
+        .body(|mut ui| {
+            for ((key, value), height) in base_headers.iter().zip(heights) {
+                ui.row(height, |mut ui| {
+                    ui.col(|ui| {
+                        ui.add(build_response_request_title(&key, theme));
+                    });
+
+                    ui.col(|ui| {
+                        ui.add(build_response_request_value(&value, theme));
+                    });
+                });
+            }
+        });
+
+    ui.add_space(10.);
+    let headers_heights =
+        calculate_headers_rows_max_height(&response.request().headers, &available_width, ui, theme);
+
+    TableBuilder::new(ui)
+        .column(Column::auto().at_most(available_width / 2.))
+        .column(Column::remainder())
+        .id_salt("response-request-headers")
+        .striped(true)
+        .header(30., |mut ui| {
+            let first_col = ui.col(|ui| {
+                let mut corner_radius = CornerRadius::default();
+                corner_radius.nw = 6;
+                corner_radius.sw = 6;
+                Frame::new()
+                    .fill(theme.style().color().panel().surface())
+                    .inner_margin(Margin::same(5))
+                    .corner_radius(corner_radius)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(build_response_request_title("Headers", theme));
+                    });
+            });
+            let mut corner_radius = CornerRadius::default();
+            corner_radius.ne = 6;
+            corner_radius.se = 6;
+            ui.col(|ui| {
+                Frame::new()
+                    .fill(theme.style().color().panel().surface())
+                    .corner_radius(corner_radius)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.set_height(first_col.0.height());
+                    });
+            });
+        })
+        .body(|mut ui| {
+            for ((key, value), height) in response.request().headers.iter().zip(headers_heights) {
+                ui.row(height, |mut ui| {
+                    ui.col(|ui| {
+                        ui.add(build_response_request_title(&key, theme));
+                    });
+
+                    ui.col(|ui| {
+                        ui.add(build_response_request_value(&value, theme));
+                    });
+                });
+            }
+        });
+
+    ui.add_space(10.);
+
+    Frame::new()
+        .fill(theme.style().color().panel().surface())
+        .inner_margin(Margin::same(5))
+        .corner_radius(CornerRadius::same(6))
+        .show(ui, |ui| {
+            ui.set_width(available_width - 10.);
+            ui.set_height(15.);
+
+            ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                ui.add(build_response_request_title("Body", theme));
+            });
+        });
+
+    setup_body_textedit(ui, theme);
+    match &response.request().body {
+        FinalizedRequestBody::Raw(raw) => ui.vertical(|ui| {
+            ui.add_space(5.);
+            ui.add_sized(
+                vec2(ui.available_width(), 100.),
+                build_textedit_settings_body_multiline(&mut raw.clone(), theme),
+            );
+        }),
+        FinalizedRequestBody::Json(json) => ui.vertical(|ui| {
+            ui.add_space(5.);
+            ui.add_sized(
+                vec2(ui.available_width(), 100.),
+                build_textedit_settings_body_multiline(&mut json.clone(), theme),
+            );
+        }),
+        FinalizedRequestBody::Xml(xml) => ui.vertical(|ui| {
+            ui.add_space(5.);
+            ui.add_sized(
+                vec2(ui.available_width(), 100.),
+                build_textedit_settings_body_multiline(&mut xml.clone(), theme),
+            );
+        }),
+        FinalizedRequestBody::FormData(items) => Grid::new("response-request-body-form-data")
             .striped(true)
+            .spacing(vec2(5., 5.))
             .num_columns(2)
             .show(ui, |ui| {
-                // ui.set_width(available_width);
-
-                ui.add(build_response_request_title("Url:", theme));
-                // adding one time like this, so Grid will be stretched to full size
-                ui.horizontal(|ui| {
-                    ui.add(build_response_request_value(&response.request().url, theme));
-                    ui.add_space(ui.available_width());
-                });
-                ui.end_row();
-
-                ui.add(build_response_request_title("Method:", theme));
-                ui.add(build_response_request_value(
-                    &response.request().method.to_string().to_uppercase(),
-                    theme,
-                ));
-                ui.end_row();
-
-                ui.add(build_response_request_title("Authentication:", theme));
-                ui.add(build_response_request_value(
-                    &response.request().authentication.to_string(),
-                    theme,
-                ));
-                ui.end_row();
-
-                ui.add(build_response_request_title("Headers:", theme));
-
-                Grid::new("response-request-headers")
-                    .num_columns(2)
-                    .striped(true)
-                    .spacing(vec2(5., 5.))
-                    .show(ui, |ui| {
-                        for (header_key, header_value) in &response.request().headers {
-                            ui.add(build_response_request_title(&header_key, theme));
-                            ui.horizontal(|ui| {
-                                ui.add(build_response_request_value(&header_value, theme));
-                                ui.add_space(ui.available_width());
-                            });
-                            ui.end_row();
-                        }
+                for (key, value) in items {
+                    ui.add(build_response_request_title(key, theme));
+                    ui.horizontal(|ui| {
+                        ui.add(build_response_request_title(value, theme));
+                        ui.add_space(ui.available_width());
                     });
-                ui.end_row();
-
-                match &response.request().body {
-                    FinalizedRequestBody::Raw(raw) => {
-                        ui.add(build_response_request_title("Body(Raw):", theme));
-                        ui.vertical(|ui| {
-                            ui.add(build_response_request_title("RawData:", theme));
-                            ui.add_space(5.);
-                            ui.add_sized(
-                                vec2(ui.available_width() - 10., 100.),
-                                build_textedit_settings_body_multiline(&mut raw.clone(), theme),
-                            );
-                        })
-                    }
-                    FinalizedRequestBody::Json(json) => {
-                        ui.add(build_response_request_title("Body(Json):", theme));
-                        ui.vertical(|ui| {
-                            ui.add(build_response_request_title("JsonData:", theme));
-                            ui.add_space(5.);
-                            ui.add_sized(
-                                vec2(ui.available_width() - 10., 100.),
-                                build_textedit_settings_body_multiline(&mut json.clone(), theme),
-                            );
-                        })
-                    }
-                    FinalizedRequestBody::Xml(xml) => {
-                        ui.add(build_response_request_title("Body(Xml):", theme));
-                        ui.vertical(|ui| {
-                            ui.add(build_response_request_title("XmlData:", theme));
-                            ui.add_space(5.);
-                            ui.add_sized(
-                                vec2(ui.available_width() - 10., 100.),
-                                build_textedit_settings_body_multiline(&mut xml.clone(), theme),
-                            );
-                        })
-                    }
-                    FinalizedRequestBody::FormData(items) => {
-                        ui.add(build_response_request_title("Body(FormData):", theme));
-                        Grid::new("response-request-body-form-data")
-                            .striped(true)
-                            .spacing(vec2(5., 5.))
-                            .num_columns(2)
-                            .show(ui, |ui| {
-                                for (key, value) in items {
-                                    ui.add(build_response_request_title(key, theme));
-                                    ui.horizontal(|ui| {
-                                        ui.add(build_response_request_title(value, theme));
-                                        ui.add_space(ui.available_width());
-                                    });
-                                    ui.end_row();
-                                }
-                            })
-                    }
-                };
-
-                ui.end_row();
-            });
-    });
+                    ui.end_row();
+                }
+            }),
+    };
 }
 
 fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
@@ -260,46 +323,12 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &Fr
     );
 }
 
+// Draw table of response headers
 fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     let available_width = ui.available_width();
 
-    // Calc heights for all rows.
-    let font_id = egui::FontId::new(
-        11.0,
-        FontFamily::Name(theme.style().font().jb_mono_regular().into()),
-    );
-    let margin = 10.;
-
-    // Считаем высоты СНАРУЖИ TableBuilder, пока ui доступен
-    let row_heights: Vec<f32> = response
-        .headers()
-        .into_iter()
-        .map(|(key, value)| {
-            let key_height = ui.fonts(|f| {
-                f.layout(
-                    key.to_string(),
-                    font_id.clone(),
-                    Color32::WHITE,
-                    available_width / 2.,
-                )
-                .rect
-                .height()
-            });
-
-            let value_height = ui.fonts(|f| {
-                f.layout(
-                    value.to_string(),
-                    font_id.clone(),
-                    Color32::WHITE,
-                    available_width / 2.,
-                )
-                .rect
-                .height()
-            });
-
-            key_height.max(value_height) + margin
-        })
-        .collect();
+    let row_heights =
+        calculate_headers_rows_max_height(response.headers(), &available_width, ui, theme);
 
     ui.set_width(available_width - 50.);
     TableBuilder::new(ui)
@@ -327,7 +356,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                     .inner_margin(Margin::same(5))
                     .corner_radius(right_corner_radius)
                     .show(ui, |ui| {
-                        ui.set_width(available_width / 2.);
+                        ui.set_width((available_width / 2.) - 10.);
                         ui.add(build_response_headers_title("Key", theme));
                     });
             });
@@ -374,7 +403,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
         });
 }
 
-// Draw response header
+// Draw response header item
 pub fn draw_response_header(
     response: &ResponseEntityData,
     is_hovered: bool,
@@ -496,4 +525,46 @@ pub fn draw_response_header(
                 ui.add_space(ui.available_width());
             });
     })
+}
+
+// Calculate max height for headers row, so we can draw proper table cells
+fn calculate_headers_rows_max_height(
+    headers: &Vec<(String, String)>,
+    available_width: &f32,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+) -> Vec<f32> {
+    let font_id = egui::FontId::new(
+        11.0,
+        FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+    );
+
+    headers
+        .into_iter()
+        .map(|(key, value)| {
+            let key_height = ui.fonts(|f| {
+                f.layout(
+                    key.to_string(),
+                    font_id.clone(),
+                    Color32::WHITE,
+                    available_width / 2.,
+                )
+                .rect
+                .height()
+            });
+
+            let value_height = ui.fonts(|f| {
+                f.layout(
+                    value.to_string(),
+                    font_id.clone(),
+                    Color32::WHITE,
+                    available_width / 2.,
+                )
+                .rect
+                .height()
+            });
+
+            key_height.max(value_height)
+        })
+        .collect()
 }

@@ -70,19 +70,18 @@ pub fn build_response_headers_cell(text: &str, theme: &FrapiTheme) -> Label {
 pub fn build_response_request_title(text: &str, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)
-            .size(12.)
+            .size(11.)
             .family(FontFamily::Name(
                 theme.style().font().dm_sans_extrabold().into(),
             ))
             .color(theme.style().color().text().secondary()),
     )
-    .wrap()
 }
 
 pub fn build_response_request_value(text: &str, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)
-            .size(12.)
+            .size(11.)
             .family(FontFamily::Name(
                 theme.style().font().dm_sans_regular().into(),
             ))

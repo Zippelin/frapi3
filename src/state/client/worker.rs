@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use crate::state::client::{
     WebsocketEntityData,
     request::Authentication,
@@ -12,7 +10,6 @@ use reqwest::{Client, StatusCode, header::CONTENT_TYPE, multipart::Form};
 use tokio::{
     select, spawn,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
-    time,
 };
 
 #[derive(Debug)]
@@ -258,7 +255,6 @@ async fn request_executor(
                                     )
                                 })
                                 .collect();
-
                             let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
                             let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
                             let _ = response_sender.send(ResponseEntityData::new(
