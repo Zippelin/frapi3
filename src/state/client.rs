@@ -187,7 +187,7 @@ impl Tree {
                 "".into(),
                 "tt".into(),
                 vec![],
-                html.clone(),
+                "".into(),
             ),
         };
 

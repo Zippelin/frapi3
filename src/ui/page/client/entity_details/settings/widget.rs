@@ -489,6 +489,7 @@ pub fn draw_header_settings(
     });
 }
 
+// TODO: resolve - if body size ot big application hangs.
 pub fn draw_body_settings(
     entity: &mut RequestEntityData,
     selected_body_part: SelectedRequestEntitySettingsBody,
@@ -667,7 +668,6 @@ pub fn draw_body_settings(
             }
             SelectedRequestEntitySettingsBody::Raw => {
                 setup_settings_body_textedit(ui, theme);
-
                 if ui
                     .add_sized(
                         vec2(ui.available_width(), 300.),

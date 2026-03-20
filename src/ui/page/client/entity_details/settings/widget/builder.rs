@@ -99,7 +99,7 @@ pub fn build_textedit_settings_body_multiline<'a>(
             12.,
             FontFamily::Name(font_family.into()),
         )))
-        .code_editor()
+        // .code_editor()
         .background_color(background_color);
     if let Some(layout) = layout {
         te = te.layouter(layout);

@@ -6,12 +6,7 @@ use std::{
 
 use egui::{Color32, FontId, TextBuffer, TextFormat, Ui, text::LayoutJob};
 use lru::LruCache;
-use syntect::{
-    easy::HighlightLines,
-    highlighting::{Theme, ThemeSet},
-    parsing::SyntaxSet,
-    util::LinesWithEndings,
-};
+use regex::Regex;
 
 use crate::state::{color::Color, icon::FrapiIcon};
 
@@ -162,26 +157,18 @@ impl FrapiFont {
 
 #[derive(Clone)]
 pub struct CodeHighlighter {
-    ps: SyntaxSet,
-    theme: Theme,
     cache: LruCache<(u64, String), LayoutJob>,
 }
 
 impl CodeHighlighter {
     pub fn dark() -> Self {
-        let ts = ThemeSet::load_defaults();
         Self {
-            ps: SyntaxSet::load_defaults_newlines(),
-            theme: ts.themes["base16-ocean.dark"].clone(),
             cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
         }
     }
 
     pub fn light() -> Self {
-        let ts = ThemeSet::load_defaults();
         Self {
-            ps: SyntaxSet::load_defaults_newlines(),
-            theme: ts.themes["base16-ocean.light"].clone(),
             cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
         }
     }
@@ -192,58 +179,214 @@ impl CodeHighlighter {
         hasher.finish()
     }
 
-    // TODO: consider buffer layouts for already shown texts, so it wont process each frame.
+    // TODO: optimize layout calls
     pub fn highlight(&mut self, code: &str, lang: &str) -> LayoutJob {
+        if lang == "json" {
+            return self.highlight_json(code, lang);
+        } else if lang == "xml" {
+            return self.highlight_xml(code, lang);
+        } else if lang == "html" {
+            return self.highlight_html(code, lang);
+        }
+        LayoutJob::default()
+    }
+
+    pub fn highlight_xml(&mut self, code: &str, lang: &str) -> LayoutJob {
         let key = (Self::hash_text(code), lang.to_string());
 
         if let Some(job) = self.cache.get(&key) {
-            return job.clone(); // LayoutJob: Clone
+            return job.clone();
         }
-
-        let syntax = self
-            .ps
-            .find_syntax_by_extension(lang)
-            .unwrap_or_else(|| self.ps.find_syntax_plain_text());
-
-        let mut h = HighlightLines::new(syntax, &self.theme);
         let mut job = LayoutJob::default();
 
-        for line in LinesWithEndings::from(code) {
-            let ranges = h.highlight_line(line, &self.ps).unwrap_or_default();
+        let re = Regex::new(r#"<\S+?>|<\S+\s|>|".+?""#).unwrap();
 
-            for (style, text) in ranges {
-                let fg = style.foreground;
-                let color = Color32::from_rgb(fg.r, fg.g, fg.b);
+        let color_other = Color32::from_rgb(168, 128, 108);
+        let color_key = Color32::from_rgb(168, 215, 246);
 
-                // Line fill (optional)
-                let bg = style.background;
-                let bg_color = Color32::from_rgb(bg.r, bg.g, bg.b);
+        let mut buff = 0;
 
-                job.append(
-                    text,
-                    0.0,
-                    TextFormat {
-                        font_id: FontId::monospace(11.0),
-                        color,
-                        background: bg_color,
-                        ..Default::default()
-                    },
-                );
-            }
+        for capture in re.captures_iter(code) {
+            let matched = match capture.get(0) {
+                Some(val) => val,
+                None => continue,
+            };
+            job.append(
+                &code[buff..matched.start()],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_other,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+            buff += &code[buff..matched.start()].len();
+
+            job.append(
+                &code[matched.start()..matched.end()],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_key,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+
+            buff += &code[matched.start()..matched.end()].len();
         }
+
+        if code.len() > buff {
+            job.append(
+                &code[buff..],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_other,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+        }
+
+        job
+    }
+
+    pub fn highlight_html(&mut self, code: &str, lang: &str) -> LayoutJob {
+        let key = (Self::hash_text(code), lang.to_string());
+
+        if let Some(job) = self.cache.get(&key) {
+            return job.clone();
+        }
+        let mut job = LayoutJob::default();
+
+        let re = Regex::new(r#"<\S+?>|<\S+\s|>|".+?""#).unwrap();
+
+        let color_other = Color32::from_rgb(168, 128, 108);
+        let color_key = Color32::from_rgb(168, 215, 246);
+
+        let mut buff = 0;
+
+        for capture in re.captures_iter(code) {
+            let matched = match capture.get(0) {
+                Some(val) => val,
+                None => continue,
+            };
+            job.append(
+                &code[buff..matched.start()],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_other,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+            buff += &code[buff..matched.start()].len();
+
+            job.append(
+                &code[matched.start()..matched.end()],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_key,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+
+            buff += &code[matched.start()..matched.end()].len();
+        }
+
+        if code.len() > buff {
+            job.append(
+                &code[buff..],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_other,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+        }
+
+        job
+    }
+
+    pub fn highlight_json(&mut self, code: &str, lang: &str) -> LayoutJob {
+        let key = (Self::hash_text(code), lang.to_string());
+
+        if let Some(job) = self.cache.get(&key) {
+            return job.clone();
+        }
+        let mut job = LayoutJob::default();
+
+        let re = Regex::new(r#""(?P<key>.+)"\s*:"#).unwrap();
+
+        let color_other = Color32::from_rgb(168, 128, 108);
+        let color_key = Color32::from_rgb(168, 215, 246);
+
+        let mut buff = 0;
+
+        for capture in re.captures_iter(code) {
+            let matched = match capture.get(0) {
+                Some(val) => val,
+                None => continue,
+            };
+            job.append(
+                &code[buff..matched.start()],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_other,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+            buff += &code[buff..matched.start()].len();
+
+            job.append(
+                &code[matched.start()..matched.end()],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_key,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+
+            buff += &code[matched.start()..matched.end()].len();
+        }
+
+        if code.len() > buff {
+            job.append(
+                &code[buff..],
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: color_other,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+        }
+
         job
     }
 
     pub fn layout_json(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
-            let mut job = self.highlight(string.as_str(), "json");
+            let mut job = self.highlight_json(string.as_str(), "json");
             job.wrap.max_width = wrap_width;
             ui.fonts(|f| f.layout_job(job))
         }
     }
     pub fn layout_xml(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
-            let mut job = self.highlight(string.as_str(), "xml");
+            let mut job = self.highlight_xml(string.as_str(), "xml");
             job.wrap.max_width = wrap_width;
             ui.fonts(|f| f.layout_job(job))
         }
