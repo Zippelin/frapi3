@@ -1,4 +1,4 @@
-use egui::Context;
+use egui::{Ui};
 
 use crate::{
     state::{FrapiState, theme::SelectedTheme},
@@ -32,23 +32,23 @@ impl FrapiUI {
         }
     }
 
-    pub fn update(&mut self, ctx: &Context) {
+    pub fn update(&mut self, ui: &mut Ui) {
         self.setup_theme();
 
-        self.pages_menu.update(ctx, &mut self.state, &self.theme);
+        self.pages_menu.update(ui, &mut self.state, &self.theme);
 
         match &self.state.selected_page {
             page::FrapiPages::Client => {
                 self.client_page
-                    .update(ctx, &mut self.state, &mut self.theme)
+                    .update(ui, &mut self.state, &mut self.theme)
             }
             page::FrapiPages::Server => todo!(),
             page::FrapiPages::Settings => {
-                self.settings_page.update(ctx, &mut self.state, &self.theme)
+                self.settings_page.update(ui, &mut self.state, &self.theme)
             }
         }
 
-        self.state.process_actions(ctx);
+        self.state.process_actions(ui);
     }
 
     fn setup_theme(&mut self) {

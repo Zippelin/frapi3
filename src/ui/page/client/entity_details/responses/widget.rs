@@ -322,6 +322,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     };
 }
 
+// TODO: add type detector and cacher for layout - same as for body of request, otherwise it will lag a lot with huge html pages.
 fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     setup_response_raw_text_style(ui, theme);
     ui.add_sized(
@@ -549,7 +550,7 @@ fn calculate_headers_rows_max_height(
     headers
         .into_iter()
         .map(|(key, value)| {
-            let key_height = ui.fonts(|f| {
+            let key_height = ui.fonts_mut(|f| {
                 f.layout(
                     key.to_string(),
                     font_id.clone(),
@@ -560,7 +561,7 @@ fn calculate_headers_rows_max_height(
                 .height()
             });
 
-            let value_height = ui.fonts(|f| {
+            let value_height = ui.fonts_mut(|f| {
                 f.layout(
                     value.to_string(),
                     font_id.clone(),

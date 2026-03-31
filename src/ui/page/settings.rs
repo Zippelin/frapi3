@@ -1,4 +1,4 @@
-use egui::{CentralPanel, Context};
+use egui::{CentralPanel, Ui};
 
 use crate::{state::FrapiState, ui::theme::FrapiTheme};
 
@@ -9,10 +9,10 @@ impl FrapiSettings {
         Self {}
     }
 
-    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState, theme: &FrapiTheme) {
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
         let _ = state;
         let _ = theme;
-        CentralPanel::default().show(ctx, |ui| {
+        CentralPanel::default().show_inside(ui, |ui| {
             ui.label("text");
         });
     }

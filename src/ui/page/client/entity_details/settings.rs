@@ -1,4 +1,4 @@
-use egui::{Align, Color32, Frame, Layout, Margin, TopBottomPanel, Ui, vec2};
+use egui::{Align, Color32, Frame, Layout, Margin, Panel, Ui, vec2};
 
 use crate::state::actions::{DebugLevel, DebugMessage};
 use crate::state::client::SelectedRequestEntitySettings;
@@ -31,7 +31,7 @@ impl EntityDetailsSettings {
 
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &mut FrapiTheme) {
         // If Entity is Folder we cant resize.
-        TopBottomPanel::top("entity-details-settings")
+        Panel::top("entity-details-settings")
             .frame(
                 Frame::new()
                     .fill(Color32::TRANSPARENT)
@@ -39,9 +39,9 @@ impl EntityDetailsSettings {
             )
             .show_separator_line(true)
             .resizable(state.data().client().selected_is_request())
-            .default_height(ui.available_height() / 2.)
-            .min_height(300.)
-            .max_height(ui.available_height() - 100.)
+            .default_size(ui.available_height() / 2.)
+            .min_size(300.)
+            .max_size(ui.available_height() - 100.)
             .show_inside(ui, |ui| {
                 // Setting all available height so we can drag splitter even when no content.
                 ui.set_min_height(ui.available_height());

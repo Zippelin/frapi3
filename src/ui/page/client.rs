@@ -1,4 +1,4 @@
-use egui::{CentralPanel, Context, SidePanel, vec2};
+use egui::{CentralPanel, Panel, Ui, vec2};
 
 use crate::{
     state::FrapiState,
@@ -36,34 +36,34 @@ impl ClientPage {
         }
     }
 
-    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState, theme: &mut FrapiTheme) {
-        SidePanel::left("entity-list")
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &mut FrapiTheme) {
+        Panel::left("entity-list")
             .frame(panel_frame_surface(theme))
-            .min_width(200.)
-            .default_width(200.)
-            .max_width(ctx.available_rect().size().x / 2.)
-            .show(ctx, |ui| {
+            .min_size(200.)
+            .default_size(200.)
+            .max_size(ui.content_rect().size().x / 2.)
+            .show_inside(ui, |ui| {
                 invisible_spacer(ui);
                 self.entity_list.update(ui, state, theme);
             });
 
         if state.data().client().right_panel_is_visible() {
-            SidePanel::right("entity-log")
+            Panel::right("entity-log")
                 .frame(panel_frame_surface(theme))
-                .min_width(250.)
-                .default_width(250.)
-                .max_width(ctx.available_rect().size().x / 2.)
-                .show(ctx, |ui| {
+                .min_size(250.)
+                .default_size(250.)
+                .max_size(ui.content_rect().size().x / 2.)
+                .show_inside(ui, |ui| {
                     invisible_spacer(ui);
                     self.entity_log.update(ui, state, theme);
                 });
         } else {
-            SidePanel::right("entity-log")
+            Panel::right("entity-log")
                 .frame(panel_frame_surface(theme))
-                .min_width(20.)
-                .default_width(20.)
+                .min_size(20.)
+                .default_size(20.)
                 .resizable(false)
-                .show(ctx, |ui| {
+                .show_inside(ui, |ui| {
                     if ui
                         .add_sized(
                             vec2(20., 20.),
@@ -81,7 +81,7 @@ impl ClientPage {
 
         CentralPanel::default()
             .frame(panel_center_frame_surface(theme))
-            .show(ctx, |ui| {
+            .show_inside(ui, |ui| {
                 invisible_spacer(ui);
                 self.entity_details.update(ui, state, theme);
             });

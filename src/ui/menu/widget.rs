@@ -40,8 +40,8 @@ pub fn logo(theme: &FrapiTheme) -> Label {
     Label::new(job).selectable(false)
 }
 
-pub fn setup_panel_separator(ctx: &Context, theme: &FrapiTheme) {
-    ctx.style_mut(|style| {
+pub fn setup_panel_separator(ui: &mut Ui, theme: &FrapiTheme) {
+    ui.global_style_mut(|style| {
         style.visuals.widgets.noninteractive.bg_stroke =
             (2., theme.style().color().border().subtle()).into()
     });

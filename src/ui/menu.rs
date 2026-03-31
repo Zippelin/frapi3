@@ -1,4 +1,4 @@
-use egui::{Align, Context, Layout, Separator, TopBottomPanel, vec2};
+use egui::{Align, Layout, Panel, Separator, Ui, vec2};
 
 use crate::{
     state::FrapiState,
@@ -22,11 +22,11 @@ impl PagesMenu {
         Self {}
     }
 
-    pub fn update(&mut self, ctx: &Context, state: &mut FrapiState, theme: &FrapiTheme) {
-        setup_panel_separator(ctx, theme);
-        TopBottomPanel::top("menu-bar")
+    pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
+        setup_panel_separator(ui, theme);
+        Panel::top("menu-bar")
             .frame(panel_frame_surface(theme))
-            .show(ctx, |ui| {
+            .show_inside(ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     // Logo
                     ui.add(logo(theme));

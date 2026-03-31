@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use eframe::{App, CreationContext, Frame, NativeOptions, run_native};
-use egui::{Context, FontData, FontDefinitions, FontFamily, ViewportBuilder};
+use egui::{FontData, FontDefinitions, FontFamily, ViewportBuilder};
 
 use crate::{
     state::FrapiState,
@@ -141,10 +141,10 @@ impl Frapi {
     }
 }
 
-impl App for Frapi {
-    fn update(&mut self, ctx: &Context, frame: &mut Frame) {
+impl App for Frapi {  
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame) {
         let _ = frame;
-        self.ui.update(ctx);
+        self.ui.update(ui);
     }
 }
 

@@ -381,21 +381,21 @@ impl CodeHighlighter {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
             let mut job = self.highlight_json(string.as_str(), "json");
             job.wrap.max_width = wrap_width;
-            ui.fonts(|f| f.layout_job(job))
+            ui.fonts_mut(|f| f.layout_job(job))
         }
     }
     pub fn layout_xml(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
             let mut job = self.highlight_xml(string.as_str(), "xml");
             job.wrap.max_width = wrap_width;
-            ui.fonts(|f| f.layout_job(job))
+            ui.fonts_mut(|f| f.layout_job(job))
         }
     }
     pub fn layout_html(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
             let mut job = self.highlight(string.as_str(), "html");
             job.wrap.max_width = wrap_width;
-            ui.fonts(|f| f.layout_job(job))
+            ui.fonts_mut(|f| f.layout_job(job))
         }
     }
 }
