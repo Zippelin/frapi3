@@ -1,5 +1,7 @@
 use crate::state::client::request::{Authentication, Method, RequestEntityData};
 
+/// Response data stored for each request entity response.
+/// This is finalized copy of response data and is used for UI visualization and storage in state.
 #[derive(Clone, Debug)]
 pub struct ResponseEntityData {
     start_time: String,
@@ -14,6 +16,7 @@ pub struct ResponseEntityData {
 }
 
 impl ResponseEntityData {
+    // All response text is preprocessed to add new lines for better visualization in raw view.
     pub fn new(
         start_time: String,
         end_time: String,
@@ -23,6 +26,7 @@ impl ResponseEntityData {
         headers: Vec<(String, String)>,
         request: FinalizedRequest,
     ) -> Self {
+        let text = text.replace("><", ">\r\n<");
         Self {
             start_time,
             end_time,

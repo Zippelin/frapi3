@@ -1,8 +1,7 @@
-use std::f32;
-
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, Frame, Grid, InnerResponse, Label, Layout, Margin,
-    RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder, collapsing_header::CollapsingState, vec2,
+    Align, Button, Color32, CornerRadius, FontFamily, Frame, Grid, InnerResponse, Label, Layout,
+    Margin, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder, collapsing_header::CollapsingState,
+    vec2,
 };
 use egui_extras::{Column, TableBuilder};
 
@@ -14,7 +13,7 @@ use crate::{
     ui::{
         page::client::entity_details::responses::widget::{
             builder::{
-                build_response_headers_cell, build_response_headers_title, build_response_raw_text,
+                build_response_headers_cell, build_response_headers_title, build_response_raw_line,
                 build_response_request_title, build_response_request_value,
                 build_response_selector_button, build_textedit_settings_body_multiline,
             },
@@ -30,7 +29,7 @@ pub(super) mod builder;
 pub(super) mod style;
 
 // Draw List of Responses
-pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) {
+pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme, is_resizing: bool) {
     ScrollArea::vertical().show(ui, |ui| {
         for (i, response) in entity.responses.iter_mut().enumerate() {
             let mut collapsing_state = CollapsingState::load_with_default_open(
@@ -74,6 +73,9 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) {
                         ui.set_width(ui.available_width());
                         ui.set_max_height(300.);
 
+                        if is_resizing {
+                            return;
+                        }
                         draw_response_folded_data(response, ui, theme);
                     });
             });
@@ -84,7 +86,11 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) {
 }
 
 // Draw Response Unfolded Data
-fn draw_response_folded_data(response: &mut ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
+fn draw_response_folded_data(
+    response: &mut ResponseEntityData,
+    ui: &mut Ui,
+    theme: &mut FrapiTheme,
+) {
     ui.add_space(10.);
 
     ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
@@ -322,13 +328,62 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     };
 }
 
-// TODO: add type detector and cacher for layout - same as for body of request, otherwise it will lag a lot with huge html pages.
-fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
+fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mut FrapiTheme) {
     setup_response_raw_text_style(ui, theme);
-    ui.add_sized(
-        vec2(ui.available_width(), ui.available_height()),
-        build_response_raw_text(&mut response.text().clone(), theme),
-    );
+    let text_style = egui::TextStyle::Body;
+    let row_height = ui.text_style_height(&text_style);
+
+    let text_color = theme.style().color().text().primary().clone();
+    let font = theme.style().font().jb_mono_regular().clone();
+    // let mut layout = theme.style_mut().highlight_default_layout();
+
+    ui.horizontal(|ui| {
+        ui.add_space(ui.available_width() - 110.);
+        if ui
+            .add_sized(
+                vec2(100., 20.),
+                Button::new("copy all")
+                    .corner_radius(CornerRadius::same(5))
+                    .fill(theme.style().color().panel().overlay()),
+            )
+            .clicked()
+        {
+            ui.copy_text(response.text().clone());
+        }
+    });
+    ui.add_space(5.);
+
+    Frame::new()
+        .fill(theme.style().color().panel().overlay())
+        .corner_radius(CornerRadius::same(5))
+        .inner_margin(Margin::same(5))
+        .show(ui, |ui| {
+            ScrollArea::vertical()
+                .id_salt(ui.make_persistent_id(format!(
+                    "response-raw-scroll-{}-{}",
+                    response.start_time(),
+                    response.end_time()
+                )))
+                .show_rows(ui, row_height, 15, |ui, _| {
+                    for (i, line) in response.text().lines().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_sized(
+                                    vec2(20., 20.),
+                                    Label::new(i.to_string())
+                                        .selectable(false)
+                                        .sense(Sense::click()),
+                                )
+                                .double_clicked()
+                            {
+                                ui.copy_text(line.to_string());
+                            };
+
+                            ui.add(build_response_raw_line(line, text_color, font.clone()));
+                        });
+                    }
+                });
+        });
 }
 
 // Draw table of response headers

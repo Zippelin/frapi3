@@ -106,6 +106,11 @@ impl FrapiStyle {
     ) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         self.code_highlighter.layout_html()
     }
+    pub fn highlight_default_layout(
+        &mut self,
+    ) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        self.code_highlighter.layout_default()
+    }
 }
 
 #[derive(Clone)]
@@ -187,10 +192,33 @@ impl CodeHighlighter {
             return self.highlight_xml(code, lang);
         } else if lang == "html" {
             return self.highlight_html(code, lang);
+        } else if lang == "default" {
+            return self.highlight_default(code, lang);
         }
         LayoutJob::default()
     }
 
+    pub fn highlight_default(&mut self, code: &str, lang: &str) -> LayoutJob {
+        let key = (Self::hash_text(code), lang.to_string());
+
+        if let Some(job) = self.cache.get(&key) {
+            return job.clone();
+        }
+
+        let mut job = LayoutJob::default();
+        job.append(
+                &code,
+                0.0,
+                TextFormat {
+                    font_id: FontId::monospace(11.0),
+                    color: Color32::GREEN,
+                    background: Color32::TRANSPARENT,
+                    ..Default::default()
+                },
+            );
+        self.cache.push(key, job.clone());
+        job
+    }
     pub fn highlight_xml(&mut self, code: &str, lang: &str) -> LayoutJob {
         let key = (Self::hash_text(code), lang.to_string());
 
@@ -249,7 +277,7 @@ impl CodeHighlighter {
                 },
             );
         }
-
+        self.cache.push(key, job.clone());
         job
     }
 
@@ -311,7 +339,7 @@ impl CodeHighlighter {
                 },
             );
         }
-
+        self.cache.push(key, job.clone());
         job
     }
 
@@ -373,7 +401,7 @@ impl CodeHighlighter {
                 },
             );
         }
-
+        self.cache.push(key, job.clone());
         job
     }
 
@@ -394,6 +422,13 @@ impl CodeHighlighter {
     pub fn layout_html(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
             let mut job = self.highlight(string.as_str(), "html");
+            job.wrap.max_width = wrap_width;
+            ui.fonts_mut(|f| f.layout_job(job))
+        }
+    }
+    pub fn layout_default(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
+        move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
+            let mut job = self.highlight(string.as_str(), "default");
             job.wrap.max_width = wrap_width;
             ui.fonts_mut(|f| f.layout_job(job))
         }

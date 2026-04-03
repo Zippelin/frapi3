@@ -141,7 +141,7 @@ impl Frapi {
     }
 }
 
-impl App for Frapi {  
+impl App for Frapi {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame) {
         let _ = frame;
         self.ui.update(ui);

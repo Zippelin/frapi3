@@ -40,7 +40,9 @@ pub fn setup_response_raw_text_style(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.expansion = 0.;
 
-    ui.style_mut().visuals.selection.stroke = Stroke::NONE;
+    ui.style_mut().visuals.selection.stroke =
+        Stroke::new(1., theme.style().color().text().secondary());
+    ui.style_mut().visuals.selection.bg_fill = theme.style().color().panel().hover();
 }
 
 /// Setup TextEdit for Json Body
