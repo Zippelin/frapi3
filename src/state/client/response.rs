@@ -1,4 +1,7 @@
-use crate::state::client::request::{Authentication, Method, RequestEntityData};
+use crate::state::client::{
+    request::{Authentication, Method, RequestEntityData},
+    websocket::WebsocketEntityData,
+};
 
 /// Response data stored for each request entity response.
 /// This is finalized copy of response data and is used for UI visualization and storage in state.
@@ -115,6 +118,22 @@ impl FinalizedRequest {
         request.body = FinalizedRequestBody::FormData(data_body);
         request
     }
+    /// Converting from WS data repr to Request Data repr.
+    /// for Body takes '0' index from messages
+    pub fn from_websocket(value: WebsocketEntityData, message_idx: usize) -> Self {
+        Self {
+            url: value.url.clone(),
+            method: Method::Get,
+            authentication: Authentication::None,
+            headers: value
+                .headers
+                .iter()
+                .filter(|el| el.0)
+                .map(|(_, key, value)| (key.clone(), value.clone()))
+                .collect(),
+            body: FinalizedRequestBody::Raw(value.messages[message_idx].data().clone()),
+        }
+    }
 }
 
 impl From<RequestEntityData> for FinalizedRequest {
@@ -136,9 +155,20 @@ impl From<RequestEntityData> for FinalizedRequest {
 
 #[derive(Clone, Debug)]
 pub enum FinalizedRequestBody {
+    // Raw data used for WS message storing
     Raw(String),
     Json(String),
     Xml(String),
     Html(String),
     FormData(Vec<(String, String)>),
+}
+
+impl FinalizedRequestBody {
+    pub fn as_raw(&self) -> String {
+        if let Self::Raw(text) = self {
+            text.clone()
+        } else {
+            "".to_string()
+        }
+    }
 }

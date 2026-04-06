@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use egui::{
     Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin,
-    RichText, Stroke, TextBuffer, TextEdit, Ui,
+    Pos2, Rect, RichText, Stroke, TextBuffer, TextEdit, Ui,
 };
 
 use crate::{
@@ -95,6 +95,7 @@ pub fn build_textedit_settings_body_multiline<'a>(
     let mut te = TextEdit::multiline(text)
         .margin(Margin::same(12))
         .text_color(text_color)
+        .code_editor()
         .font(FontSelection::FontId(FontId::new(
             12.,
             FontFamily::Name(font_family.into()),
@@ -205,6 +206,10 @@ pub fn build_formatter(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(RichText::new("Format").size(12.))
 }
 
+pub fn build_sender(theme: &'_ FrapiTheme) -> Button<'_> {
+    Button::new(RichText::new("Send").size(12.)).fill(theme.style().color().panel().elevated())
+}
+
 pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(RichText::new("+").color(theme.style().color().accents().blue()))
         .corner_radius(CornerRadius::ZERO)
@@ -213,4 +218,34 @@ pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
 pub fn build_bool_switch<'a>(state: &'a mut bool, theme: &'a FrapiTheme) -> Checkbox<'a> {
     let _ = theme;
     Checkbox::without_text(state)
+}
+
+/// Creating delete button for folders entity.
+/// Ui need for calculation probable position of button before it created.
+pub fn build_delete_button<'a>(
+    parent_rect: Rect,
+    ui: &mut Ui,
+    theme: &'a FrapiTheme,
+) -> Button<'a> {
+    let delete_button_rect = Rect {
+        min: Pos2::new(parent_rect.max.x, parent_rect.min.y + 5.),
+        max: Pos2::new(parent_rect.max.x + 20., parent_rect.max.y - 5.),
+    };
+    let is_hovered = ui.rect_contains_pointer(delete_button_rect);
+    let (fill, color) = if is_hovered {
+        (
+            theme.style().color().accents().red_bg(),
+            theme.style().color().accents().red(),
+        )
+    } else {
+        (Color32::TRANSPARENT, theme.style().color().text().muted())
+    };
+
+    Button::new(
+        RichText::new("x")
+            .font(FontId::new(10., FontFamily::Proportional))
+            .color(color),
+    )
+    .fill(fill)
+    .corner_radius(CornerRadius::same(4))
 }

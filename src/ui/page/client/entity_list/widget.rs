@@ -415,7 +415,7 @@ fn draw_entity_websocket(
     let mut job = LayoutJob::default();
 
     job.append(
-        "WS",
+        " WS ",
         5.,
         TextFormat {
             color: theme.style().color().method().ws(),
@@ -432,7 +432,7 @@ fn draw_entity_websocket(
 
     job.append(
         label.as_str(),
-        0.,
+        10.,
         TextFormat {
             color: theme.style().color().text().primary().to_owned(),
             font_id: FontId::new(

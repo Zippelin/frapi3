@@ -25,6 +25,7 @@ pub enum FrapiAction {
     DeleteRequestHeader(usize),
     AddRequestHeader,
     ThrowDebug((DebugLevel, DebugMessage)),
+    SendSelectedWebsocketMessage,
     StartSelectedClient,
     StopSelectedClient,
     AddClientRequest,
@@ -37,6 +38,8 @@ pub enum FrapiAction {
     ToggleRightPanel,
     AddRequestFormBodyRow,
     DeleteRequestFormBodyRow(usize),
+    SelectWSMessage(usize),
+    DeleteWSMessage(usize),
 }
 
 #[derive(PartialEq, Clone, Debug, Eq, Hash)]

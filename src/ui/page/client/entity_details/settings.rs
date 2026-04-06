@@ -7,8 +7,9 @@ use crate::ui::page::client::entity_details::settings::widget::builder::{
 };
 use crate::ui::page::client::entity_details::settings::widget::style::setup_description_text_edit;
 use crate::ui::page::client::entity_details::settings::widget::{
-    draw_authentication_settings, draw_body_settings, draw_header_settings, draw_request_settings,
-    draw_settings_selector,
+    draw_authentication_settings, draw_body_settings, draw_request_header_settings,
+    draw_request_settings, draw_request_settings_selector, draw_websocket_header_settings,
+    draw_websocket_settings, draw_websocket_settings_selector, draw_ws_body,
 };
 use crate::{
     state::{FrapiState, actions::FrapiAction},
@@ -29,6 +30,7 @@ impl EntityDetailsSettings {
         Self {}
     }
 
+    // TODO: fix bug when on switch folder <-> request panel size set to max
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &mut FrapiTheme) {
         // If Entity is Folder we cant resize.
         Panel::top("entity-details-settings")
@@ -38,7 +40,10 @@ impl EntityDetailsSettings {
                     .inner_margin(Margin::same(10)),
             )
             .show_separator_line(true)
-            .resizable(state.data().client().selected_is_request())
+            .resizable(
+                state.data().client().selected_is_request()
+                    || state.data().client().selected_is_websocket(),
+            )
             .default_size(ui.available_height() / 2.)
             .min_size(300.)
             .max_size(ui.available_height() - 100.)
@@ -78,6 +83,8 @@ impl EntityDetailsSettings {
                     self.update_request_entity(ui, state, theme, &mut actions)
                 } else if entity.kind.is_folder() {
                     self.update_folder_entity(ui, state, theme, &mut actions)
+                } else if entity.kind.is_websocket() {
+                    self.update_websocket_entity(ui, state, theme, &mut actions)
                 };
 
                 state.push_actions(actions);
@@ -174,7 +181,7 @@ impl EntityDetailsSettings {
             }
 
             if ui
-                .add_sized(vec2(46., 36.), build_play_button(theme, entity_is_busy))
+                .add_sized(vec2(46., 40.), build_play_button(theme, entity_is_busy))
                 .clicked()
             {
                 if entity_is_busy {
@@ -199,7 +206,8 @@ impl EntityDetailsSettings {
         ui.add_space(10.);
 
         // Draw Settings Selection and receiving new selection
-        let new_entity_settings = draw_settings_selector(&currently_selected_settings, ui, theme);
+        let new_entity_settings =
+            draw_request_settings_selector(&currently_selected_settings, ui, theme);
 
         ui.add_space(10.);
 
@@ -208,7 +216,7 @@ impl EntityDetailsSettings {
                 draw_authentication_settings(request_entity, ui, theme, actions)
             }
             SelectedRequestEntitySettings::Headers => {
-                draw_header_settings(request_entity, ui, theme, actions)
+                draw_request_header_settings(request_entity, ui, theme, actions)
             }
             SelectedRequestEntitySettings::Body => draw_body_settings(
                 request_entity,
@@ -225,5 +233,98 @@ impl EntityDetailsSettings {
         if let Some(new_entity_settings) = new_entity_settings {
             state.action_switch_request_settings(new_entity_settings);
         };
+    }
+
+    fn update_websocket_entity(
+        &self,
+        ui: &mut Ui,
+        state: &mut FrapiState,
+        theme: &mut FrapiTheme,
+        actions: &mut Vec<FrapiAction>,
+    ) {
+        // Currently active settings tab
+        let currently_selected_settings =
+            state.data().client().get_selected_entity_settings().clone();
+
+        let selected_ws_message_idx = state
+            .data()
+            .client()
+            .get_selected_entity_ws_message_idx()
+            .clone();
+
+        let (_, entity) = match state.data_mut().client_mut().get_selected_entity_mut() {
+            Some(val) => val,
+            None => return,
+        };
+
+        let entity_is_busy = entity.is_busy();
+
+        let ws_entity = match entity.kind.websocket_draft_mut() {
+            Some(val) => val,
+            None => return,
+        };
+
+        ui.add_space(20.);
+        // Draw URL and Play button
+        ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+            setup_url_text_edit(ui, theme);
+
+            if ui
+                .add_sized(
+                    vec2(ui.available_width() - 46., 36.),
+                    build_textedit(&mut ws_entity.url, theme, None),
+                )
+                .changed()
+                && !actions.contains(&FrapiAction::SelectedAsChanged)
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+
+            if ui
+                .add_sized(vec2(46., 40.), build_play_button(theme, entity_is_busy))
+                .clicked()
+            {
+                if entity_is_busy {
+                    actions.push(FrapiAction::StopSelectedClient);
+                } else {
+                    actions.push(FrapiAction::StartSelectedClient);
+                    actions.push(FrapiAction::ThrowDebug((
+                        DebugLevel::Info,
+                        DebugMessage::new(format!("-> WS: {}", ws_entity.url).as_str()),
+                    )));
+                };
+            }
+        });
+
+        // Draw Settings Selection and receiving new selection
+        let new_entity_settings =
+            draw_websocket_settings_selector(&currently_selected_settings, ui, theme);
+
+        ui.add_space(10.);
+
+        // Draw Content of selected settings
+        match &currently_selected_settings {
+            SelectedRequestEntitySettings::Authentication => {}
+            SelectedRequestEntitySettings::Headers => {
+                draw_websocket_header_settings(ws_entity, ui, theme, actions)
+            }
+            SelectedRequestEntitySettings::Body => draw_ws_body(
+                ws_entity,
+                selected_ws_message_idx,
+                entity_is_busy,
+                ui,
+                theme,
+                actions,
+            ),
+            SelectedRequestEntitySettings::Settings => {
+                draw_websocket_settings(ws_entity, ui, theme, actions)
+            }
+        }
+
+        if let Some(new_entity_settings) = new_entity_settings {
+            state.action_switch_request_settings(new_entity_settings);
+        };
+
+        // Draw Message
     }
 }

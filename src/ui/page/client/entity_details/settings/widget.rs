@@ -1,11 +1,17 @@
 use egui::{
-    Align, ComboBox, CornerRadius, CursorIcon, FontFamily, FontId, FontSelection, Frame, Grid,
-    Layout, Margin, Pos2, Response, RichText, Separator, Shape, Stroke, TextEdit, Ui, vec2,
+    Align, Button, CentralPanel, Color32, ComboBox, CornerRadius, CursorIcon, FontFamily, FontId,
+    FontSelection, Frame, Grid, Layout, Margin, Panel, Pos2, Rect, Response, RichText, Sense,
+    Separator, Shape, Stroke, TextEdit, Ui, UiBuilder, vec2,
 };
 use egui::{Label, ScrollArea};
 
-use crate::ui::page::client::entity_details::settings::widget::builder::build_bool_switch;
-use crate::ui::page::client::entity_details::settings::widget::style::setup_bool_switch;
+use crate::state::client::websocket::WebsocketEntityData;
+use crate::ui::page::client::entity_details::settings::widget::builder::{
+    build_bool_switch, build_delete_button, build_sender,
+};
+use crate::ui::page::client::entity_details::settings::widget::style::{
+    setup_bool_switch, setup_message_item_button_style,
+};
 use crate::{
     state::{
         actions::FrapiAction,
@@ -156,8 +162,8 @@ pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: 
         });
 }
 
-/// Draw Request Settings Tab Selector
-pub fn draw_settings_selector(
+/// Draw Request Settings Tab Selector for Request
+pub fn draw_request_settings_selector(
     current_selected: &SelectedRequestEntitySettings,
     ui: &mut Ui,
     theme: &FrapiTheme,
@@ -361,7 +367,7 @@ pub fn draw_authentication_bearer(
     };
 }
 
-pub fn draw_header_settings(
+pub fn draw_request_header_settings(
     entity: &mut RequestEntityData,
     ui: &mut Ui,
     theme: &FrapiTheme,
@@ -489,7 +495,135 @@ pub fn draw_header_settings(
     });
 }
 
-// TODO: resolve - if body size ot big application hangs.
+pub fn draw_websocket_header_settings(
+    entity: &mut WebsocketEntityData,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    let available_width = ui.available_width();
+    ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+        ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+        let mut corner_radius = CornerRadius::default();
+        corner_radius.ne = 6;
+        corner_radius.nw = 6;
+        corner_radius.se = 0;
+        corner_radius.sw = 0;
+
+        // Headers of table
+        Frame::new()
+            .fill(theme.style().color().panel().overlay())
+            .inner_margin(Margin::same(1))
+            .corner_radius(corner_radius)
+            .show(ui, |ui| {
+                Grid::new("request-entity-headers-labels")
+                    .spacing(vec2(1., 1.))
+                    .show(ui, |ui| {
+                        let first_column_width = available_width / 2.;
+                        let second_column_width = (available_width / 2.) - 36.;
+                        setup_headers_textedit(ui, theme);
+
+                        Frame::new()
+                            .fill(theme.style().color().panel().overlay())
+                            .show(ui, |ui| {
+                                ui.add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_label("Header".into(), theme),
+                                );
+                            });
+
+                        Frame::new()
+                            .fill(theme.style().color().panel().overlay())
+                            .show(ui, |ui| {
+                                ui.add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_label("Key".into(), theme),
+                                );
+                            });
+
+                        ui.end_row();
+                    });
+            });
+
+        // Content of table
+        ScrollArea::vertical().show(ui, |ui| {
+            Frame::new()
+                .fill(theme.style().color().panel().overlay())
+                .inner_margin(Margin::same(1))
+                .corner_radius(CornerRadius::ZERO)
+                .show(ui, |ui| {
+                    Grid::new("request-entity-headers-content")
+                        .spacing(vec2(1., 1.))
+                        .show(ui, |ui| {
+                            let first_column_width = available_width / 2.;
+                            let second_column_width = (available_width / 2.) - 76.;
+
+                            for (i, (is_active, header_key, header_value)) in
+                                &mut entity.headers.iter_mut().enumerate()
+                            {
+                                setup_bool_switch(ui, theme);
+                                if ui
+                                    .add_sized(vec2(10., 26.), build_bool_switch(is_active, theme))
+                                    .changed()
+                                {
+                                    actions.push(FrapiAction::SelectedAsChanged);
+                                };
+
+                                setup_headers_textedit(ui, theme);
+                                if ui
+                                    .add_sized(
+                                        vec2(first_column_width, 26.),
+                                        build_header_textedit(header_key, theme),
+                                    )
+                                    .changed()
+                                {
+                                    actions.push(FrapiAction::SelectedAsChanged);
+                                };
+                                if ui
+                                    .add_sized(
+                                        vec2(second_column_width, 26.),
+                                        build_header_textedit(header_value, theme),
+                                    )
+                                    .changed()
+                                {
+                                    actions.push(FrapiAction::SelectedAsChanged);
+                                };
+
+                                setup_headers_delete(ui, theme);
+                                if ui
+                                    .add_sized(vec2(26., 26.), build_header_row_delete(theme))
+                                    .clicked()
+                                {
+                                    actions.push(FrapiAction::DeleteRequestHeader(i));
+                                };
+                                ui.end_row();
+                            }
+
+                            ui.allocate_space(vec2(10., 26.));
+                            setup_headers_textedit(ui, theme);
+                            ui.add_sized(
+                                vec2(first_column_width, 26.),
+                                build_header_textedit(&mut entity.headers_new_line.0, theme),
+                            );
+                            ui.add_sized(
+                                vec2(second_column_width, 26.),
+                                build_header_textedit(&mut entity.headers_new_line.1, theme),
+                            );
+
+                            if ui
+                                .add_sized(vec2(26., 26.), build_header_row_add(theme))
+                                .clicked()
+                            {
+                                actions.push(FrapiAction::AddRequestHeader);
+                            };
+                            ui.end_row();
+                        });
+                })
+        });
+    });
+}
+
+// TODO: resolve - if body size to big application hangs.
 pub fn draw_body_settings(
     entity: &mut RequestEntityData,
     selected_body_part: SelectedRequestEntitySettingsBody,
@@ -631,7 +765,7 @@ pub fn draw_body_settings(
                 let mut layout = theme.style_mut().highlight_json_layout();
                 if ui
                     .add_sized(
-                        vec2(ui.available_width(), 300.),
+                        vec2(ui.available_width(), ui.available_height()),
                         build_textedit_settings_body_multiline(
                             &mut entity.body.json,
                             text_color,
@@ -651,7 +785,7 @@ pub fn draw_body_settings(
                 let mut layout = theme.style_mut().highlight_xml_layout();
                 if ui
                     .add_sized(
-                        vec2(ui.available_width(), 300.),
+                        vec2(ui.available_width(), ui.available_height()),
                         build_textedit_settings_body_multiline(
                             &mut entity.body.xml,
                             text_color,
@@ -670,7 +804,7 @@ pub fn draw_body_settings(
                 setup_settings_body_textedit(ui, theme);
                 if ui
                     .add_sized(
-                        vec2(ui.available_width(), 300.),
+                        vec2(ui.available_width(), ui.available_height()),
                         build_textedit_settings_body_multiline(
                             &mut entity.body.raw,
                             text_color,
@@ -690,7 +824,7 @@ pub fn draw_body_settings(
                 let mut layout = theme.style_mut().highlight_html_layout();
                 if ui
                     .add_sized(
-                        vec2(ui.available_width(), 300.),
+                        vec2(ui.available_width(), ui.available_height()),
                         build_textedit_settings_body_multiline(
                             &mut entity.body.html,
                             text_color,
@@ -711,6 +845,18 @@ pub fn draw_body_settings(
 
 pub fn draw_request_settings(
     entity: &mut RequestEntityData,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    let _ = actions;
+    let _ = theme;
+    let _ = entity;
+    ui.add(Label::new("Settings tab. To be developed"));
+}
+
+pub fn draw_websocket_settings(
+    entity: &mut WebsocketEntityData,
     ui: &mut Ui,
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
@@ -830,5 +976,289 @@ pub fn draw_form_data_settings_body(
                         });
                 })
         });
+    });
+}
+
+/// Draw Request Settings Tab Selector for Request
+pub fn draw_websocket_settings_selector(
+    current_selected: &SelectedRequestEntitySettings,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+) -> Option<SelectedRequestEntitySettings> {
+    let mut click_result = None;
+
+    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+        setup_settings_body_selector(ui, theme);
+        let body_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Message",
+                *current_selected == SelectedRequestEntitySettings::Body,
+                theme,
+            ),
+        );
+        if body_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Body);
+        };
+        let headers_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Headers",
+                *current_selected == SelectedRequestEntitySettings::Headers,
+                theme,
+            ),
+        );
+        if headers_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Headers);
+        };
+
+        let settings_response = ui.add_sized(
+            vec2(75., 36.),
+            build_settings_selector_button(
+                "Settings",
+                *current_selected == SelectedRequestEntitySettings::Settings,
+                theme,
+            ),
+        );
+        if settings_response.clicked() {
+            click_result = Some(SelectedRequestEntitySettings::Settings);
+        };
+
+        // Draw underline
+        let selected_rect = match current_selected {
+            SelectedRequestEntitySettings::Authentication => Rect::ZERO,
+            SelectedRequestEntitySettings::Headers => headers_response.rect,
+            SelectedRequestEntitySettings::Body => body_response.rect,
+            SelectedRequestEntitySettings::Settings => settings_response.rect,
+        };
+
+        let line_from = Pos2::new(
+            selected_rect.min.x,
+            selected_rect.min.y + selected_rect.size().y,
+        );
+        let line_to: Pos2 = Pos2::new(
+            selected_rect.max.x,
+            selected_rect.min.y + selected_rect.size().y,
+        );
+        ui.painter().line_segment(
+            [line_from, line_to],
+            Stroke::new(2., theme.style().color().accents().blue()),
+        );
+    });
+
+    click_result
+}
+
+pub fn draw_ws_body(
+    entity: &mut WebsocketEntityData,
+    selected_message: usize,
+    is_connected: bool,
+    ui: &mut Ui,
+    theme: &mut FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    Panel::left("ws-message-panel")
+        .show_separator_line(true)
+        .max_size(ui.available_width() - 150.)
+        .min_size(200.)
+        .default_size(ui.available_width() - 150.)
+        .frame(
+            Frame::default()
+                .inner_margin(Margin::same(6))
+                .fill(Color32::TRANSPARENT)
+                .corner_radius(CornerRadius::same(6)),
+        )
+        .show_inside(ui, |ui| {
+            draw_ws_message(entity, selected_message, is_connected, ui, theme, actions);
+        });
+    CentralPanel::default()
+        .frame(
+            Frame::default()
+                .fill(Color32::TRANSPARENT)
+                .inner_margin(Margin::same(6))
+                .stroke(Stroke::new(1., theme.style().color().panel().overlay()))
+                .corner_radius(CornerRadius::same(6)),
+        )
+        .show_inside(ui, |ui| {
+            let mut corner = CornerRadius::default();
+            corner.ne = 6;
+            corner.nw = 6;
+
+            Frame::new()
+                .fill(theme.style().color().panel().base())
+                .corner_radius(corner)
+                .inner_margin(Margin::same(5))
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+                        ui.add_sized(
+                            vec2(50., 30.),
+                            build_header_label("Saved Variants".to_uppercase(), theme),
+                        );
+
+                        ui.add_space(ui.available_width());
+                    });
+                });
+            ScrollArea::vertical()
+                .id_salt("ws-message-selector")
+                .show(ui, |ui| {
+                    for (i, message) in &mut entity.messages.iter().enumerate() {
+                        let (select_response, delete_response) =
+                            draw_message_item(ui, message.name(), selected_message == i, theme);
+
+                        if select_response.clicked() {
+                            actions.push(FrapiAction::SelectWSMessage(i));
+                        }
+
+                        if let Some(delete_response) = delete_response {
+                            if delete_response.clicked() {
+                                actions.push(FrapiAction::DeleteWSMessage(i));
+                            }
+                        }
+                    }
+                })
+        });
+}
+
+fn draw_message_item(
+    ui: &mut Ui,
+    message: &String,
+    is_selected: bool,
+    theme: &FrapiTheme,
+) -> (Response, Option<Response>) {
+    setup_message_item_button_style(ui);
+    let select_button = Button::new(
+        RichText::new(message)
+            .family(FontFamily::Name(
+                theme.style().font().dm_sans_regular().into(),
+            ))
+            .size(10.),
+    )
+    .corner_radius(CornerRadius::ZERO)
+    .truncate()
+    .right_text("");
+
+    let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
+
+    let selection_btn_width = if is_hovered {
+        ui.available_width() - 26.
+    } else {
+        ui.available_width()
+    };
+
+    let selection_response = child_ui.add_sized(vec2(selection_btn_width, 20.), select_button);
+
+    let delete_response = if is_hovered {
+        Some(child_ui.add_sized(
+            vec2(20., 20.),
+            build_delete_button(selection_response.rect, ui, theme),
+        ))
+    } else {
+        None
+    };
+
+    (selection_response, delete_response)
+}
+
+/// Draw hover sensitive frame for button
+fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui, bool) {
+    let desired_size = vec2(ui.available_width(), 25.0);
+    let (rect, _) = ui.allocate_exact_size(desired_size, Sense::hover());
+    let is_hovered = ui.rect_contains_pointer(rect);
+
+    let child_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+
+    let bg_color = if is_selected {
+        theme.style().color().panel().overlay()
+    } else if is_hovered {
+        theme.style().color().panel().overlay()
+    } else {
+        Color32::TRANSPARENT
+    };
+
+    let stroke = if is_selected {
+        Stroke::new(1., theme.style().color().border().selection())
+    } else {
+        Stroke::NONE
+    };
+
+    ui.painter().rect_filled(rect, 1.0, bg_color);
+    ui.painter()
+        .rect_stroke(rect, 1.0, stroke, egui::StrokeKind::Middle);
+    (child_ui, is_hovered)
+}
+
+fn draw_ws_message(
+    entity: &mut WebsocketEntityData,
+    selected_message: usize,
+    is_connected: bool,
+    ui: &mut Ui,
+    theme: &mut FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    let mut corner = CornerRadius::default();
+    corner.ne = 6;
+    corner.nw = 6;
+
+    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    Frame::new()
+        .fill(theme.style().color().panel().base())
+        .corner_radius(corner)
+        .inner_margin(Margin::same(5))
+        .show(ui, |ui| {
+            ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+                ui.add_sized(
+                    vec2(50., 30.),
+                    build_header_label("Message".to_uppercase(), theme),
+                );
+                ui.add_space(ui.available_width() - 150.);
+                setup_formatter(ui, theme);
+                if ui
+                    .add_sized(vec2(70., 30.), build_formatter(theme))
+                    .clicked()
+                {
+                    actions.push(FrapiAction::SelectedFormatBody(
+                        SelectedRequestEntitySettingsBody::Json,
+                    ));
+                };
+
+                if is_connected {
+                    ui.add_space(10.);
+                    if ui.add_sized(vec2(70., 30.), build_sender(theme)).clicked() {
+                        actions.push(FrapiAction::SendSelectedWebsocketMessage);
+                    };
+                }
+
+                ui.add_space(ui.available_width());
+            });
+        });
+
+    setup_settings_body_textedit(ui, theme);
+
+    ScrollArea::vertical().show(ui, |ui| {
+        let text_color = theme.style().color().accents().green().clone();
+        let font_family = theme.style().font().jb_mono_regular().clone();
+        let background_color = theme.style().color().panel().overlay().clone();
+        let mut layout = theme.style_mut().highlight_json_layout();
+        if ui
+            .add_sized(
+                vec2(ui.available_width(), ui.available_height()),
+                build_textedit_settings_body_multiline(
+                    entity.messages[selected_message].data_mut(),
+                    text_color,
+                    font_family,
+                    background_color,
+                    Some(&mut layout),
+                ),
+            )
+            .changed()
+            && !actions.contains(&FrapiAction::SelectedAsChanged)
+        {
+            actions.push(FrapiAction::SelectedAsChanged);
+        };
     });
 }

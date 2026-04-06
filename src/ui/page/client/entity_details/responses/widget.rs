@@ -330,8 +330,6 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
 
 fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mut FrapiTheme) {
     setup_response_raw_text_style(ui, theme);
-    let text_style = egui::TextStyle::Body;
-    let row_height = ui.text_style_height(&text_style);
 
     let text_color = theme.style().color().text().primary().clone();
     let font = theme.style().font().jb_mono_regular().clone();
@@ -353,6 +351,7 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
     });
     ui.add_space(5.);
 
+    let available_width = ui.available_width();
     Frame::new()
         .fill(theme.style().color().panel().overlay())
         .corner_radius(CornerRadius::same(5))
@@ -364,7 +363,8 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
                     response.start_time(),
                     response.end_time()
                 )))
-                .show_rows(ui, row_height, 15, |ui, _| {
+                .show(ui, |ui| {
+                    ui.set_width(available_width);
                     for (i, line) in response.text().lines().enumerate() {
                         ui.horizontal(|ui| {
                             if ui

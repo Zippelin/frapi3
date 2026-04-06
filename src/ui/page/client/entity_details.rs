@@ -32,6 +32,9 @@ impl EntityDetails {
         } else if state.data().client().selected_is_request() {
             self.settings_panel.update(ui, state, theme);
             self.responses_panel.update(ui, state, theme);
+        } else if state.data().client().selected_is_websocket() {
+            self.settings_panel.update(ui, state, theme);
+            self.responses_panel.update(ui, state, theme);
         }
     }
 }

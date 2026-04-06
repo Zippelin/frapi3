@@ -6,12 +6,14 @@ use crate::state::{
     client::{
         request::{Authentication, Method, RequestBody, RequestEntityData},
         response::{FinalizedRequest, ResponseEntityData},
+        websocket::{WebsocketEntityData, WebsocketMessage},
         worker::EntityWorker,
     },
 };
 
 pub mod request;
 pub mod response;
+pub mod websocket;
 mod worker;
 
 pub type NodeId = DefaultKey;
@@ -21,6 +23,7 @@ pub struct ClientState {
     selected_entity_key: Option<NodeId>,
     selected_entity_settings: SelectedRequestEntitySettings,
     selected_entity_settings_body: SelectedRequestEntitySettingsBody,
+    selected_entity_ws_message_idx: usize,
     right_panel_is_visible: bool,
 }
 
@@ -33,6 +36,7 @@ impl ClientState {
             selected_entity_settings: SelectedRequestEntitySettings::Headers,
             selected_entity_settings_body: SelectedRequestEntitySettingsBody::Raw,
             right_panel_is_visible: false,
+            selected_entity_ws_message_idx: 0,
         }
     }
 
@@ -72,6 +76,10 @@ impl ClientState {
         &self.selected_entity_settings
     }
 
+    pub fn get_selected_entity_ws_message_idx(&self) -> &usize {
+        &self.selected_entity_ws_message_idx
+    }
+
     pub fn select_entity_settings(&mut self, val: SelectedRequestEntitySettings) {
         self.selected_entity_settings = val
     }
@@ -84,9 +92,20 @@ impl ClientState {
         self.selected_entity_settings_body = val
     }
 
+    pub fn select_entity_ws_message_idx(&mut self, val: usize) {
+        self.selected_entity_ws_message_idx = val
+    }
+
     pub fn selected_is_request(&self) -> bool {
         match self.get_selected_entity() {
             Some((_, entity)) => entity.kind.is_request(),
+            None => false,
+        }
+    }
+
+    pub fn selected_is_websocket(&self) -> bool {
+        match self.get_selected_entity() {
+            Some((_, entity)) => entity.kind.is_websocket(),
             None => false,
         }
     }
@@ -371,6 +390,21 @@ impl Tree {
         tree.nodes[folder_02].children.push(req_07);
         tree.nodes[folder_02].children.push(req_08);
 
+        let ws_data_01 = WebsocketEntityData {
+            name: "Cool ws".into(),
+            url: "ws://some.ru".into(),
+            headers: vec![],
+            headers_new_line: ("".into(), "".into()),
+            messages: vec![
+                WebsocketMessage::new("one".into(), "here come the Johny!".into()),
+                WebsocketMessage::new("two".into(), "here come the Jaine!".into()),
+            ],
+        };
+        let req_09 = tree
+            .nodes
+            .insert(Entity::websocket(ws_data_01, Some(tree.root.clone())));
+        tree.nodes[tree.root.clone()].children.push(req_09);
+
         // println!("Tree: {:?}", tree);
         tree
     }
@@ -468,15 +502,11 @@ impl Entity {
                         .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
                 }
             }
-            EntityKind::Websocket(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker.send_websocket(data.clone())
-                }
-            }
-            EntityKind::Folder(_) => {}
+            _ => {}
         }
     }
 
+    /// Available only for Request data
     pub fn send_as_json(&mut self, ctx: &Context) {
         if !self.is_busy {
             self.start();
@@ -488,15 +518,11 @@ impl Entity {
                         .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
                 }
             }
-            EntityKind::Websocket(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker.send_websocket(data.clone())
-                }
-            }
-            EntityKind::Folder(_) => {}
+            _ => {}
         }
     }
 
+    /// Available only for Request data
     pub fn send_as_xml(&mut self, ctx: &Context) {
         if !self.is_busy {
             self.start();
@@ -508,15 +534,11 @@ impl Entity {
                         .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
                 }
             }
-            EntityKind::Websocket(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker.send_websocket(data.clone())
-                }
-            }
-            EntityKind::Folder(_) => {}
+            _ => {}
         }
     }
 
+    /// Available only for Request data
     pub fn send_as_html(&mut self, ctx: &Context) {
         if !self.is_busy {
             self.start();
@@ -528,15 +550,11 @@ impl Entity {
                         .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
                 }
             }
-            EntityKind::Websocket(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker.send_websocket(data.clone())
-                }
-            }
-            EntityKind::Folder(_) => {}
+            _ => {}
         }
     }
 
+    /// Available only for Request data
     pub fn send_as_form_data(&mut self, ctx: &Context) {
         if !self.is_busy {
             self.start();
@@ -548,12 +566,48 @@ impl Entity {
                         .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
                 }
             }
+            _ => {}
+        }
+    }
+
+    /// Available only for Websocket data
+    /// Starting Websocket Thread and sending message with Empty body.
+    /// Empty Body means - establish connection on 1st attempt.
+    /// If we send further messages with empty body - it will be ignored.
+    pub fn connect_websocket(&mut self, ctx: &Context) {
+        println!("Connect");
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
             EntityKind::Websocket(editable_entity) => {
                 if let Some(data) = &editable_entity.draft {
-                    self.worker.send_websocket(data.clone())
+                    let mut data = data.clone();
+                    data.messages = vec![WebsocketMessage::default()];
+                    println!("sending init msg");
+                    self.worker
+                        .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
                 }
             }
-            EntityKind::Folder(_) => {}
+            _ => {}
+        }
+    }
+
+    /// Available only for Websocket data
+    pub fn send_as_websocket(&mut self, ctx: &Context, message_idx: usize) {
+        if !self.is_busy {
+            self.start();
+        }
+        match &self.kind {
+            EntityKind::Websocket(editable_entity) => {
+                if let Some(data) = &editable_entity.draft {
+                    self.worker.send_websocket(
+                        FinalizedRequest::from_websocket(data.clone(), message_idx),
+                        ctx,
+                    )
+                }
+            }
+            _ => {}
         }
     }
 
@@ -592,7 +646,37 @@ impl Entity {
                 }
             }
         };
-        // TODO: add for websocket
+
+        if self.kind.is_websocket() {
+            self.is_busy = !self.worker.is_stopped();
+            match self.worker.recv() {
+                Some(response) => {
+                    let response_code = *response.code();
+                    let response_url = response.request().url.clone();
+                    self.responses.push(response);
+                    self.is_busy = false;
+                    let action = if response_code >= 400 {
+                        FrapiAction::ThrowDebug((
+                            DebugLevel::Error,
+                            DebugMessage::new(
+                                format!("<-({}) {}", response_code, response_url).as_str(),
+                            ),
+                        ))
+                    } else {
+                        FrapiAction::ThrowDebug((
+                            DebugLevel::Success,
+                            DebugMessage::new(
+                                format!("<-({}) {}", response_code, response_url).as_str(),
+                            ),
+                        ))
+                    };
+                    return Some(action);
+                }
+                None => {
+                    return None;
+                }
+            }
+        };
 
         return None;
     }
@@ -764,12 +848,6 @@ impl<T: Clone> EditableEntity<T> {
     pub fn is_editing(&self) -> bool {
         self.draft.is_some()
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct WebsocketEntityData {
-    pub name: String,
-    pub url: String,
 }
 
 #[derive(Clone, Debug)]

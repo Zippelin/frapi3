@@ -51,7 +51,7 @@ pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
 
 // Setup style for combobox
 pub fn setup_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().spacing.button_padding = vec2(5., 13.);
+    ui.style_mut().spacing.button_padding = vec2(5., 11.);
 
     ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
     ui.style_mut().visuals.widgets.inactive.weak_bg_fill = theme.style().color().panel().overlay();
@@ -196,4 +196,12 @@ pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.active.fg_stroke =
         Stroke::new(1., theme.style().color().text().primary());
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
+}
+
+pub fn setup_message_item_button_style(ui: &mut Ui) {
+    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
+    ui.style_mut().visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
+    ui.style_mut().visuals.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
 }
