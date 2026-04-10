@@ -8,14 +8,14 @@ use tokio::{
 
 use crate::state::client::{
     request::Authentication,
-    response::{FinalizedRequest, FinalizedRequestBody, ResponseEntityData},
+    response::{EntityResponse, FinalizedRequest, FinalizedRequestBody, ResponseEntityData},
     worker::RequestThreadCommand,
 };
 
 #[derive(Debug)]
 pub struct RequestWorker {
     send_to_thread: Option<UnboundedSender<RequestThreadCommand>>,
-    worker_receiver: Option<UnboundedReceiver<ResponseEntityData>>,
+    worker_receiver: Option<UnboundedReceiver<EntityResponse>>,
 }
 
 impl RequestWorker {
@@ -26,7 +26,7 @@ impl RequestWorker {
         }
     }
 
-    pub fn recv(&mut self) -> Option<ResponseEntityData> {
+    pub fn recv(&mut self) -> Option<EntityResponse> {
         // println!("recv");
         match &mut self.worker_receiver {
             Some(worker_receiver) => match worker_receiver.try_recv() {
@@ -48,7 +48,7 @@ impl RequestWorker {
 
     pub fn start(&mut self) {
         let (send_to_thread, thread_receiver) = unbounded_channel::<RequestThreadCommand>();
-        let (send_to_worker, worker_receiver) = unbounded_channel::<ResponseEntityData>();
+        let (send_to_worker, worker_receiver) = unbounded_channel::<EntityResponse>();
 
         if self.send_to_thread.is_some() || self.worker_receiver.is_some() {
             return;
@@ -83,7 +83,7 @@ impl RequestWorker {
 // When it start to work ANY second command will lead to cancellation of prev execution.
 async fn request_executor(
     mut command_receiver: UnboundedReceiver<RequestThreadCommand>,
-    response_sender: UnboundedSender<ResponseEntityData>,
+    response_sender: UnboundedSender<EntityResponse>,
 ) {
     let received_data = command_receiver.recv().await;
 
@@ -92,28 +92,14 @@ async fn request_executor(
             RequestThreadCommand::Stop => return,
             RequestThreadCommand::Request(request_entity_data, ctx) => {
                 let request = async {
-                    let start_time = Local::now();
-
                     let builder = Client::builder();
                     // TODO: setup cookies and other settings
 
                     let client = match builder.build() {
                         Ok(val) => val,
                         Err(err) => {
-                            let end_time = Local::now();
-                            let time_spend: chrono::TimeDelta = start_time - end_time;
-                            let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                            let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
-
-                            let _ = response_sender.send(ResponseEntityData::new(
-                                start_time[0..start_time.len() - 6].to_string(),
-                                end_time[0..end_time.len() - 6].to_string(),
-                                time_spend.abs().num_milliseconds(),
-                                format!("Builder error: {err}"),
-                                503,
-                                vec![],
-                                request_entity_data.clone(),
-                            ));
+                            let data = EntityResponse::info(format!("Builder error: {err}"));
+                            let _ = response_sender.send(data);
                             return;
                         }
                     };
@@ -189,7 +175,8 @@ async fn request_executor(
                                 .collect();
                             let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
                             let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                            let _ = response_sender.send(ResponseEntityData::new(
+
+                            let data = EntityResponse::data(ResponseEntityData::new(
                                 start_time[0..start_time.len() - 6].to_string(),
                                 end_time[0..start_time.len() - 6].to_string(),
                                 time_spend.abs().num_milliseconds(),
@@ -201,6 +188,7 @@ async fn request_executor(
                                 headers,
                                 request_entity_data.clone(),
                             ));
+                            let _ = response_sender.send(data);
                         }
                         Err(err) => {
                             let code = err
@@ -210,7 +198,8 @@ async fn request_executor(
 
                             let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
                             let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                            let _ = response_sender.send(ResponseEntityData::new(
+
+                            let data = EntityResponse::data(ResponseEntityData::new(
                                 start_time[0..start_time.len() - 6].to_string(),
                                 end_time[0..start_time.len() - 6].to_string(),
                                 time_spend.abs().num_milliseconds(),
@@ -223,6 +212,7 @@ async fn request_executor(
                                 vec![],
                                 request_entity_data.clone(),
                             ));
+                            let _ = response_sender.send(data);
                         }
                     }
                 };

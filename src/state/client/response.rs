@@ -3,6 +3,50 @@ use crate::state::client::{
     websocket::WebsocketEntityData,
 };
 
+#[derive(Clone, Debug)]
+pub enum EntityResponse {
+    Info(String),
+    Data(ResponseEntityData),
+}
+
+impl EntityResponse {
+    pub fn info(msg: String) -> Self {
+        Self::Info(msg)
+    }
+
+    pub fn data(data: ResponseEntityData) -> Self {
+        Self::Data(data)
+    }
+
+    pub fn is_info(&self) -> bool {
+        match &self {
+            EntityResponse::Info(_) => true,
+            EntityResponse::Data(_) => false,
+        }
+    }
+
+    pub fn is_data(&self) -> bool {
+        match &self {
+            EntityResponse::Info(_) => false,
+            EntityResponse::Data(_) => true,
+        }
+    }
+
+    pub fn as_data(&self) -> Option<&ResponseEntityData> {
+        match &self {
+            EntityResponse::Info(_) => None,
+            EntityResponse::Data(response_entity_data) => Some(response_entity_data),
+        }
+    }
+
+    pub fn as_info(&self) -> Option<&String> {
+        match &self {
+            EntityResponse::Info(value) => Some(value),
+            EntityResponse::Data(_) => None,
+        }
+    }
+}
+
 /// Response data stored for each request entity response.
 /// This is finalized copy of response data and is used for UI visualization and storage in state.
 #[derive(Clone, Debug)]

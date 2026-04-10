@@ -1,6 +1,5 @@
 use crate::state::client::{
-    WebsocketEntityData,
-    response::{FinalizedRequest, ResponseEntityData},
+    response::{EntityResponse, FinalizedRequest},
     worker::{request::RequestWorker, websocket::WebsocketWorker},
 };
 
@@ -55,7 +54,7 @@ impl EntityWorker {
     }
 
     /// Receiving data from Entity worker
-    pub fn recv(&mut self) -> Option<ResponseEntityData> {
+    pub fn recv(&mut self) -> Option<EntityResponse> {
         match self {
             EntityWorker::None => None,
             EntityWorker::Request(request_worker) => request_worker.recv(),

@@ -392,7 +392,7 @@ impl Tree {
 
         let ws_data_01 = WebsocketEntityData {
             name: "Cool ws".into(),
-            url: "ws://some.ru".into(),
+            url: "ws://127.0.0.1:15577".into(),
             headers: vec![],
             headers_new_line: ("".into(), "".into()),
             messages: vec![
@@ -417,7 +417,6 @@ pub struct Entity {
     children: Vec<NodeId>,
     is_changed: bool,
     worker: EntityWorker,
-    is_busy: bool,
     pub responses: Vec<ResponseEntityData>,
 }
 
@@ -429,7 +428,6 @@ impl Entity {
             children: vec![],
             is_changed: true,
             worker: EntityWorker::for_request(),
-            is_busy: false,
             responses: vec![],
         }
     }
@@ -441,7 +439,6 @@ impl Entity {
             children: vec![],
             is_changed: true,
             worker: EntityWorker::for_websocket(),
-            is_busy: false,
             responses: vec![],
         }
     }
@@ -453,7 +450,6 @@ impl Entity {
             children: vec![],
             is_changed: true,
             worker: EntityWorker::None,
-            is_busy: false,
             responses: vec![],
         }
     }
@@ -483,16 +479,15 @@ impl Entity {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.is_busy
+        !self.worker.is_stopped()
     }
 
     pub fn start(&mut self) {
         self.worker.start();
-        self.is_busy = true;
     }
 
     pub fn send_as_raw(&mut self, ctx: &Context) {
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -508,7 +503,7 @@ impl Entity {
 
     /// Available only for Request data
     pub fn send_as_json(&mut self, ctx: &Context) {
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -524,7 +519,7 @@ impl Entity {
 
     /// Available only for Request data
     pub fn send_as_xml(&mut self, ctx: &Context) {
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -540,7 +535,7 @@ impl Entity {
 
     /// Available only for Request data
     pub fn send_as_html(&mut self, ctx: &Context) {
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -556,7 +551,7 @@ impl Entity {
 
     /// Available only for Request data
     pub fn send_as_form_data(&mut self, ctx: &Context) {
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -576,7 +571,7 @@ impl Entity {
     /// If we send further messages with empty body - it will be ignored.
     pub fn connect_websocket(&mut self, ctx: &Context) {
         println!("Connect");
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -595,7 +590,7 @@ impl Entity {
 
     /// Available only for Websocket data
     pub fn send_as_websocket(&mut self, ctx: &Context, message_idx: usize) {
-        if !self.is_busy {
+        if !self.is_busy() {
             self.start();
         }
         match &self.kind {
@@ -613,31 +608,34 @@ impl Entity {
 
     pub fn stop(&mut self) {
         self.worker.stop();
-        self.is_busy = false;
     }
 
     pub fn try_recv(&mut self) -> Option<FrapiAction> {
         if self.kind.is_request() {
             match self.worker.recv() {
                 Some(response) => {
-                    let response_code = *response.code();
-                    let response_url = response.request().url.clone();
-                    self.responses.push(response);
-                    self.is_busy = false;
-                    let action = if response_code >= 400 {
-                        FrapiAction::ThrowDebug((
+                    let action = match response {
+                        response::EntityResponse::Info(msg) => FrapiAction::ThrowDebug((
                             DebugLevel::Error,
-                            DebugMessage::new(
-                                format!("<-({}) {}", response_code, response_url).as_str(),
-                            ),
-                        ))
-                    } else {
-                        FrapiAction::ThrowDebug((
-                            DebugLevel::Success,
-                            DebugMessage::new(
-                                format!("<-({}) {}", response_code, response_url).as_str(),
-                            ),
-                        ))
+                            DebugMessage::new(format!("<-{}", msg).as_str()),
+                        )),
+                        response::EntityResponse::Data(response_entity_data) => {
+                            let code = response_entity_data.code().clone();
+                            let url = response_entity_data.request().url.clone();
+                            self.responses.push(response_entity_data);
+
+                            if code >= 400 {
+                                FrapiAction::ThrowDebug((
+                                    DebugLevel::Error,
+                                    DebugMessage::new(format!("<-({}) {}", code, url).as_str()),
+                                ))
+                            } else {
+                                FrapiAction::ThrowDebug((
+                                    DebugLevel::Success,
+                                    DebugMessage::new(format!("<-({}) {}", code, url).as_str()),
+                                ))
+                            }
+                        }
                     };
                     return Some(action);
                 }
@@ -648,27 +646,22 @@ impl Entity {
         };
 
         if self.kind.is_websocket() {
-            self.is_busy = !self.worker.is_stopped();
             match self.worker.recv() {
                 Some(response) => {
-                    let response_code = *response.code();
-                    let response_url = response.request().url.clone();
-                    self.responses.push(response);
-                    self.is_busy = false;
-                    let action = if response_code >= 400 {
-                        FrapiAction::ThrowDebug((
-                            DebugLevel::Error,
-                            DebugMessage::new(
-                                format!("<-({}) {}", response_code, response_url).as_str(),
-                            ),
-                        ))
-                    } else {
-                        FrapiAction::ThrowDebug((
+                    let action = match response {
+                        response::EntityResponse::Info(msg) => FrapiAction::ThrowDebug((
                             DebugLevel::Success,
-                            DebugMessage::new(
-                                format!("<-({}) {}", response_code, response_url).as_str(),
-                            ),
-                        ))
+                            DebugMessage::new(format!("<-{}", msg).as_str()),
+                        )),
+                        response::EntityResponse::Data(response_entity_data) => {
+                            let url = response_entity_data.request().url.clone();
+                            self.responses.push(response_entity_data);
+
+                            FrapiAction::ThrowDebug((
+                                DebugLevel::Success,
+                                DebugMessage::new(format!("<- {}", url).as_str()),
+                            ))
+                        }
                     };
                     return Some(action);
                 }

@@ -1,26 +1,30 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use chrono::Local;
 use egui::{Context, mutex::Mutex};
 use tokio::{
     select, spawn,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
+    time::timeout,
 };
 use tokio_tungstenite::{
-    connect_async,
+    WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
 
 use crate::state::client::{
-    response::{FinalizedRequest, ResponseEntityData},
+    response::{EntityResponse, FinalizedRequest, ResponseEntityData},
     worker::RequestThreadCommand,
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{
+    SinkExt, StreamExt,
+    stream::{SplitSink, SplitStream},
+};
 
 #[derive(Debug)]
 pub struct WebsocketWorker {
     send_to_thread: Option<UnboundedSender<RequestThreadCommand>>,
-    worker_receiver: Option<UnboundedReceiver<ResponseEntityData>>,
+    worker_receiver: Option<UnboundedReceiver<EntityResponse>>,
 }
 
 impl WebsocketWorker {
@@ -31,7 +35,7 @@ impl WebsocketWorker {
         }
     }
 
-    pub fn recv(&mut self) -> Option<ResponseEntityData> {
+    pub fn recv(&mut self) -> Option<EntityResponse> {
         match &mut self.worker_receiver {
             Some(worker_receiver) => match worker_receiver.try_recv() {
                 Ok(data) => Some(data),
@@ -49,7 +53,7 @@ impl WebsocketWorker {
 
     pub fn start(&mut self) {
         let (send_to_thread, thread_receiver) = unbounded_channel::<RequestThreadCommand>();
-        let (send_to_worker, worker_receiver) = unbounded_channel::<ResponseEntityData>();
+        let (send_to_worker, worker_receiver) = unbounded_channel::<EntityResponse>();
 
         if self.send_to_thread.is_some() || self.worker_receiver.is_some() {
             return;
@@ -82,27 +86,39 @@ impl WebsocketWorker {
 
 async fn request_executor(
     mut initial_command_receiver: UnboundedReceiver<RequestThreadCommand>,
-    response_sender: UnboundedSender<ResponseEntityData>,
+    response_sender: UnboundedSender<EntityResponse>,
 ) {
-    println!("staring thread...");
+    // println!("staring thread...");
     let received_data = initial_command_receiver.recv().await;
-    let start_time = Local::now();
 
-    println!("received command");
+    // println!("received command");
     match received_data {
         Some(command) => match command {
             RequestThreadCommand::Stop => {
-                println!("stopped");
                 return;
             }
             RequestThreadCommand::Request(finalized_request, context) => {
-                println!("try connect to: {}", finalized_request.url);
+                // println!("try connect to: {}", finalized_request.url);
                 let request = finalized_request.url.clone().into_client_request().unwrap();
-                let ws_stream = connect_async(request).await;
+
+                let ws_stream = connect_async(request);
+                let ws_stream = match timeout(Duration::from_secs(2), ws_stream).await {
+                    Ok(ws_stream) => Ok(ws_stream),
+                    Err(_) => {
+                        let data = EntityResponse::Info("Connection timeout".to_string());
+                        let _ = response_sender.send(data);
+                        context.request_repaint();
+                        Err(())
+                    }
+                };
+                if ws_stream.is_err() {
+                    return;
+                }
+                let ws_stream = ws_stream.unwrap();
 
                 match ws_stream {
                     Ok((ws_stream, _)) => {
-                        println!("connected");
+                        // println!("connected");
                         let (mut sender, mut receiver) = ws_stream.split();
 
                         let start_time = Arc::new(Mutex::new(Local::now()));
@@ -113,41 +129,27 @@ async fn request_executor(
                                 match msg {
                                     Some(val) => match val {
                                         RequestThreadCommand::Stop => {
-                                            *end_time.lock() = Local::now();
-                                            let time_spend: chrono::TimeDelta =
-                                                *start_time.lock() - *end_time.lock();
-                                            let start_time = start_time
-                                                .lock()
-                                                .format("%Y-%m-%d %H:%M:%S.%f")
-                                                .to_string();
-                                            let end_time = Local::now()
-                                                .format("%Y-%m-%d %H:%M:%S.%f")
-                                                .to_string();
-
-                                            let _ = response_sender.send(ResponseEntityData::new(
-                                                start_time[0..start_time.len() - 6].to_string(),
-                                                end_time[0..start_time.len() - 6].to_string(),
-                                                time_spend.abs().num_milliseconds(),
+                                            let _ = response_sender.send(EntityResponse::Info(
                                                 "Requested Websocket Stop".to_string(),
-                                                100,
-                                                vec![],
-                                                finalized_request.clone(),
                                             ));
+
+                                            let _ = sender.close().await;
                                             false
                                         }
                                         RequestThreadCommand::Request(finalized_request, _) => {
-                                            println!("request");
+                                            // println!("request");
                                             if finalized_request.body.as_raw().is_empty() {
                                                 return true;
                                             }
                                             *start_time.lock() = Local::now();
-                                            let result = sender
+
+                                            let _ = sender
                                                 .send(Message::Text(
                                                     finalized_request.body.as_raw().into(),
                                                 ))
                                                 .await;
 
-                                            println!("sended to ws:{:?}", result);
+                                            // println!("sended to ws:{:?}", result);
                                             return true;
                                         }
                                     },
@@ -157,6 +159,7 @@ async fn request_executor(
 
                             let data_from_ws = async {
                                 let data = receiver.next().await;
+
                                 match data {
                                     Some(data) => match data {
                                         Ok(message) => match message {
@@ -173,8 +176,8 @@ async fn request_executor(
                                                     .format("%Y-%m-%d %H:%M:%S.%f")
                                                     .to_string();
 
-                                                let _ =
-                                                    response_sender.send(ResponseEntityData::new(
+                                                let data =
+                                                    EntityResponse::Data(ResponseEntityData::new(
                                                         start_time[0..start_time.len() - 6]
                                                             .to_string(),
                                                         end_time[0..start_time.len() - 6]
@@ -185,61 +188,24 @@ async fn request_executor(
                                                         vec![],
                                                         finalized_request.clone(),
                                                     ));
+                                                let _ = response_sender.send(data);
                                                 context.request_repaint();
 
                                                 return true;
                                             }
                                             Message::Close(_) => {
-                                                *end_time.lock() = Local::now();
-                                                let time_spend: chrono::TimeDelta =
-                                                    *start_time.lock() - *end_time.lock();
-                                                let start_time = start_time
-                                                    .lock()
-                                                    .format("%Y-%m-%d %H:%M:%S.%f")
-                                                    .to_string();
-                                                let end_time = Local::now()
-                                                    .format("%Y-%m-%d %H:%M:%S.%f")
-                                                    .to_string();
-
-                                                let _ =
-                                                    response_sender.send(ResponseEntityData::new(
-                                                        start_time[0..start_time.len() - 6]
-                                                            .to_string(),
-                                                        end_time[0..start_time.len() - 6]
-                                                            .to_string(),
-                                                        time_spend.abs().num_milliseconds(),
-                                                        "Remote peer requested connection close."
-                                                            .to_string(),
-                                                        200,
-                                                        vec![],
-                                                        finalized_request.clone(),
-                                                    ));
+                                                let _ = response_sender.send(EntityResponse::Info(
+                                                    "Remote peer requested connection close."
+                                                        .to_string(),
+                                                ));
                                                 context.request_repaint();
                                                 return false;
                                             }
                                             _ => return true,
                                         },
                                         Err(error) => {
-                                            *end_time.lock() = Local::now();
-                                            let time_spend: chrono::TimeDelta =
-                                                *start_time.lock() - *end_time.lock();
-                                            let start_time = start_time
-                                                .lock()
-                                                .format("%Y-%m-%d %H:%M:%S.%f")
-                                                .to_string();
-                                            let end_time = Local::now()
-                                                .format("%Y-%m-%d %H:%M:%S.%f")
-                                                .to_string();
-
-                                            let _ = response_sender.send(ResponseEntityData::new(
-                                                start_time[0..start_time.len() - 6].to_string(),
-                                                end_time[0..start_time.len() - 6].to_string(),
-                                                time_spend.abs().num_milliseconds(),
-                                                error.to_string(),
-                                                500,
-                                                vec![],
-                                                finalized_request.clone(),
-                                            ));
+                                            let _ = response_sender
+                                                .send(EntityResponse::Info(error.to_string()));
                                             context.request_repaint();
                                             return false;
                                         }
@@ -265,21 +231,7 @@ async fn request_executor(
                         }
                     }
                     Err(err) => {
-                        println!("error connection");
-                        let end_time = Local::now();
-                        let time_spend: chrono::TimeDelta = start_time - end_time;
-                        let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                        let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
-
-                        let _ = response_sender.send(ResponseEntityData::new(
-                            start_time[0..start_time.len() - 6].to_string(),
-                            end_time[0..start_time.len() - 6].to_string(),
-                            time_spend.abs().num_milliseconds(),
-                            err.to_string(),
-                            500,
-                            vec![],
-                            finalized_request.clone(),
-                        ));
+                        let _ = response_sender.send(EntityResponse::Info(err.to_string()));
                         context.request_repaint();
                         return;
                     }
