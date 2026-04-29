@@ -1,4 +1,4 @@
-use egui::{Context, Ui};
+use egui::Context;
 use slotmap::{DefaultKey, SlotMap};
 
 use crate::state::{

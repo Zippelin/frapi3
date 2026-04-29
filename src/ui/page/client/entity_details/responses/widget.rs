@@ -29,7 +29,7 @@ pub(super) mod builder;
 pub(super) mod style;
 
 // Draw List of Responses
-pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme, is_resizing: bool) {
+pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme) {
     ScrollArea::vertical().show(ui, |ui| {
         for (i, response) in entity.responses.iter_mut().enumerate() {
             let mut collapsing_state = CollapsingState::load_with_default_open(
@@ -48,15 +48,21 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme, 
             );
 
             let is_hovered = ui.rect_contains_pointer(rect);
-            let is_expanded = collapsing_state.is_open();
 
-            draw_response_header(response, is_hovered, is_expanded, &mut child_ui, theme);
+            draw_response_header(
+                response,
+                is_hovered,
+                collapsing_state.is_open(),
+                &mut child_ui,
+                theme,
+            );
 
             if is_hovered && ui.input(|r| r.pointer.primary_clicked()) {
                 collapsing_state.toggle(ui);
             }
 
             ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+
             collapsing_state.show_body_unindented(ui, |ui| {
                 ui.style_mut().spacing.item_spacing = vec2(0., 0.);
 
@@ -73,9 +79,6 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme, 
                         ui.set_width(ui.available_width());
                         ui.set_max_height(300.);
 
-                        if is_resizing {
-                            return;
-                        }
                         draw_response_folded_data(response, ui, theme);
                     });
             });
@@ -352,6 +355,11 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
     ui.add_space(5.);
 
     let available_width = ui.available_width();
+
+    let text_style = egui::TextStyle::Body;
+    let row_height = ui.text_style_height(&text_style);
+    let total_rows = (response.text().lines().count()).max(1);
+
     Frame::new()
         .fill(theme.style().color().panel().overlay())
         .corner_radius(CornerRadius::same(5))
@@ -363,9 +371,10 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
                     response.start_time(),
                     response.end_time()
                 )))
-                .show(ui, |ui| {
+                .show_rows(ui, row_height, total_rows, |ui, row_range| {
                     ui.set_width(available_width);
-                    for (i, line) in response.text().lines().enumerate() {
+                    for i in row_range {
+                        let line = response.text().lines().nth(i).unwrap_or("");
                         ui.horizontal(|ui| {
                             if ui
                                 .add_sized(

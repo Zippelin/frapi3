@@ -8,7 +8,7 @@ use tokio::{
     time::timeout,
 };
 use tokio_tungstenite::{
-    WebSocketStream, connect_async,
+    connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
 
@@ -16,10 +16,7 @@ use crate::state::client::{
     response::{EntityResponse, FinalizedRequest, ResponseEntityData},
     worker::RequestThreadCommand,
 };
-use futures_util::{
-    SinkExt, StreamExt,
-    stream::{SplitSink, SplitStream},
-};
+use futures_util::{SinkExt, StreamExt};
 
 #[derive(Debug)]
 pub struct WebsocketWorker {

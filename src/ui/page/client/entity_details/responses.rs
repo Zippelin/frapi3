@@ -12,40 +12,16 @@ use crate::{
 
 mod widget;
 
-pub struct EntityDetailsResponses {
-    last_size: Vec2,
-    stable_frames: u32,
-    is_resizing: bool,
-}
+pub struct EntityDetailsResponses {}
 
 // TODO: This is (is_resizing) temporary solution to prevent heavy calculations and rendering
 // during resizing. We should find better way to handle this in the future.
 impl EntityDetailsResponses {
     pub fn new() -> Self {
-        Self {
-            last_size: Vec2::ZERO,
-            stable_frames: 0,
-            is_resizing: false,
-        }
+        Self {}
     }
 
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &mut FrapiTheme) {
-        let current_size = ui.available_size();
-        if self.last_size != current_size {
-            self.last_size = current_size;
-            self.stable_frames = 0;
-            self.is_resizing = true;
-        } else if self.is_resizing {
-            self.stable_frames += 1;
-            if self.stable_frames > 2 {
-                self.stable_frames = 0;
-                self.is_resizing = false;
-            } else {
-                self.is_resizing = true;
-            }
-            // Need to
-            ui.request_repaint();
-        };
         CentralPanel::default()
             .frame(Frame::new().fill(Color32::TRANSPARENT))
             .show_inside(ui, |ui| {
@@ -72,7 +48,7 @@ impl EntityDetailsResponses {
 
                         match data {
                             Some((_, entity)) => {
-                                draw_responses(entity, ui, theme, self.is_resizing);
+                                draw_responses(entity, ui, theme);
                             }
                             None => {}
                         }

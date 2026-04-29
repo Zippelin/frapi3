@@ -1115,6 +1115,7 @@ pub fn draw_ws_body(
                                 actions.push(FrapiAction::DeleteWSMessage(i));
                             }
                         }
+                        ui.add_space(5.);
                     }
                 })
         });
@@ -1215,8 +1216,11 @@ fn draw_ws_message(
                     vec2(50., 30.),
                     build_header_label("Message".to_uppercase(), theme),
                 );
-                ui.add_space(ui.available_width() - 150.);
+                let space = if is_connected { 150. } else { 70. };
+
+                ui.add_space(ui.available_width() - space);
                 setup_formatter(ui, theme);
+
                 if ui
                     .add_sized(vec2(70., 30.), build_formatter(theme))
                     .clicked()

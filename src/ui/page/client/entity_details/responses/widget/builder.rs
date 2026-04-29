@@ -36,7 +36,8 @@ pub fn build_response_raw_line(text: &str, text_color: Color32, font: String) ->
     Label::new(
         RichText::new(text)
             .color(text_color)
-            .family(FontFamily::Name(font.into())),
+            .family(FontFamily::Name(font.into()))
+            .size(12.),
     )
     .wrap()
 }
