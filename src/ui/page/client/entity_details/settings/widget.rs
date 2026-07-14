@@ -7,7 +7,7 @@ use egui::{Label, ScrollArea};
 
 use crate::state::client::websocket::WebsocketEntityData;
 use crate::ui::page::client::entity_details::settings::widget::builder::{
-    build_bool_switch, build_delete_button, build_sender,
+    build_bool_switch, build_delete_button, build_sender, build_textedit_medium,
 };
 use crate::ui::page::client::entity_details::settings::widget::style::{
     setup_bool_switch, setup_message_item_button_style,
@@ -1093,7 +1093,7 @@ pub fn draw_ws_body(
                     ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
                         ui.add_sized(
                             vec2(50., 30.),
-                            build_header_label("Saved Variants".to_uppercase(), theme),
+                            build_header_label("Variants:".to_uppercase(), theme),
                         );
 
                         ui.add_space(ui.available_width());
@@ -1193,6 +1193,7 @@ fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui,
     (child_ui, is_hovered)
 }
 
+// Draw Message TextEdit area for Websocket Entity
 fn draw_ws_message(
     entity: &mut WebsocketEntityData,
     selected_message: usize,
@@ -1211,14 +1212,33 @@ fn draw_ws_message(
         .corner_radius(corner)
         .inner_margin(Margin::same(5))
         .show(ui, |ui| {
+            ui.set_height(30.);
             ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+                ui.set_height(30.);
                 ui.add_sized(
                     vec2(50., 30.),
-                    build_header_label("Message".to_uppercase(), theme),
+                    build_header_label("Message:".to_uppercase(), theme),
                 );
-                let space = if is_connected { 150. } else { 70. };
+                let space = if is_connected { 170. } else { 90. };
+                let left_space = ui.available_width() - space;
 
-                ui.add_space(ui.available_width() - space);
+                ui.add_space(10.);
+
+                if ui
+                    .add_sized(
+                        vec2(left_space, 30.),
+                        build_textedit_medium(
+                            entity.messages[selected_message].name_mut(),
+                            theme,
+                            Some("Message name"),
+                        ),
+                    )
+                    .changed()
+                {
+                    actions.push(FrapiAction::SelectedAsChanged);
+                };
+
+                ui.add_space(10.);
                 setup_formatter(ui, theme);
 
                 if ui

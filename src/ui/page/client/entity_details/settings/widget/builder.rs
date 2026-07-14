@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use egui::{
-    Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin,
-    Pos2, Rect, RichText, Stroke, TextBuffer, TextEdit, Ui,
+    Align, Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label,
+    Margin, Pos2, Rect, RichText, Stroke, TextBuffer, TextEdit, Ui,
 };
 
 use crate::{
@@ -66,6 +66,28 @@ pub fn build_textedit<'a>(
             12.,
             FontFamily::Name(theme.style().font().jb_mono_regular().into()),
         )))
+        .vertical_align(Align::Center)
+        .background_color(theme.style().color().panel().overlay());
+    if let Some(placeholder) = placeholder {
+        textedit = textedit.hint_text(placeholder);
+    }
+
+    textedit
+}
+
+pub fn build_textedit_medium<'a>(
+    text: &'a mut String,
+    theme: &'a FrapiTheme,
+    placeholder: Option<&str>,
+) -> TextEdit<'a> {
+    let mut textedit = TextEdit::singleline(text)
+        .text_color(theme.style().color().text().primary())
+        .vertical_align(Align::Center)
+        .font(FontSelection::FontId(FontId::new(
+            12.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )))
+        .margin(7)
         .background_color(theme.style().color().panel().overlay());
     if let Some(placeholder) = placeholder {
         textedit = textedit.hint_text(placeholder);

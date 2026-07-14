@@ -158,7 +158,7 @@ async fn request_executor(
                     let request_result = requester.send().await;
 
                     let end_time = Local::now();
-                    let time_spend: chrono::TimeDelta = start_time - end_time;
+                    let time_spend: chrono::TimeDelta = end_time - start_time;
 
                     match request_result {
                         Ok(result) => {
@@ -174,12 +174,12 @@ async fn request_executor(
                                 })
                                 .collect();
                             let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                            let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                            let end_time = end_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
 
                             let data = EntityResponse::data(ResponseEntityData::new(
                                 start_time[0..start_time.len() - 6].to_string(),
-                                end_time[0..start_time.len() - 6].to_string(),
-                                time_spend.abs().num_milliseconds(),
+                                end_time[0..end_time.len() - 6].to_string(),
+                                time_spend.num_milliseconds(),
                                 match &result.text().await {
                                     Ok(val) => val.clone(),
                                     Err(err) => err.to_string(),
@@ -201,8 +201,8 @@ async fn request_executor(
 
                             let data = EntityResponse::data(ResponseEntityData::new(
                                 start_time[0..start_time.len() - 6].to_string(),
-                                end_time[0..start_time.len() - 6].to_string(),
-                                time_spend.abs().num_milliseconds(),
+                                end_time[0..end_time.len() - 6].to_string(),
+                                time_spend.num_milliseconds(),
                                 err.status()
                                     .unwrap_or(StatusCode::from_u16(503).unwrap())
                                     .canonical_reason()

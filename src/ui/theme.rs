@@ -1,7 +1,7 @@
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     num::NonZeroUsize,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use egui::{Color32, FontId, TextBuffer, TextFormat, Ui, text::LayoutJob};
@@ -9,6 +9,10 @@ use lru::LruCache;
 use regex::Regex;
 
 use crate::state::{color::Color, icon::FrapiIcon};
+
+// Compiled once on first use instead of on every cache miss (every keystroke).
+static JSON_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""(?P<key>.+)"\s*:"#).unwrap());
+static MARKUP_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<\S+?>|<\S+\s|>|".+?""#).unwrap());
 
 #[derive(Clone)]
 pub enum FrapiTheme {
@@ -227,7 +231,7 @@ impl CodeHighlighter {
         }
         let mut job = LayoutJob::default();
 
-        let re = Regex::new(r#"<\S+?>|<\S+\s|>|".+?""#).unwrap();
+        let re = &*MARKUP_RE;
 
         let color_other = Color32::from_rgb(168, 128, 108);
         let color_key = Color32::from_rgb(168, 215, 246);
@@ -289,7 +293,7 @@ impl CodeHighlighter {
         }
         let mut job = LayoutJob::default();
 
-        let re = Regex::new(r#"<\S+?>|<\S+\s|>|".+?""#).unwrap();
+        let re = &*MARKUP_RE;
 
         let color_other = Color32::from_rgb(168, 128, 108);
         let color_key = Color32::from_rgb(168, 215, 246);
@@ -351,7 +355,7 @@ impl CodeHighlighter {
         }
         let mut job = LayoutJob::default();
 
-        let re = Regex::new(r#""(?P<key>.+)"\s*:"#).unwrap();
+        let re = &*JSON_RE;
 
         let color_other = Color32::from_rgb(168, 128, 108);
         let color_key = Color32::from_rgb(168, 215, 246);
