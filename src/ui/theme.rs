@@ -14,53 +14,50 @@ use crate::state::{color::Color, icon::FrapiIcon};
 static JSON_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""(?P<key>.+)"\s*:"#).unwrap());
 static MARKUP_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<\S+?>|<\S+\s|>|".+?""#).unwrap());
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ThemeMode {
+    Light,
+    Dark,
+}
+
 #[derive(Clone)]
-pub enum FrapiTheme {
-    Light { style: FrapiStyle, icon: FrapiIcon },
-    Dark { style: FrapiStyle, icon: FrapiIcon },
+pub struct FrapiTheme {
+    mode: ThemeMode,
+    style: FrapiStyle,
+    icon: FrapiIcon,
 }
 
 impl FrapiTheme {
     pub fn dark() -> Self {
-        Self::Dark {
+        Self {
+            mode: ThemeMode::Dark,
             style: FrapiStyle::dark(),
             icon: FrapiIcon::new(),
         }
     }
 
     pub fn light() -> Self {
-        Self::Light {
+        Self {
+            mode: ThemeMode::Light,
             style: FrapiStyle::light(),
             icon: FrapiIcon::new(),
         }
     }
 
     pub fn is_light(&self) -> bool {
-        match &self {
-            FrapiTheme::Light { style: _, icon: _ } => true,
-            FrapiTheme::Dark { style: _, icon: _ } => false,
-        }
+        self.mode == ThemeMode::Light
     }
 
     pub fn style(&self) -> &FrapiStyle {
-        match &self {
-            FrapiTheme::Light { style, icon: _ } => style,
-            FrapiTheme::Dark { style, icon: _ } => style,
-        }
+        &self.style
     }
 
     pub fn style_mut(&mut self) -> &mut FrapiStyle {
-        match self {
-            FrapiTheme::Light { style, icon: _ } => style,
-            FrapiTheme::Dark { style, icon: _ } => style,
-        }
+        &mut self.style
     }
 
     pub fn icon(&self) -> &FrapiIcon {
-        match &self {
-            FrapiTheme::Light { style: _, icon } => icon,
-            FrapiTheme::Dark { style: _, icon } => icon,
-        }
+        &self.icon
     }
 }
 
@@ -117,50 +114,34 @@ impl FrapiStyle {
     }
 }
 
-#[derive(Clone)]
-pub struct FrapiFont {
-    syne_bold: String,
-    syne_extrabold: String,
-    dm_sans_regular: String,
-    dm_sans_extrabold: String,
-    noto_sans_regular: String,
-    jb_mono_thin: String,
-    jb_mono_regular: String,
-}
+#[derive(Clone, Default)]
+pub struct FrapiFont;
 
 impl FrapiFont {
     pub fn new() -> Self {
-        Self {
-            syne_bold: "syne_bold".into(),
-            syne_extrabold: "syne_extrabold".into(),
-            dm_sans_regular: "dm_sans_regular".into(),
-            dm_sans_extrabold: "dm_sans_extrabold".into(),
-            noto_sans_regular: "noto_sans_regular".into(),
-            jb_mono_thin: "jb_mono_thin".into(),
-            jb_mono_regular: "jb_mono_regular".into(),
-        }
+        Self
     }
 
-    pub fn syne_bold(&self) -> String {
-        self.syne_bold.clone()
+    pub fn syne_bold(&self) -> &'static str {
+        "syne_bold"
     }
-    pub fn syne_extrabold(&self) -> String {
-        self.syne_extrabold.clone()
+    pub fn syne_extrabold(&self) -> &'static str {
+        "syne_extrabold"
     }
-    pub fn dm_sans_regular(&self) -> String {
-        self.dm_sans_regular.clone()
+    pub fn dm_sans_regular(&self) -> &'static str {
+        "dm_sans_regular"
     }
-    pub fn dm_sans_extrabold(&self) -> String {
-        self.dm_sans_extrabold.clone()
+    pub fn dm_sans_extrabold(&self) -> &'static str {
+        "dm_sans_extrabold"
     }
-    pub fn noto_sans_regular(&self) -> String {
-        self.noto_sans_regular.clone()
+    pub fn noto_sans_regular(&self) -> &'static str {
+        "noto_sans_regular"
     }
-    pub fn jb_mono_thin(&self) -> String {
-        self.jb_mono_thin.clone()
+    pub fn jb_mono_thin(&self) -> &'static str {
+        "jb_mono_thin"
     }
-    pub fn jb_mono_regular(&self) -> String {
-        self.jb_mono_regular.clone()
+    pub fn jb_mono_regular(&self) -> &'static str {
+        "jb_mono_regular"
     }
 }
 
@@ -223,7 +204,10 @@ impl CodeHighlighter {
         self.cache.push(key, job.clone());
         job
     }
-    pub fn highlight_xml(&mut self, code: &str, lang: &str) -> LayoutJob {
+
+    /// Shared highlighter: paints regex matches with `color_key` and everything
+    /// else with `color_other`. `lang` only participates in the cache key.
+    fn highlight_with(&mut self, code: &str, lang: &str, re: &Regex) -> LayoutJob {
         let key = (Self::hash_text(code), lang.to_string());
 
         if let Some(job) = self.cache.get(&key) {
@@ -231,182 +215,51 @@ impl CodeHighlighter {
         }
         let mut job = LayoutJob::default();
 
-        let re = &*MARKUP_RE;
-
         let color_other = Color32::from_rgb(168, 128, 108);
         let color_key = Color32::from_rgb(168, 215, 246);
 
         let mut buff = 0;
-
         for capture in re.captures_iter(code) {
             let matched = match capture.get(0) {
                 Some(val) => val,
                 None => continue,
             };
-            job.append(
-                &code[buff..matched.start()],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_other,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-            buff += &code[buff..matched.start()].len();
-
-            job.append(
-                &code[matched.start()..matched.end()],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_key,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-
-            buff += &code[matched.start()..matched.end()].len();
+            Self::append_run(&mut job, &code[buff..matched.start()], color_other);
+            Self::append_run(&mut job, &code[matched.start()..matched.end()], color_key);
+            buff = matched.end();
         }
 
         if code.len() > buff {
-            job.append(
-                &code[buff..],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_other,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
+            Self::append_run(&mut job, &code[buff..], color_other);
         }
+
         self.cache.push(key, job.clone());
         job
+    }
+
+    fn append_run(job: &mut LayoutJob, text: &str, color: Color32) {
+        job.append(
+            text,
+            0.0,
+            TextFormat {
+                font_id: FontId::monospace(11.0),
+                color,
+                background: Color32::TRANSPARENT,
+                ..Default::default()
+            },
+        );
+    }
+
+    pub fn highlight_xml(&mut self, code: &str, lang: &str) -> LayoutJob {
+        self.highlight_with(code, lang, &MARKUP_RE)
     }
 
     pub fn highlight_html(&mut self, code: &str, lang: &str) -> LayoutJob {
-        let key = (Self::hash_text(code), lang.to_string());
-
-        if let Some(job) = self.cache.get(&key) {
-            return job.clone();
-        }
-        let mut job = LayoutJob::default();
-
-        let re = &*MARKUP_RE;
-
-        let color_other = Color32::from_rgb(168, 128, 108);
-        let color_key = Color32::from_rgb(168, 215, 246);
-
-        let mut buff = 0;
-
-        for capture in re.captures_iter(code) {
-            let matched = match capture.get(0) {
-                Some(val) => val,
-                None => continue,
-            };
-            job.append(
-                &code[buff..matched.start()],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_other,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-            buff += &code[buff..matched.start()].len();
-
-            job.append(
-                &code[matched.start()..matched.end()],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_key,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-
-            buff += &code[matched.start()..matched.end()].len();
-        }
-
-        if code.len() > buff {
-            job.append(
-                &code[buff..],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_other,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-        }
-        self.cache.push(key, job.clone());
-        job
+        self.highlight_with(code, lang, &MARKUP_RE)
     }
 
     pub fn highlight_json(&mut self, code: &str, lang: &str) -> LayoutJob {
-        let key = (Self::hash_text(code), lang.to_string());
-
-        if let Some(job) = self.cache.get(&key) {
-            return job.clone();
-        }
-        let mut job = LayoutJob::default();
-
-        let re = &*JSON_RE;
-
-        let color_other = Color32::from_rgb(168, 128, 108);
-        let color_key = Color32::from_rgb(168, 215, 246);
-
-        let mut buff = 0;
-
-        for capture in re.captures_iter(code) {
-            let matched = match capture.get(0) {
-                Some(val) => val,
-                None => continue,
-            };
-            job.append(
-                &code[buff..matched.start()],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_other,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-            buff += &code[buff..matched.start()].len();
-
-            job.append(
-                &code[matched.start()..matched.end()],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_key,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-
-            buff += &code[matched.start()..matched.end()].len();
-        }
-
-        if code.len() > buff {
-            job.append(
-                &code[buff..],
-                0.0,
-                TextFormat {
-                    font_id: FontId::monospace(11.0),
-                    color: color_other,
-                    background: Color32::TRANSPARENT,
-                    ..Default::default()
-                },
-            );
-        }
-        self.cache.push(key, job.clone());
-        job
+        self.highlight_with(code, lang, &JSON_RE)
     }
 
     pub fn layout_json(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {

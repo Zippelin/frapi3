@@ -1,5 +1,6 @@
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Ui, style::StyleModifier, vec2};
 
+use crate::ui::page::client::widget::for_interactive_states;
 use crate::ui::theme::FrapiTheme;
 
 // Setup style for Breadcrumbs line
@@ -12,9 +13,7 @@ pub fn setup_breadcrumbs_separator(ui: &mut Ui, theme: &FrapiTheme) {
 // Setup Entity Name textedit
 pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
     let _ = theme;
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(8);
+    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::same(8));
 
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
@@ -24,9 +23,7 @@ pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
 // Setup Entity Name textedit
 pub fn setup_description_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
     let _ = theme;
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(8);
+    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::same(8));
     ui.style_mut().visuals.selection.stroke = Stroke::NONE;
 
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
@@ -122,10 +119,8 @@ pub fn setup_settings_body_selector(ui: &mut Ui, theme: &FrapiTheme) {
 pub fn setup_headers_textedit(ui: &mut Ui, theme: &FrapiTheme) {
     let _ = theme;
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::ZERO);
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::ZERO;
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::ZERO;
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.expansion = 0.;
     ui.style_mut().visuals.selection.stroke = Stroke::NONE;
@@ -170,32 +165,21 @@ pub fn setup_formatter(ui: &mut Ui, theme: &FrapiTheme) {
 pub fn setup_settings_body_textedit(ui: &mut Ui, theme: &FrapiTheme) {
     let _ = theme;
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::ZERO);
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::ZERO;
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::ZERO;
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.expansion = 0.;
     ui.style_mut().visuals.selection.stroke = Stroke::NONE;
 }
 
 pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
+    let fg = Stroke::new(1., theme.style().color().text().primary());
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(3);
-    ui.style_mut().visuals.widgets.inactive.fg_stroke =
-        Stroke::new(1., theme.style().color().text().primary());
-    ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(3);
-    ui.style_mut().visuals.widgets.hovered.fg_stroke =
-        Stroke::new(1., theme.style().color().text().primary());
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(3);
-    ui.style_mut().visuals.widgets.active.fg_stroke =
-        Stroke::new(1., theme.style().color().text().primary());
-    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
+    for_interactive_states(ui, |w| {
+        w.corner_radius = CornerRadius::same(3);
+        w.fg_stroke = fg;
+        w.bg_stroke = Stroke::NONE;
+    });
 }
 
 pub fn setup_message_item_button_style(ui: &mut Ui) {

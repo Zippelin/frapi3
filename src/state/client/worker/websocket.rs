@@ -161,10 +161,9 @@ async fn request_executor(
                                     Some(data) => match data {
                                         Ok(message) => match message {
                                             Message::Text(utf8_bytes) => {
-                                                println!("from ws msg");
                                                 *end_time.lock() = Local::now();
                                                 let time_spend: chrono::TimeDelta =
-                                                    *start_time.lock() - *end_time.lock();
+                                                    *end_time.lock() - *start_time.lock();
                                                 let start_time = start_time
                                                     .lock()
                                                     .format("%Y-%m-%d %H:%M:%S.%f")
@@ -177,9 +176,9 @@ async fn request_executor(
                                                     EntityResponse::Data(ResponseEntityData::new(
                                                         start_time[0..start_time.len() - 6]
                                                             .to_string(),
-                                                        end_time[0..start_time.len() - 6]
+                                                        end_time[0..end_time.len() - 6]
                                                             .to_string(),
-                                                        time_spend.abs().num_milliseconds(),
+                                                        time_spend.num_milliseconds(),
                                                         utf8_bytes.to_string(),
                                                         200,
                                                         vec![],
@@ -214,13 +213,11 @@ async fn request_executor(
                             select! {
                                 request_proceed_from_client = data_from_client => {
                                     if !request_proceed_from_client {
-                                        println!("end");
                                         return ;
                                     }
                                 }
                                 request_proceed_from_ws = data_from_ws => {
                                     if !request_proceed_from_ws {
-                                        println!("end");
                                         return ;
                                     }
                                 }
@@ -236,7 +233,6 @@ async fn request_executor(
             }
         },
         None => {
-            println!("chan closed");
             return;
         }
     }

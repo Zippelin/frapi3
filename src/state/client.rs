@@ -570,7 +570,6 @@ impl Entity {
     /// Empty Body means - establish connection on 1st attempt.
     /// If we send further messages with empty body - it will be ignored.
     pub fn connect_websocket(&mut self, ctx: &Context) {
-        println!("Connect");
         if !self.is_busy() {
             self.start();
         }
@@ -579,7 +578,6 @@ impl Entity {
                 if let Some(data) = &editable_entity.draft {
                     let mut data = data.clone();
                     data.messages = vec![WebsocketMessage::default()];
-                    println!("sending init msg");
                     self.worker
                         .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
                 }

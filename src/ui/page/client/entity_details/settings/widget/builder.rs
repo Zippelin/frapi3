@@ -110,7 +110,7 @@ pub fn build_textedit_multiline<'a>(text: &'a mut String, theme: &'a FrapiTheme)
 pub fn build_textedit_settings_body_multiline<'a>(
     text: &'a mut String,
     text_color: Color32,
-    font_family: String,
+    font_family: &str,
     background_color: Color32,
     layout: Option<&'a mut dyn FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley>>,
 ) -> TextEdit<'a> {

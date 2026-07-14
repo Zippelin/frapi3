@@ -205,7 +205,7 @@ impl FrapiState {
                             None => {}
                         }
                     }
-                    FrapiPages::Server => todo!(),
+                    FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
                 FrapiAction::SaveAll => {}
@@ -579,7 +579,7 @@ impl FrapiState {
                 FrapiAction::ClearLogs => self.log_clear(),
                 FrapiAction::ToggleRightPanel => match self.selected_page {
                     FrapiPages::Client => self.data_mut().client_mut().toggle_right_panel(),
-                    FrapiPages::Server => todo!(),
+                    FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
                 FrapiAction::AddRequestFormBodyRow => {

@@ -1,6 +1,11 @@
+use std::sync::LazyLock;
+
 use chrono::Local;
 use egui::Context;
 use reqwest::{Client, StatusCode, header::CONTENT_TYPE, multipart::Form};
+
+// Single shared client so connection pool / keep-alive is reused across requests.
+static HTTP_CLIENT: LazyLock<Client> = LazyLock::new(Client::new);
 use tokio::{
     select, spawn,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
@@ -92,19 +97,8 @@ async fn request_executor(
             RequestThreadCommand::Stop => return,
             RequestThreadCommand::Request(request_entity_data, ctx) => {
                 let request = async {
-                    let builder = Client::builder();
-                    // TODO: setup cookies and other settings
-
-                    let client = match builder.build() {
-                        Ok(val) => val,
-                        Err(err) => {
-                            let data = EntityResponse::info(format!("Builder error: {err}"));
-                            let _ = response_sender.send(data);
-                            return;
-                        }
-                    };
-
-                    let mut requester = client.request(
+                    // TODO: setup cookies and other per-request settings
+                    let mut requester = HTTP_CLIENT.request(
                         request_entity_data.method.clone().into(),
                         request_entity_data.url.clone(),
                     );
@@ -220,13 +214,8 @@ async fn request_executor(
                 let termination_signal = async { command_receiver.recv().await };
 
                 select! {
-                    _ = request => {
-                        println!("Done executing");
-
-                    }
-                    _ = termination_signal => {
-                          println!("Execution canceled");
-                    }
+                    _ = request => {}
+                    _ = termination_signal => {}
                 }
                 ctx.request_repaint();
             }

@@ -747,7 +747,7 @@ pub fn draw_body_settings(
 
     ScrollArea::vertical().show(ui, |ui| {
         let text_color = theme.style().color().accents().green().clone();
-        let font_family = theme.style().font().jb_mono_regular().clone();
+        let font_family = theme.style().font().jb_mono_regular();
         let background_color = theme.style().color().panel().overlay().clone();
 
         match selected_body_part {
@@ -1265,7 +1265,7 @@ fn draw_ws_message(
 
     ScrollArea::vertical().show(ui, |ui| {
         let text_color = theme.style().color().accents().green().clone();
-        let font_family = theme.style().font().jb_mono_regular().clone();
+        let font_family = theme.style().font().jb_mono_regular();
         let background_color = theme.style().color().panel().overlay().clone();
         let mut layout = theme.style_mut().highlight_json_layout();
         if ui

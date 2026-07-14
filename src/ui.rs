@@ -42,7 +42,11 @@ impl FrapiUI {
                 self.client_page
                     .update(ui, &mut self.state, &mut self.theme)
             }
-            page::FrapiPages::Server => todo!(),
+            page::FrapiPages::Server => {
+                ui.centered_and_justified(|ui| {
+                    ui.label("Server page — coming soon");
+                });
+            }
             page::FrapiPages::Settings => {
                 self.settings_page.update(ui, &mut self.state, &self.theme)
             }

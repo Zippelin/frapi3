@@ -32,7 +32,7 @@ pub fn build_response_selector_button<'a>(
     )
 }
 
-pub fn build_response_raw_line(text: &str, text_color: Color32, font: String) -> Label {
+pub fn build_response_raw_line(text: &str, text_color: Color32, font: &str) -> Label {
     Label::new(
         RichText::new(text)
             .color(text_color)

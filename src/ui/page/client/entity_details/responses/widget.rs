@@ -335,7 +335,7 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
     setup_response_raw_text_style(ui, theme);
 
     let text_color = theme.style().color().text().primary().clone();
-    let font = theme.style().font().jb_mono_regular().clone();
+    let font = theme.style().font().jb_mono_regular();
     // let mut layout = theme.style_mut().highlight_default_layout();
 
     ui.horizontal(|ui| {
@@ -388,7 +388,7 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
                                 ui.copy_text(line.to_string());
                             };
 
-                            ui.add(build_response_raw_line(line, text_color, font.clone()));
+                            ui.add(build_response_raw_line(line, text_color, font));
                         });
                     }
                 });
