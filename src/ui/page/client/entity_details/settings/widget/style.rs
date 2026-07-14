@@ -1,6 +1,6 @@
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Ui, style::StyleModifier, vec2};
 
-use crate::ui::page::client::widget::for_interactive_states;
+use crate::ui::page::client::widget::{for_interactive_states, setup_text_selection};
 use crate::ui::theme::FrapiTheme;
 
 // Setup style for Breadcrumbs line
@@ -12,23 +12,24 @@ pub fn setup_breadcrumbs_separator(ui: &mut Ui, theme: &FrapiTheme) {
 
 // Setup Entity Name textedit
 pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
-    let _ = theme;
     for_interactive_states(ui, |w| w.corner_radius = CornerRadius::same(8));
 
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.hovered.expansion = 0.;
+    setup_text_selection(ui, theme);
 }
 
 // Setup Entity Name textedit
 pub fn setup_description_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
-    let _ = theme;
-    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::same(8));
-    ui.style_mut().visuals.selection.stroke = Stroke::NONE;
-
-    ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    // Clear the border on every interactive state — including `active`, so the
+    // default frame stroke doesn't flash for a frame when the field is clicked.
+    for_interactive_states(ui, |w| {
+        w.corner_radius = CornerRadius::same(8);
+        w.bg_stroke = Stroke::NONE;
+    });
     ui.style_mut().visuals.widgets.hovered.expansion = 0.;
+    setup_text_selection(ui, theme);
 }
 
 // Setup style for URL textedit
@@ -117,13 +118,12 @@ pub fn setup_settings_body_selector(ui: &mut Ui, theme: &FrapiTheme) {
 
 /// Setup header textedit space
 pub fn setup_headers_textedit(ui: &mut Ui, theme: &FrapiTheme) {
-    let _ = theme;
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
     for_interactive_states(ui, |w| w.corner_radius = CornerRadius::ZERO);
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.expansion = 0.;
-    ui.style_mut().visuals.selection.stroke = Stroke::NONE;
+    setup_text_selection(ui, theme);
 }
 
 /// Setup header delete button
@@ -163,13 +163,12 @@ pub fn setup_formatter(ui: &mut Ui, theme: &FrapiTheme) {
 
 /// Setup TextEdit for Json Body
 pub fn setup_settings_body_textedit(ui: &mut Ui, theme: &FrapiTheme) {
-    let _ = theme;
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
     for_interactive_states(ui, |w| w.corner_radius = CornerRadius::ZERO);
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.expansion = 0.;
-    ui.style_mut().visuals.selection.stroke = Stroke::NONE;
+    setup_text_selection(ui, theme);
 }
 
 pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {

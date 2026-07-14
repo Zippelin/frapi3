@@ -1,4 +1,4 @@
-use egui::{Color32, Frame, Margin, Ui, style::WidgetVisuals};
+use egui::{Color32, Frame, Margin, Stroke, Ui, style::WidgetVisuals};
 
 use crate::ui::theme::FrapiTheme;
 
@@ -13,6 +13,20 @@ pub fn for_interactive_states(ui: &mut Ui, mut f: impl FnMut(&mut WidgetVisuals)
     f(&mut widgets.inactive);
     f(&mut widgets.hovered);
     f(&mut widgets.active);
+}
+
+/// Standard text-selection styling for text inputs: a contrasting fill plus a
+/// readable selected-text color.
+///
+/// egui recolors selected glyphs to `selection.stroke.color`, so leaving that
+/// transparent (`Stroke::NONE`) makes selected text invisible — only the fill
+/// shows. Setting both gives a clearly readable selection everywhere.
+pub fn setup_text_selection(ui: &mut Ui, theme: &FrapiTheme) {
+    // Lighten the dedicated selection navy so the highlight reads clearly.
+    ui.style_mut().visuals.selection.bg_fill =
+        theme.style().color().panel().selection().gamma_multiply(1.9);
+    ui.style_mut().visuals.selection.stroke =
+        Stroke::new(1.0, theme.style().color().text().primary());
 }
 
 pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
