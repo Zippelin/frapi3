@@ -27,6 +27,12 @@ pub struct ClientState {
     right_panel_is_visible: bool,
 }
 
+impl Default for ClientState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ClientState {
     pub fn new() -> Self {
         // TODO: remove mock data Tree::mock_data()
@@ -132,11 +138,17 @@ pub struct Tree {
     root: NodeId,
 }
 
+impl Default for Tree {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Tree {
     pub fn new() -> Self {
         let mut nodes = SlotMap::new();
         let root = nodes.insert(Entity::folder(
-            FolderEntityData::new("root".into(), "root".into()),
+            FolderEntityData::new("root", "root"),
             None,
         ));
         Self { nodes, root }
@@ -162,11 +174,8 @@ impl Tree {
     }
     pub fn push_node(&mut self, node: Entity, parent_id: NodeId) -> NodeId {
         let new_node_id = self.nodes.insert(node);
-        match self.get_node_mut(parent_id) {
-            Some(parent_node) => {
-                parent_node.children_mut().push(new_node_id);
-            }
-            None => {}
+        if let Some(parent_node) = self.get_node_mut(parent_id) {
+            parent_node.children_mut().push(new_node_id);
         }
         new_node_id
     }
@@ -212,7 +221,7 @@ impl Tree {
 
         let req_01 = tree
             .nodes
-            .insert(Entity::request(data, Some(tree.root.clone())));
+            .insert(Entity::request(data, Some(tree.root)));
 
         let mut headers2 = vec![];
         headers2.push((true, "method".into(), "iGet".into()));
@@ -236,14 +245,14 @@ impl Tree {
         };
         let req_02 = tree
             .nodes
-            .insert(Entity::request(data, Some(tree.root.clone())));
+            .insert(Entity::request(data, Some(tree.root)));
 
         tree.nodes[tree.root].children.push(req_01);
         tree.nodes[tree.root].children.push(req_02);
 
         let folder_01 = tree.nodes.insert(Entity::folder(
-            FolderEntityData::new("ai sites".into(), "ai sites we can use".into()),
-            Some(tree.root.clone()),
+            FolderEntityData::new("ai sites", "ai sites we can use"),
+            Some(tree.root),
         ));
 
         let mut headers3 = vec![];
@@ -267,7 +276,7 @@ impl Tree {
         };
         let req_03 = tree
             .nodes
-            .insert(Entity::request(data, Some(folder_01.clone())));
+            .insert(Entity::request(data, Some(folder_01)));
 
         let mut headers4 = vec![];
         headers4.push((true, "important header".into(), "data here".into()));
@@ -289,7 +298,7 @@ impl Tree {
         };
         let req_04 = tree
             .nodes
-            .insert(Entity::request(data, Some(folder_01.clone())));
+            .insert(Entity::request(data, Some(folder_01)));
 
         let data = RequestEntityData {
             name: "gpt5".into(),
@@ -308,7 +317,7 @@ impl Tree {
         };
         let req_05 = tree
             .nodes
-            .insert(Entity::request(data, Some(folder_01.clone())));
+            .insert(Entity::request(data, Some(folder_01)));
 
         tree.nodes[tree.root].children.push(folder_01);
         tree.nodes[folder_01].children.push(req_03);
@@ -339,13 +348,13 @@ impl Tree {
         };
         let req_06 = tree
             .nodes
-            .insert(Entity::request(data, Some(tree.root.clone())));
+            .insert(Entity::request(data, Some(tree.root)));
 
         tree.nodes[tree.root].children.push(req_06);
 
         let folder_02 = tree.nodes.insert(Entity::folder(
-            FolderEntityData::new("programming".into(), "sites about programming".into()),
-            Some(tree.root.clone()),
+            FolderEntityData::new("programming", "sites about programming"),
+            Some(tree.root),
         ));
 
         let data = RequestEntityData {
@@ -365,7 +374,7 @@ impl Tree {
         };
         let req_07 = tree
             .nodes
-            .insert(Entity::request(data, Some(folder_02.clone())));
+            .insert(Entity::request(data, Some(folder_02)));
 
         let data = RequestEntityData {
             name: "stackoverflow".into(),
@@ -384,7 +393,7 @@ impl Tree {
         };
         let req_08 = tree
             .nodes
-            .insert(Entity::request(data, Some(folder_02.clone())));
+            .insert(Entity::request(data, Some(folder_02)));
         tree.nodes[tree.root].children.push(folder_02);
 
         tree.nodes[folder_02].children.push(req_07);
@@ -402,8 +411,8 @@ impl Tree {
         };
         let req_09 = tree
             .nodes
-            .insert(Entity::websocket(ws_data_01, Some(tree.root.clone())));
-        tree.nodes[tree.root.clone()].children.push(req_09);
+            .insert(Entity::websocket(ws_data_01, Some(tree.root)));
+        tree.nodes[tree.root].children.push(req_09);
 
         // println!("Tree: {:?}", tree);
         tree
@@ -490,15 +499,11 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Request(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker
-                        .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
-                }
+        if let EntityKind::Request(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                self.worker
+                    .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
             }
-            _ => {}
-        }
     }
 
     /// Available only for Request data
@@ -506,15 +511,11 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Request(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker
-                        .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
-                }
+        if let EntityKind::Request(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                self.worker
+                    .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
             }
-            _ => {}
-        }
     }
 
     /// Available only for Request data
@@ -522,15 +523,11 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Request(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker
-                        .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
-                }
+        if let EntityKind::Request(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                self.worker
+                    .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
             }
-            _ => {}
-        }
     }
 
     /// Available only for Request data
@@ -538,15 +535,11 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Request(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker
-                        .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
-                }
+        if let EntityKind::Request(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                self.worker
+                    .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
             }
-            _ => {}
-        }
     }
 
     /// Available only for Request data
@@ -554,15 +547,11 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Request(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker
-                        .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
-                }
+        if let EntityKind::Request(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                self.worker
+                    .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
             }
-            _ => {}
-        }
     }
 
     /// Available only for Websocket data
@@ -573,17 +562,13 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Websocket(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    let mut data = data.clone();
-                    data.messages = vec![WebsocketMessage::default()];
-                    self.worker
-                        .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
-                }
+        if let EntityKind::Websocket(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                let mut data = data.clone();
+                data.messages = vec![WebsocketMessage::default()];
+                self.worker
+                    .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
             }
-            _ => {}
-        }
     }
 
     /// Available only for Websocket data
@@ -591,17 +576,13 @@ impl Entity {
         if !self.is_busy() {
             self.start();
         }
-        match &self.kind {
-            EntityKind::Websocket(editable_entity) => {
-                if let Some(data) = &editable_entity.draft {
-                    self.worker.send_websocket(
-                        FinalizedRequest::from_websocket(data.clone(), message_idx),
-                        ctx,
-                    )
-                }
+        if let EntityKind::Websocket(editable_entity) = &self.kind
+            && let Some(data) = &editable_entity.draft {
+                self.worker.send_websocket(
+                    FinalizedRequest::from_websocket(data.clone(), message_idx),
+                    ctx,
+                )
             }
-            _ => {}
-        }
     }
 
     pub fn stop(&mut self) {
@@ -618,7 +599,7 @@ impl Entity {
                             DebugMessage::new(format!("<-{}", msg).as_str()),
                         )),
                         response::EntityResponse::Data(response_entity_data) => {
-                            let code = response_entity_data.code().clone();
+                            let code = *response_entity_data.code();
                             let url = response_entity_data.request().url.clone();
                             self.responses.push(response_entity_data);
 
@@ -669,7 +650,7 @@ impl Entity {
             }
         };
 
-        return None;
+        None
     }
 
     pub fn commit(&mut self) {

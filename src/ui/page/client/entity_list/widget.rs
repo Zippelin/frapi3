@@ -28,7 +28,7 @@ pub(super) mod builder;
 pub(super) mod style;
 
 pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
-    let root_id = state.data().client().tree().root().clone();
+    let root_id = *state.data().client().tree().root();
 
     let children = state
         .data()
@@ -56,17 +56,16 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
 
     for entity_id in children {
         if let Some((selection_response, delete_button_response)) =
-            draw_entity_item(ui, entity_id.clone(), state, theme)
+            draw_entity_item(ui, entity_id, state, theme)
         {
             if selection_response.clicked() {
-                state.action_select(entity_id.clone());
+                state.action_select(entity_id);
             }
 
-            if let Some(delete_button_response) = delete_button_response {
-                if delete_button_response.clicked() {
+            if let Some(delete_button_response) = delete_button_response
+                && delete_button_response.clicked() {
                     state.action_unselect();
                 }
-            }
         }
     }
 }
@@ -81,7 +80,7 @@ fn draw_entity_item(
     theme: &FrapiTheme,
 ) -> Option<(Response, Option<Response>)> {
     let mut actions = vec![];
-    let selected_key = state.data().client().selected_entity_key().clone();
+    let selected_key = *state.data().client().selected_entity_key();
     let filter = state.entity_filter().clone();
 
     let entity = state.data_mut().client_mut().tree_mut().get_node_mut(id)?;
@@ -174,30 +173,28 @@ fn draw_entity_item(
             );
 
             if header_response.inner.clicked() {
-                state.action_select(id.clone());
+                state.action_select(id);
             };
 
-            if let Some(delete_button_response) = delete_button_response {
-                if delete_button_response.clicked() {
+            if let Some(delete_button_response) = delete_button_response
+                && delete_button_response.clicked() {
                     state.action_unselect();
                 }
-            }
 
             let collapsing_state_response =
                 collapsing_state.show_body_indented(&header_response.response, ui, |ui| {
                     for child_id in entity.children() {
                         if let Some((selection_response, delete_button_response)) =
-                            draw_entity_item(ui, child_id.clone(), state, theme)
+                            draw_entity_item(ui, *child_id, state, theme)
                         {
                             if selection_response.clicked() {
-                                state.action_select(child_id.clone());
+                                state.action_select(*child_id);
                             }
 
-                            if let Some(delete_button_response) = delete_button_response {
-                                if delete_button_response.clicked() {
+                            if let Some(delete_button_response) = delete_button_response
+                                && delete_button_response.clicked() {
                                     state.action_unselect();
                                 }
-                            }
                         }
                     }
                 })?;

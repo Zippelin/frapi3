@@ -14,6 +14,12 @@ pub struct FrapiIcon {
     logs: String,
 }
 
+impl Default for FrapiIcon {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FrapiIcon {
     pub fn new() -> Self {
         Self {

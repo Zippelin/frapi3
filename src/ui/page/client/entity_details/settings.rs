@@ -52,7 +52,7 @@ impl EntityDetailsSettings {
                 ui.set_min_height(ui.available_height());
 
                 let selected_entity_id = match state.data().client().selected_entity_key() {
-                    Some(val) => val.clone(),
+                    Some(val) => *val,
                     None => return,
                 };
 
@@ -246,11 +246,10 @@ impl EntityDetailsSettings {
         let currently_selected_settings =
             state.data().client().get_selected_entity_settings().clone();
 
-        let selected_ws_message_idx = state
+        let selected_ws_message_idx = *state
             .data()
             .client()
-            .get_selected_entity_ws_message_idx()
-            .clone();
+            .get_selected_entity_ws_message_idx();
 
         let (_, entity) = match state.data_mut().client_mut().get_selected_entity_mut() {
             Some(val) => val,

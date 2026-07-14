@@ -169,7 +169,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
         ),
     ];
 
-    let heights = calculate_headers_rows_max_height(&base_headers, &available_width, ui, theme);
+    let heights = cached_header_heights(ui, "request-base", &base_headers, available_width, theme);
 
     ui.add(build_response_request_title("Saved Request Data", theme));
     ui.add_space(10.);
@@ -209,19 +209,24 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
             for ((key, value), height) in base_headers.iter().zip(heights) {
                 ui.row(height, |mut ui| {
                     ui.col(|ui| {
-                        ui.add(build_response_request_title(&key, theme));
+                        ui.add(build_response_request_title(key, theme));
                     });
 
                     ui.col(|ui| {
-                        ui.add(build_response_request_value(&value, theme));
+                        ui.add(build_response_request_value(value, theme));
                     });
                 });
             }
         });
 
     ui.add_space(10.);
-    let headers_heights =
-        calculate_headers_rows_max_height(&response.request().headers, &available_width, ui, theme);
+    let headers_heights = cached_header_heights(
+        ui,
+        "request-headers",
+        &response.request().headers,
+        available_width,
+        theme,
+    );
 
     TableBuilder::new(ui)
         .column(Column::auto().at_most(available_width / 2.))
@@ -259,11 +264,11 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
             for ((key, value), height) in response.request().headers.iter().zip(headers_heights) {
                 ui.row(height, |mut ui| {
                     ui.col(|ui| {
-                        ui.add(build_response_request_title(&key, theme));
+                        ui.add(build_response_request_title(key, theme));
                     });
 
                     ui.col(|ui| {
-                        ui.add(build_response_request_value(&value, theme));
+                        ui.add(build_response_request_value(value, theme));
                     });
                 });
             }
@@ -334,7 +339,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
 fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mut FrapiTheme) {
     setup_response_raw_text_style(ui, theme);
 
-    let text_color = theme.style().color().text().primary().clone();
+    let text_color = theme.style().color().text().primary();
     let font = theme.style().font().jb_mono_regular();
     // let mut layout = theme.style_mut().highlight_default_layout();
 
@@ -400,7 +405,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     let available_width = ui.available_width();
 
     let row_heights =
-        calculate_headers_rows_max_height(response.headers(), &available_width, ui, theme);
+        cached_header_heights(ui, "response-headers", response.headers(), available_width, theme);
 
     ui.set_width(available_width - 50.);
     TableBuilder::new(ui)
@@ -568,7 +573,7 @@ pub fn draw_response_header(
                 ui.add_sized(
                     vec2(50., 30.),
                     Label::new(
-                        RichText::new(format!("  {}  ", response.code().to_string()))
+                        RichText::new(format!("  {}  ", response.code()))
                             .size(10.)
                             .color(color)
                             .background_color(bg)
@@ -599,6 +604,43 @@ pub fn draw_response_header(
     })
 }
 
+/// Memoized wrapper around [`calculate_headers_rows_max_height`].
+///
+/// Row heights only depend on the headers content and the wrap width
+/// (`available_width`), and a response is immutable once received — so we
+/// recompute (laying out every cell) only when the width or the content
+/// actually changes, instead of on every frame. The result is cached in
+/// egui temp memory keyed by a per-table `salt` plus (width, content hash),
+/// which keeps the table drawn at the correct height after a resize or when
+/// the response at a reused index changes.
+fn cached_header_heights(
+    ui: &mut Ui,
+    salt: &str,
+    headers: &Vec<(String, String)>,
+    available_width: f32,
+    theme: &FrapiTheme,
+) -> Vec<f32> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    let id = ui.make_persistent_id(("header-heights", salt));
+
+    let mut hasher = DefaultHasher::new();
+    headers.hash(&mut hasher);
+    let content_hash = hasher.finish();
+
+    if let Some((cached_width, cached_hash, cached)) =
+        ui.data(|d| d.get_temp::<(u32, u64, Vec<f32>)>(id))
+        && cached_width == available_width.to_bits()
+        && cached_hash == content_hash
+    {
+        return cached;
+    }
+
+    let heights = calculate_headers_rows_max_height(headers, &available_width, ui, theme);
+    ui.data_mut(|d| d.insert_temp(id, (available_width.to_bits(), content_hash, heights.clone())));
+    heights
+}
+
 // Calculate max height for headers row, so we can draw proper table cells
 fn calculate_headers_rows_max_height(
     headers: &Vec<(String, String)>,
@@ -612,7 +654,7 @@ fn calculate_headers_rows_max_height(
     );
 
     headers
-        .into_iter()
+        .iter()
         .map(|(key, value)| {
             let key_height = ui.fonts_mut(|f| {
                 f.layout(

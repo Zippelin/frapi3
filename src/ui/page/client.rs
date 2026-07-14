@@ -27,6 +27,12 @@ pub struct ClientPage {
     entity_log: EntityLog,
 }
 
+impl Default for ClientPage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ClientPage {
     pub fn new() -> Self {
         Self {

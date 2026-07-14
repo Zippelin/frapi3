@@ -92,134 +92,131 @@ async fn request_executor(
 ) {
     let received_data = command_receiver.recv().await;
 
-    match received_data {
-        Some(command) => match command {
-            RequestThreadCommand::Stop => return,
-            RequestThreadCommand::Request(request_entity_data, ctx) => {
-                let request = async {
-                    // TODO: setup cookies and other per-request settings
-                    let mut requester = HTTP_CLIENT.request(
-                        request_entity_data.method.clone().into(),
-                        request_entity_data.url.clone(),
-                    );
+    if let Some(command) = received_data { match command {
+        RequestThreadCommand::Stop => (),
+        RequestThreadCommand::Request(request_entity_data, ctx) => {
+            let request = async {
+                // TODO: setup cookies and other per-request settings
+                let mut requester = HTTP_CLIENT.request(
+                    request_entity_data.method.clone().into(),
+                    request_entity_data.url.clone(),
+                );
 
-                    match &request_entity_data.authentication {
-                        Authentication::None => {}
-                        Authentication::Basic { login, password } => {
-                            requester = requester.basic_auth(login.clone(), Some(password.clone()));
-                        }
-                        Authentication::Bearer(token) => {
-                            requester = requester.bearer_auth(token.clone());
-                        }
-                    };
-
-                    match &request_entity_data.body {
-                        FinalizedRequestBody::Raw(raw) => {
-                            requester = requester
-                                .body(raw.clone())
-                                .header(CONTENT_TYPE, "text/plain");
-                        }
-                        FinalizedRequestBody::Json(json) => {
-                            requester = requester
-                                .json(&json)
-                                .header(CONTENT_TYPE, "application/json");
-                        }
-                        FinalizedRequestBody::Xml(xml) => {
-                            requester =
-                                requester.body(xml.clone()).header(CONTENT_TYPE, "text/xml");
-                        }
-                        FinalizedRequestBody::FormData(items) => {
-                            requester = requester.header(CONTENT_TYPE, "multipart/form-data");
-                            let mut form = Form::new();
-
-                            for (key, value) in items {
-                                form = form.text(key.clone(), value.clone());
-                            }
-                            requester = requester.multipart(form);
-                        }
-                        FinalizedRequestBody::Html(html) => {
-                            requester = requester
-                                .body(html.clone())
-                                .header(CONTENT_TYPE, "text/html");
-                        }
+                match &request_entity_data.authentication {
+                    Authentication::None => {}
+                    Authentication::Basic { login, password } => {
+                        requester = requester.basic_auth(login.clone(), Some(password.clone()));
                     }
-
-                    for (key, value) in &request_entity_data.headers {
-                        requester = requester.header(key.clone(), value.clone());
-                    }
-
-                    let start_time = Local::now();
-                    let request_result = requester.send().await;
-
-                    let end_time = Local::now();
-                    let time_spend: chrono::TimeDelta = end_time - start_time;
-
-                    match request_result {
-                        Ok(result) => {
-                            let code = result.status().as_u16().clone() as u32;
-                            let headers = result
-                                .headers()
-                                .iter()
-                                .map(|el| {
-                                    (
-                                        el.0.as_str().to_string(),
-                                        el.1.to_str().unwrap_or("<Unknown>").to_string(),
-                                    )
-                                })
-                                .collect();
-                            let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                            let end_time = end_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-
-                            let data = EntityResponse::data(ResponseEntityData::new(
-                                start_time[0..start_time.len() - 6].to_string(),
-                                end_time[0..end_time.len() - 6].to_string(),
-                                time_spend.num_milliseconds(),
-                                match &result.text().await {
-                                    Ok(val) => val.clone(),
-                                    Err(err) => err.to_string(),
-                                },
-                                code,
-                                headers,
-                                request_entity_data.clone(),
-                            ));
-                            let _ = response_sender.send(data);
-                        }
-                        Err(err) => {
-                            let code = err
-                                .status()
-                                .unwrap_or(StatusCode::from_u16(503).unwrap())
-                                .as_u16() as u32;
-
-                            let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
-                            let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
-
-                            let data = EntityResponse::data(ResponseEntityData::new(
-                                start_time[0..start_time.len() - 6].to_string(),
-                                end_time[0..end_time.len() - 6].to_string(),
-                                time_spend.num_milliseconds(),
-                                err.status()
-                                    .unwrap_or(StatusCode::from_u16(503).unwrap())
-                                    .canonical_reason()
-                                    .unwrap_or("default")
-                                    .to_string(),
-                                code,
-                                vec![],
-                                request_entity_data.clone(),
-                            ));
-                            let _ = response_sender.send(data);
-                        }
+                    Authentication::Bearer(token) => {
+                        requester = requester.bearer_auth(token.clone());
                     }
                 };
 
-                let termination_signal = async { command_receiver.recv().await };
+                match &request_entity_data.body {
+                    FinalizedRequestBody::Raw(raw) => {
+                        requester = requester
+                            .body(raw.clone())
+                            .header(CONTENT_TYPE, "text/plain");
+                    }
+                    FinalizedRequestBody::Json(json) => {
+                        requester = requester
+                            .json(&json)
+                            .header(CONTENT_TYPE, "application/json");
+                    }
+                    FinalizedRequestBody::Xml(xml) => {
+                        requester =
+                            requester.body(xml.clone()).header(CONTENT_TYPE, "text/xml");
+                    }
+                    FinalizedRequestBody::FormData(items) => {
+                        requester = requester.header(CONTENT_TYPE, "multipart/form-data");
+                        let mut form = Form::new();
 
-                select! {
-                    _ = request => {}
-                    _ = termination_signal => {}
+                        for (key, value) in items {
+                            form = form.text(key.clone(), value.clone());
+                        }
+                        requester = requester.multipart(form);
+                    }
+                    FinalizedRequestBody::Html(html) => {
+                        requester = requester
+                            .body(html.clone())
+                            .header(CONTENT_TYPE, "text/html");
+                    }
                 }
-                ctx.request_repaint();
+
+                for (key, value) in &request_entity_data.headers {
+                    requester = requester.header(key.clone(), value.clone());
+                }
+
+                let start_time = Local::now();
+                let request_result = requester.send().await;
+
+                let end_time = Local::now();
+                let time_spend: chrono::TimeDelta = end_time - start_time;
+
+                match request_result {
+                    Ok(result) => {
+                        let code = result.status().as_u16() as u32;
+                        let headers = result
+                            .headers()
+                            .iter()
+                            .map(|el| {
+                                (
+                                    el.0.as_str().to_string(),
+                                    el.1.to_str().unwrap_or("<Unknown>").to_string(),
+                                )
+                            })
+                            .collect();
+                        let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                        let end_time = end_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+
+                        let data = EntityResponse::data(ResponseEntityData::new(
+                            start_time[0..start_time.len() - 6].to_string(),
+                            end_time[0..end_time.len() - 6].to_string(),
+                            time_spend.num_milliseconds(),
+                            match &result.text().await {
+                                Ok(val) => val.clone(),
+                                Err(err) => err.to_string(),
+                            },
+                            code,
+                            headers,
+                            request_entity_data.clone(),
+                        ));
+                        let _ = response_sender.send(data);
+                    }
+                    Err(err) => {
+                        let code = err
+                            .status()
+                            .unwrap_or(StatusCode::from_u16(503).unwrap())
+                            .as_u16() as u32;
+
+                        let start_time = start_time.format("%Y-%m-%d %H:%M:%S.%f").to_string();
+                        let end_time = Local::now().format("%Y-%m-%d %H:%M:%S.%f").to_string();
+
+                        let data = EntityResponse::data(ResponseEntityData::new(
+                            start_time[0..start_time.len() - 6].to_string(),
+                            end_time[0..end_time.len() - 6].to_string(),
+                            time_spend.num_milliseconds(),
+                            err.status()
+                                .unwrap_or(StatusCode::from_u16(503).unwrap())
+                                .canonical_reason()
+                                .unwrap_or("default")
+                                .to_string(),
+                            code,
+                            vec![],
+                            request_entity_data.clone(),
+                        ));
+                        let _ = response_sender.send(data);
+                    }
+                }
+            };
+
+            let termination_signal = async { command_receiver.recv().await };
+
+            select! {
+                _ = request => {}
+                _ = termination_signal => {}
             }
-        },
-        None => return,
-    }
+            ctx.request_repaint();
+        }
+    } }
 }

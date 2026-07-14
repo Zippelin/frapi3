@@ -21,6 +21,7 @@ impl Default for WebsocketEntityData {
 }
 
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct WebsocketMessage {
     name: String,
     data: String,
@@ -53,11 +54,3 @@ impl WebsocketMessage {
     }
 }
 
-impl Default for WebsocketMessage {
-    fn default() -> Self {
-        Self {
-            name: Default::default(),
-            data: Default::default(),
-        }
-    }
-}

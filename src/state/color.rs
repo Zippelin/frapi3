@@ -88,22 +88,22 @@ impl PanelColor {
     }
 
     pub fn base(&self) -> Color32 {
-        self.base.clone()
+        self.base
     }
     pub fn surface(&self) -> Color32 {
-        self.surface.clone()
+        self.surface
     }
     pub fn elevated(&self) -> Color32 {
-        self.elevated.clone()
+        self.elevated
     }
     pub fn overlay(&self) -> Color32 {
-        self.overlay.clone()
+        self.overlay
     }
     pub fn selection(&self) -> Color32 {
-        self.selection.clone()
+        self.selection
     }
     pub fn hover(&self) -> Color32 {
-        self.hover.clone()
+        self.hover
     }
 }
 
@@ -134,16 +134,16 @@ impl TextColor {
     }
 
     pub fn primary(&self) -> Color32 {
-        self.primary.clone()
+        self.primary
     }
     pub fn secondary(&self) -> Color32 {
-        self.secondary.clone()
+        self.secondary
     }
     pub fn muted(&self) -> Color32 {
-        self.muted.clone()
+        self.muted
     }
     pub fn disabled(&self) -> Color32 {
-        self.disabled.clone()
+        self.disabled
     }
 }
 
@@ -195,37 +195,37 @@ impl AccentsColor {
         }
     }
     pub fn blue(&self) -> Color32 {
-        self.blue.clone()
+        self.blue
     }
     pub fn blue_bg(&self) -> Color32 {
-        self.blue_bg.clone()
+        self.blue_bg
     }
     pub fn green(&self) -> Color32 {
-        self.green.clone()
+        self.green
     }
     pub fn green_bg(&self) -> Color32 {
-        self.green_bg.clone()
+        self.green_bg
     }
     pub fn orange(&self) -> Color32 {
-        self.orange.clone()
+        self.orange
     }
     pub fn orange_bg(&self) -> Color32 {
-        self.orange_bg.clone()
+        self.orange_bg
     }
     pub fn red(&self) -> Color32 {
-        self.red.clone()
+        self.red
     }
     pub fn red_bg(&self) -> Color32 {
-        self.red_bg.clone()
+        self.red_bg
     }
     pub fn purple(&self) -> Color32 {
-        self.purple.clone()
+        self.purple
     }
     pub fn purple_bg(&self) -> Color32 {
-        self.purple_bg.clone()
+        self.purple_bg
     }
     pub fn cyan(&self) -> Color32 {
-        self.cyan.clone()
+        self.cyan
     }
 }
 
@@ -257,16 +257,16 @@ impl BorderColor {
     }
 
     pub fn subtle(&self) -> Color32 {
-        self.subtle.clone()
+        self.subtle
     }
     pub fn strong(&self) -> Color32 {
-        self.strong.clone()
+        self.strong
     }
     pub fn default(&self) -> Color32 {
-        self.default.clone()
+        self.default
     }
     pub fn selection(&self) -> Color32 {
-        self.selection.clone()
+        self.selection
     }
 }
 
@@ -304,22 +304,22 @@ impl MethodColor {
     }
 
     pub fn get(&self) -> Color32 {
-        self.get.clone()
+        self.get
     }
     pub fn post(&self) -> Color32 {
-        self.post.clone()
+        self.post
     }
     pub fn put(&self) -> Color32 {
-        self.put.clone()
+        self.put
     }
     pub fn patch(&self) -> Color32 {
-        self.patch.clone()
+        self.patch
     }
     pub fn delete(&self) -> Color32 {
-        self.delete.clone()
+        self.delete
     }
     pub fn ws(&self) -> Color32 {
-        self.ws.clone()
+        self.ws
     }
     pub fn by_method(&self, method: &Method) -> (Color32, Color32) {
         match method {
@@ -362,28 +362,28 @@ impl ResponseCodeColor {
     }
 
     pub fn code_1xx(&self) -> Color32 {
-        self.code_1xx.clone()
+        self.code_1xx
     }
     pub fn code_2xx(&self) -> Color32 {
-        self.code_2xx.clone()
+        self.code_2xx
     }
     pub fn code_3xx(&self) -> Color32 {
-        self.code_3xx.clone()
+        self.code_3xx
     }
     pub fn code_4xx(&self) -> Color32 {
-        self.code_4xx.clone()
+        self.code_4xx
     }
     pub fn code_5xx(&self) -> Color32 {
-        self.code_5xx.clone()
+        self.code_5xx
     }
     pub fn by_code(&self, code: u32) -> (Color32, Color32) {
         if 0 < code && code < 200 {
             (self.code_1xx(), self.code_1xx().gamma_multiply(0.12))
-        } else if 200 <= code && code < 300 {
+        } else if (200..300).contains(&code) {
             (self.code_2xx(), self.code_2xx().gamma_multiply(0.12))
-        } else if 300 <= code && code < 400 {
+        } else if (300..400).contains(&code) {
             (self.code_3xx(), self.code_3xx().gamma_multiply(0.12))
-        } else if 400 <= code && code < 500 {
+        } else if (400..500).contains(&code) {
             (self.code_4xx(), self.code_4xx().gamma_multiply(0.12))
         } else {
             (self.code_5xx(), self.code_5xx().gamma_multiply(0.12))

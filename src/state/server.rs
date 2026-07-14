@@ -4,6 +4,12 @@ pub struct ServerState {
     selected_entity_key: Option<NodeId>,
 }
 
+impl Default for ServerState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ServerState {
     pub fn new() -> Self {
         Self {

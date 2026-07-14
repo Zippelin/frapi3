@@ -48,9 +48,9 @@ impl Display for Method {
     }
 }
 
-impl Into<reqwest::Method> for Method {
-    fn into(self) -> reqwest::Method {
-        match self {
+impl From<Method> for reqwest::Method {
+    fn from(val: Method) -> Self {
+        match val {
             Method::Get => reqwest::Method::GET,
             Method::Post => reqwest::Method::POST,
             Method::Put => reqwest::Method::PUT,

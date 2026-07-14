@@ -1,4 +1,4 @@
-use egui::{Align, CentralPanel, Color32, Frame, Layout, Margin, Ui, Vec2};
+use egui::{Align, CentralPanel, Color32, Frame, Layout, Margin, Ui};
 
 use crate::{
     state::FrapiState,
@@ -46,11 +46,8 @@ impl EntityDetailsResponses {
 
                         let data = state.data_mut().client_mut().get_selected_entity_mut();
 
-                        match data {
-                            Some((_, entity)) => {
-                                draw_responses(entity, ui, theme);
-                            }
-                            None => {}
+                        if let Some((_, entity)) = data {
+                            draw_responses(entity, ui, theme);
                         }
                     })
             });

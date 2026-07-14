@@ -123,7 +123,7 @@ pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: 
     let (text_color, _) = theme.style().color().method().by_method(&entity.method);
     ComboBox::from_id_salt("request-methods")
         .selected_text(
-            RichText::new(format!("{}", entity.method.to_string().to_uppercase()))
+            RichText::new(entity.method.to_string().to_uppercase().to_string())
                 .color(text_color)
                 .size(12.)
                 .family(FontFamily::Name(
@@ -265,10 +265,7 @@ pub fn draw_authentication_settings(
 
         ComboBox::from_id_salt("request-settings-authentication-list")
             .selected_text(
-                RichText::new(format!(
-                    "{}",
-                    entity.authentication.to_string().to_uppercase()
-                ))
+                RichText::new(entity.authentication.to_string().to_uppercase().to_string())
                 .color(theme.style().color().text().primary())
                 .size(12.)
                 .family(FontFamily::Name(
@@ -746,9 +743,9 @@ pub fn draw_body_settings(
         });
 
     ScrollArea::vertical().show(ui, |ui| {
-        let text_color = theme.style().color().accents().green().clone();
+        let text_color = theme.style().color().accents().green();
         let font_family = theme.style().font().jb_mono_regular();
-        let background_color = theme.style().color().panel().overlay().clone();
+        let background_color = theme.style().color().panel().overlay();
 
         match selected_body_part {
             SelectedRequestEntitySettingsBody::FormData => {
@@ -1110,11 +1107,10 @@ pub fn draw_ws_body(
                             actions.push(FrapiAction::SelectWSMessage(i));
                         }
 
-                        if let Some(delete_response) = delete_response {
-                            if delete_response.clicked() {
+                        if let Some(delete_response) = delete_response
+                            && delete_response.clicked() {
                                 actions.push(FrapiAction::DeleteWSMessage(i));
                             }
-                        }
                         ui.add_space(5.);
                     }
                 })
@@ -1264,9 +1260,9 @@ fn draw_ws_message(
     setup_settings_body_textedit(ui, theme);
 
     ScrollArea::vertical().show(ui, |ui| {
-        let text_color = theme.style().color().accents().green().clone();
+        let text_color = theme.style().color().accents().green();
         let font_family = theme.style().font().jb_mono_regular();
-        let background_color = theme.style().color().panel().overlay().clone();
+        let background_color = theme.style().color().panel().overlay();
         let mut layout = theme.style_mut().highlight_json_layout();
         if ui
             .add_sized(

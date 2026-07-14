@@ -1,5 +1,5 @@
 use egui::{
-    Align, Button, Color32, Context, CornerRadius, FontFamily, FontId, Frame, Label, Margin,
+    Align, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Label, Margin,
     RichText, Stroke, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
@@ -99,7 +99,7 @@ pub fn theme_button(theme: &'_ FrapiTheme) -> Button<'_> {
     );
 
     job.append(
-        &text,
+        text,
         5.,
         TextFormat {
             color: theme.style().color().text().secondary(),

@@ -4,6 +4,12 @@ use crate::{state::FrapiState, ui::theme::FrapiTheme};
 
 pub struct FrapiSettings {}
 
+impl Default for FrapiSettings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FrapiSettings {
     pub fn new() -> Self {
         Self {}

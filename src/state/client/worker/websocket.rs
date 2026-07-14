@@ -89,151 +89,144 @@ async fn request_executor(
     let received_data = initial_command_receiver.recv().await;
 
     // println!("received command");
-    match received_data {
-        Some(command) => match command {
-            RequestThreadCommand::Stop => {
+    if let Some(command) = received_data { match command {
+        RequestThreadCommand::Stop => {
+        }
+        RequestThreadCommand::Request(finalized_request, context) => {
+            // println!("try connect to: {}", finalized_request.url);
+            let request = finalized_request.url.clone().into_client_request().unwrap();
+
+            let ws_stream = connect_async(request);
+            let ws_stream = match timeout(Duration::from_secs(2), ws_stream).await {
+                Ok(ws_stream) => Ok(ws_stream),
+                Err(_) => {
+                    let data = EntityResponse::Info("Connection timeout".to_string());
+                    let _ = response_sender.send(data);
+                    context.request_repaint();
+                    Err(())
+                }
+            };
+            if ws_stream.is_err() {
                 return;
             }
-            RequestThreadCommand::Request(finalized_request, context) => {
-                // println!("try connect to: {}", finalized_request.url);
-                let request = finalized_request.url.clone().into_client_request().unwrap();
+            let ws_stream = ws_stream.unwrap();
 
-                let ws_stream = connect_async(request);
-                let ws_stream = match timeout(Duration::from_secs(2), ws_stream).await {
-                    Ok(ws_stream) => Ok(ws_stream),
-                    Err(_) => {
-                        let data = EntityResponse::Info("Connection timeout".to_string());
-                        let _ = response_sender.send(data);
-                        context.request_repaint();
-                        Err(())
-                    }
-                };
-                if ws_stream.is_err() {
-                    return;
-                }
-                let ws_stream = ws_stream.unwrap();
+            match ws_stream {
+                Ok((ws_stream, _)) => {
+                    // println!("connected");
+                    let (mut sender, mut receiver) = ws_stream.split();
 
-                match ws_stream {
-                    Ok((ws_stream, _)) => {
-                        // println!("connected");
-                        let (mut sender, mut receiver) = ws_stream.split();
+                    let start_time = Arc::new(Mutex::new(Local::now()));
+                    let end_time = Arc::new(Mutex::new(Local::now()));
+                    loop {
+                        let data_from_client = async {
+                            let msg = initial_command_receiver.recv().await;
+                            match msg {
+                                Some(val) => match val {
+                                    RequestThreadCommand::Stop => {
+                                        let _ = response_sender.send(EntityResponse::Info(
+                                            "Requested Websocket Stop".to_string(),
+                                        ));
 
-                        let start_time = Arc::new(Mutex::new(Local::now()));
-                        let end_time = Arc::new(Mutex::new(Local::now()));
-                        loop {
-                            let data_from_client = async {
-                                let msg = initial_command_receiver.recv().await;
-                                match msg {
-                                    Some(val) => match val {
-                                        RequestThreadCommand::Stop => {
-                                            let _ = response_sender.send(EntityResponse::Info(
-                                                "Requested Websocket Stop".to_string(),
-                                            ));
-
-                                            let _ = sender.close().await;
-                                            false
-                                        }
-                                        RequestThreadCommand::Request(finalized_request, _) => {
-                                            // println!("request");
-                                            if finalized_request.body.as_raw().is_empty() {
-                                                return true;
-                                            }
-                                            *start_time.lock() = Local::now();
-
-                                            let _ = sender
-                                                .send(Message::Text(
-                                                    finalized_request.body.as_raw().into(),
-                                                ))
-                                                .await;
-
-                                            // println!("sended to ws:{:?}", result);
+                                        let _ = sender.close().await;
+                                        false
+                                    }
+                                    RequestThreadCommand::Request(finalized_request, _) => {
+                                        // println!("request");
+                                        if finalized_request.body.as_raw().is_empty() {
                                             return true;
                                         }
-                                    },
-                                    None => false,
-                                }
-                            };
+                                        *start_time.lock() = Local::now();
 
-                            let data_from_ws = async {
-                                let data = receiver.next().await;
+                                        let _ = sender
+                                            .send(Message::Text(
+                                                finalized_request.body.as_raw().into(),
+                                            ))
+                                            .await;
 
-                                match data {
-                                    Some(data) => match data {
-                                        Ok(message) => match message {
-                                            Message::Text(utf8_bytes) => {
-                                                *end_time.lock() = Local::now();
-                                                let time_spend: chrono::TimeDelta =
-                                                    *end_time.lock() - *start_time.lock();
-                                                let start_time = start_time
-                                                    .lock()
-                                                    .format("%Y-%m-%d %H:%M:%S.%f")
-                                                    .to_string();
-                                                let end_time = Local::now()
-                                                    .format("%Y-%m-%d %H:%M:%S.%f")
-                                                    .to_string();
+                                        // println!("sended to ws:{:?}", result);
+                                        true
+                                    }
+                                },
+                                None => false,
+                            }
+                        };
 
-                                                let data =
-                                                    EntityResponse::Data(ResponseEntityData::new(
-                                                        start_time[0..start_time.len() - 6]
-                                                            .to_string(),
-                                                        end_time[0..end_time.len() - 6]
-                                                            .to_string(),
-                                                        time_spend.num_milliseconds(),
-                                                        utf8_bytes.to_string(),
-                                                        200,
-                                                        vec![],
-                                                        finalized_request.clone(),
-                                                    ));
-                                                let _ = response_sender.send(data);
-                                                context.request_repaint();
+                        let data_from_ws = async {
+                            let data = receiver.next().await;
 
-                                                return true;
-                                            }
-                                            Message::Close(_) => {
-                                                let _ = response_sender.send(EntityResponse::Info(
-                                                    "Remote peer requested connection close."
+                            match data {
+                                Some(data) => match data {
+                                    Ok(message) => match message {
+                                        Message::Text(utf8_bytes) => {
+                                            *end_time.lock() = Local::now();
+                                            let time_spend: chrono::TimeDelta =
+                                                *end_time.lock() - *start_time.lock();
+                                            let start_time = start_time
+                                                .lock()
+                                                .format("%Y-%m-%d %H:%M:%S.%f")
+                                                .to_string();
+                                            let end_time = Local::now()
+                                                .format("%Y-%m-%d %H:%M:%S.%f")
+                                                .to_string();
+
+                                            let data =
+                                                EntityResponse::Data(ResponseEntityData::new(
+                                                    start_time[0..start_time.len() - 6]
                                                         .to_string(),
+                                                    end_time[0..end_time.len() - 6]
+                                                        .to_string(),
+                                                    time_spend.num_milliseconds(),
+                                                    utf8_bytes.to_string(),
+                                                    200,
+                                                    vec![],
+                                                    finalized_request.clone(),
                                                 ));
-                                                context.request_repaint();
-                                                return false;
-                                            }
-                                            _ => return true,
-                                        },
-                                        Err(error) => {
-                                            let _ = response_sender
-                                                .send(EntityResponse::Info(error.to_string()));
+                                            let _ = response_sender.send(data);
                                             context.request_repaint();
-                                            return false;
-                                        }
-                                    },
-                                    None => return false,
-                                };
-                            };
 
-                            select! {
-                                request_proceed_from_client = data_from_client => {
-                                    if !request_proceed_from_client {
-                                        return ;
+                                            true
+                                        }
+                                        Message::Close(_) => {
+                                            let _ = response_sender.send(EntityResponse::Info(
+                                                "Remote peer requested connection close."
+                                                    .to_string(),
+                                            ));
+                                            context.request_repaint();
+                                            false
+                                        }
+                                        _ => true,
+                                    },
+                                    Err(error) => {
+                                        let _ = response_sender
+                                            .send(EntityResponse::Info(error.to_string()));
+                                        context.request_repaint();
+                                        false
                                     }
+                                },
+                                None => false,
+                            }
+                        };
+
+                        select! {
+                            request_proceed_from_client = data_from_client => {
+                                if !request_proceed_from_client {
+                                    return ;
                                 }
-                                request_proceed_from_ws = data_from_ws => {
-                                    if !request_proceed_from_ws {
-                                        return ;
-                                    }
+                            }
+                            request_proceed_from_ws = data_from_ws => {
+                                if !request_proceed_from_ws {
+                                    return ;
                                 }
-                            };
-                        }
-                    }
-                    Err(err) => {
-                        let _ = response_sender.send(EntityResponse::Info(err.to_string()));
-                        context.request_repaint();
-                        return;
+                            }
+                        };
                     }
                 }
+                Err(err) => {
+                    let _ = response_sender.send(EntityResponse::Info(err.to_string()));
+                    context.request_repaint();
+                }
             }
-        },
-        None => {
-            return;
         }
-    }
+    } }
 }

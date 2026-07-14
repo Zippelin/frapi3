@@ -147,19 +147,25 @@ impl FrapiFont {
 
 #[derive(Clone)]
 pub struct CodeHighlighter {
+    /// Highlighted `LayoutJob` per (text hash, lang) — avoids re-running the regex.
     cache: LruCache<(u64, String), LayoutJob>,
+    /// Shaped galley per (text hash, wrap width, lang). On a hit the body is not
+    /// re-highlighted nor the `LayoutJob` (and its text `String`) re-cloned.
+    galley_cache: LruCache<(u64, u32, &'static str), Arc<egui::Galley>>,
 }
 
 impl CodeHighlighter {
     pub fn dark() -> Self {
         Self {
             cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
+            galley_cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
         }
     }
 
     pub fn light() -> Self {
         Self {
             cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
+            galley_cache: LruCache::new(NonZeroUsize::new(64).unwrap()),
         }
     }
 
@@ -192,7 +198,7 @@ impl CodeHighlighter {
 
         let mut job = LayoutJob::default();
         job.append(
-                &code,
+                code,
                 0.0,
                 TextFormat {
                     font_id: FontId::monospace(11.0),
@@ -262,32 +268,46 @@ impl CodeHighlighter {
         self.highlight_with(code, lang, &JSON_RE)
     }
 
+    /// Return a shaped galley for `text` at `wrap_width`, reusing the cached one
+    /// when nothing changed. On a miss the body is highlighted once and shaped;
+    /// on a hit neither the regex nor the `LayoutJob`/text clone run.
+    fn layout_cached(
+        &mut self,
+        ui: &Ui,
+        text: &str,
+        wrap_width: f32,
+        lang: &'static str,
+    ) -> Arc<egui::Galley> {
+        let key = (Self::hash_text(text), wrap_width.to_bits(), lang);
+        if let Some(galley) = self.galley_cache.get(&key) {
+            return galley.clone();
+        }
+
+        let mut job = self.highlight(text, lang);
+        job.wrap.max_width = wrap_width;
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        self.galley_cache.push(key, galley.clone());
+        galley
+    }
+
     pub fn layout_json(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
-            let mut job = self.highlight_json(string.as_str(), "json");
-            job.wrap.max_width = wrap_width;
-            ui.fonts_mut(|f| f.layout_job(job))
+            self.layout_cached(ui, string.as_str(), wrap_width, "json")
         }
     }
     pub fn layout_xml(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
-            let mut job = self.highlight_xml(string.as_str(), "xml");
-            job.wrap.max_width = wrap_width;
-            ui.fonts_mut(|f| f.layout_job(job))
+            self.layout_cached(ui, string.as_str(), wrap_width, "xml")
         }
     }
     pub fn layout_html(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
-            let mut job = self.highlight(string.as_str(), "html");
-            job.wrap.max_width = wrap_width;
-            ui.fonts_mut(|f| f.layout_job(job))
+            self.layout_cached(ui, string.as_str(), wrap_width, "html")
         }
     }
     pub fn layout_default(&mut self) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<egui::Galley> {
         move |ui: &Ui, string: &dyn TextBuffer, wrap_width: f32| {
-            let mut job = self.highlight(string.as_str(), "default");
-            job.wrap.max_width = wrap_width;
-            ui.fonts_mut(|f| f.layout_job(job))
+            self.layout_cached(ui, string.as_str(), wrap_width, "default")
         }
     }
 }
