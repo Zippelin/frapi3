@@ -33,20 +33,55 @@ impl EntityDetailsSettings {
     // TODO: fix bug when on switch folder <-> request panel size set to max
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &mut FrapiTheme) {
         // If Entity is Folder we cant resize.
-        Panel::top("entity-details-settings")
+        let is_resizable = state.data().client().selected_is_request()
+            || state.data().client().selected_is_websocket();
+
+        // Half-rate split: the settings panel absorbs only *half* of any change in
+        // the window height (the response list below takes the rest), so it grows
+        // and shrinks at half the window's rate. We compute the height ourselves
+        // and feed it via `default_size`, clearing egui's remembered panel size so
+        // that value is actually used; a separator drag is read back afterwards.
+        let panel_id = egui::Id::new("entity-details-settings");
+        let size_id = egui::Id::new("entity-details-settings-size");
+        let prev_total_id = egui::Id::new("entity-details-settings-prev-total");
+        let total = ui.available_height();
+        let min = 300.0_f32.min(total * 0.9);
+        let max = (total - 100.0).max(min);
+
+        let stored_size = ui
+            .ctx()
+            .data_mut(|d| d.get_temp::<f32>(size_id))
+            .unwrap_or(total * 0.5);
+        let prev_total = ui
+            .ctx()
+            .data_mut(|d| d.get_temp::<f32>(prev_total_id))
+            .unwrap_or(total);
+
+        // Panel grows/shrinks at a quarter of the window's rate — i.e. half as
+        // fast as a plain proportional (keep-the-fraction) split would.
+        let desired = if is_resizable {
+            (stored_size + 0.25 * (total - prev_total)).clamp(min, max)
+        } else {
+            (total / 2.).clamp(min, max)
+        };
+
+        if is_resizable {
+            // Drop egui's stored size so `default_size` (our computed height) wins.
+            ui.ctx()
+                .data_mut(|d| d.remove::<egui::containers::panel::PanelState>(panel_id));
+        }
+
+        Panel::top(panel_id)
             .frame(
                 Frame::new()
                     .fill(Color32::TRANSPARENT)
                     .inner_margin(Margin::same(10)),
             )
             .show_separator_line(true)
-            .resizable(
-                state.data().client().selected_is_request()
-                    || state.data().client().selected_is_websocket(),
-            )
-            .default_size(ui.available_height() / 2.)
-            .min_size(300.)
-            .max_size(ui.available_height() - 100.)
+            .resizable(is_resizable)
+            .default_size(desired)
+            .min_size(min)
+            .max_size(max)
             .show_inside(ui, |ui| {
                 // Setting all available height so we can drag splitter even when no content.
                 ui.set_min_height(ui.available_height());
@@ -89,6 +124,21 @@ impl EntityDetailsSettings {
 
                 state.push_actions(actions);
             });
+
+        // Read the panel height after showing (reflects any separator drag) and
+        // store it, with the current total, as the anchor for the next frame. If
+        // the read fails, fall back to `desired` so the height never collapses.
+        if is_resizable {
+            let actual = ui
+                .ctx()
+                .data_mut(|d| d.get_persisted::<egui::containers::panel::PanelState>(panel_id))
+                .map(|s| s.rect.height())
+                .unwrap_or(desired);
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(size_id, actual);
+                d.insert_temp(prev_total_id, total);
+            });
+        }
     }
 
     /// Wrapper for Request Entity

@@ -13,7 +13,7 @@ use crate::{
     ui::{
         page::client::entity_details::responses::widget::{
             builder::{
-                build_response_headers_cell, build_response_headers_title, build_response_raw_line,
+                build_response_headers_cell, build_response_headers_title,
                 build_response_request_title, build_response_request_value,
                 build_response_selector_button, build_textedit_settings_body_multiline,
             },
@@ -27,6 +27,7 @@ use crate::{
 
 pub(super) mod builder;
 pub(super) mod style;
+pub(crate) mod text_view;
 
 // Draw List of Responses
 pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme) {
@@ -339,10 +340,6 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
 fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mut FrapiTheme) {
     setup_response_raw_text_style(ui, theme);
 
-    let text_color = theme.style().color().text().primary();
-    let font = theme.style().font().jb_mono_regular();
-    // let mut layout = theme.style_mut().highlight_default_layout();
-
     ui.horizontal(|ui| {
         ui.add_space(ui.available_width() - 110.);
         if ui
@@ -359,44 +356,17 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
     });
     ui.add_space(5.);
 
-    let available_width = ui.available_width();
-
-    let text_style = egui::TextStyle::Body;
-    let row_height = ui.text_style_height(&text_style);
-    let total_rows = (response.text().lines().count()).max(1);
-
     Frame::new()
         .fill(theme.style().color().panel().overlay())
         .corner_radius(CornerRadius::same(5))
         .inner_margin(Margin::same(5))
         .show(ui, |ui| {
-            ScrollArea::vertical()
-                .id_salt(ui.make_persistent_id(format!(
-                    "response-raw-scroll-{}-{}",
-                    response.start_time(),
-                    response.end_time()
-                )))
-                .show_rows(ui, row_height, total_rows, |ui, row_range| {
-                    ui.set_width(available_width);
-                    for i in row_range {
-                        let line = response.text().lines().nth(i).unwrap_or("");
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_sized(
-                                    vec2(20., 20.),
-                                    Label::new(i.to_string())
-                                        .selectable(false)
-                                        .sense(Sense::click()),
-                                )
-                                .double_clicked()
-                            {
-                                ui.copy_text(line.to_string());
-                            };
-
-                            ui.add(build_response_raw_line(line, text_color, font));
-                        });
-                    }
-                });
+            let id = format!(
+                "response-raw-scroll-{}-{}",
+                response.start_time(),
+                response.end_time()
+            );
+            text_view::draw_response_text(ui, id, response.text(), theme);
         });
 }
 

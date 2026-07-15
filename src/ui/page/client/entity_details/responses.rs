@@ -10,7 +10,7 @@ use crate::{
     },
 };
 
-mod widget;
+pub(crate) mod widget;
 
 pub struct EntityDetailsResponses {}
 

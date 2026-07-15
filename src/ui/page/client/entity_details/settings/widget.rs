@@ -22,6 +22,7 @@ use crate::{
         },
     },
     ui::{
+        page::client::entity_details::responses::widget::text_view::draw_editable_text,
         page::client::entity_details::settings::{
             build_textedit,
             widget::{
@@ -266,11 +267,11 @@ pub fn draw_authentication_settings(
         ComboBox::from_id_salt("request-settings-authentication-list")
             .selected_text(
                 RichText::new(entity.authentication.to_string().to_uppercase().to_string())
-                .color(theme.style().color().text().primary())
-                .size(12.)
-                .family(FontFamily::Name(
-                    theme.style().font().jb_mono_regular().into(),
-                )),
+                    .color(theme.style().color().text().primary())
+                    .size(12.)
+                    .family(FontFamily::Name(
+                        theme.style().font().jb_mono_regular().into(),
+                    )),
             )
             .width(ui.available_width() / 2.)
             .popup_style(setup_drop_down_popup(theme))
@@ -620,7 +621,6 @@ pub fn draw_websocket_header_settings(
     });
 }
 
-// TODO: resolve - if body size to big application hangs.
 pub fn draw_body_settings(
     entity: &mut RequestEntityData,
     selected_body_part: SelectedRequestEntitySettingsBody,
@@ -628,6 +628,7 @@ pub fn draw_body_settings(
     theme: &mut FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
+    ui.add_space(12.);
     ui.add(build_header_label("Request body".to_uppercase(), theme));
 
     let mut corner = CornerRadius::default();
@@ -742,13 +743,16 @@ pub fn draw_body_settings(
             })
         });
 
-    ScrollArea::vertical().show(ui, |ui| {
-        let text_color = theme.style().color().accents().green();
-        let font_family = theme.style().font().jb_mono_regular();
-        let background_color = theme.style().color().panel().overlay();
+    // Gap between the body-type selector and the editor / form-data area.
+    ui.add_space(10.);
 
-        match selected_body_part {
-            SelectedRequestEntitySettingsBody::FormData => {
+    // FormData is a list of rows (fine under a normal ScrollArea); the text
+    // bodies use the custom virtualized editor, which manages its own scroll and
+    // must NOT be nested inside another ScrollArea (that would give it unbounded
+    // height and defeat virtualization).
+    match selected_body_part {
+        SelectedRequestEntitySettingsBody::FormData => {
+            ScrollArea::vertical().show(ui, |ui| {
                 draw_form_data_settings_body(
                     &mut entity.body.form_data,
                     &mut entity.body.form_data_new_value,
@@ -756,88 +760,35 @@ pub fn draw_body_settings(
                     theme,
                     actions,
                 );
-            }
-            SelectedRequestEntitySettingsBody::Json => {
-                setup_settings_body_textedit(ui, theme);
-                let mut layout = theme.style_mut().highlight_json_layout();
-                if ui
-                    .add_sized(
-                        vec2(ui.available_width(), ui.available_height()),
-                        build_textedit_settings_body_multiline(
-                            &mut entity.body.json,
-                            text_color,
-                            font_family,
-                            background_color,
-                            Some(&mut layout),
-                        ),
-                    )
-                    .changed()
-                    && !actions.contains(&FrapiAction::SelectedAsChanged)
-                {
-                    actions.push(FrapiAction::SelectedAsChanged);
-                };
-            }
-            SelectedRequestEntitySettingsBody::Xml => {
-                setup_settings_body_textedit(ui, theme);
-                let mut layout = theme.style_mut().highlight_xml_layout();
-                if ui
-                    .add_sized(
-                        vec2(ui.available_width(), ui.available_height()),
-                        build_textedit_settings_body_multiline(
-                            &mut entity.body.xml,
-                            text_color,
-                            font_family,
-                            background_color,
-                            Some(&mut layout),
-                        ),
-                    )
-                    .changed()
-                    && !actions.contains(&FrapiAction::SelectedAsChanged)
-                {
-                    actions.push(FrapiAction::SelectedAsChanged);
-                };
-            }
-            SelectedRequestEntitySettingsBody::Raw => {
-                setup_settings_body_textedit(ui, theme);
-                if ui
-                    .add_sized(
-                        vec2(ui.available_width(), ui.available_height()),
-                        build_textedit_settings_body_multiline(
-                            &mut entity.body.raw,
-                            text_color,
-                            font_family,
-                            background_color,
-                            None,
-                        ),
-                    )
-                    .changed()
-                    && !actions.contains(&FrapiAction::SelectedAsChanged)
-                {
-                    actions.push(FrapiAction::SelectedAsChanged);
-                };
-            }
-            SelectedRequestEntitySettingsBody::Html => {
-                setup_settings_body_textedit(ui, theme);
-                let mut layout = theme.style_mut().highlight_html_layout();
-                if ui
-                    .add_sized(
-                        vec2(ui.available_width(), ui.available_height()),
-                        build_textedit_settings_body_multiline(
-                            &mut entity.body.html,
-                            text_color,
-                            font_family,
-                            background_color,
-                            Some(&mut layout),
-                        ),
-                    )
-                    .changed()
-                    && !actions.contains(&FrapiAction::SelectedAsChanged)
-                {
-                    actions.push(FrapiAction::SelectedAsChanged);
-                };
-            }
+            });
         }
-    });
+        SelectedRequestEntitySettingsBody::Json => {
+            edit_request_body(ui, "req-body-json", &mut entity.body.json, theme, actions);
+        }
+        SelectedRequestEntitySettingsBody::Xml => {
+            edit_request_body(ui, "req-body-xml", &mut entity.body.xml, theme, actions);
+        }
+        SelectedRequestEntitySettingsBody::Raw => {
+            edit_request_body(ui, "req-body-raw", &mut entity.body.raw, theme, actions);
+        }
+        SelectedRequestEntitySettingsBody::Html => {
+            edit_request_body(ui, "req-body-html", &mut entity.body.html, theme, actions);
+        }
+    }
+}
+
+/// Draw an editable request-body field and record a change action.
+fn edit_request_body(
+    ui: &mut Ui,
+    id: &str,
+    text: &mut String,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    if draw_editable_text(ui, id, text, theme) && !actions.contains(&FrapiAction::SelectedAsChanged)
+    {
+        actions.push(FrapiAction::SelectedAsChanged);
+    }
 }
 
 pub fn draw_request_settings(
@@ -1108,9 +1059,10 @@ pub fn draw_ws_body(
                         }
 
                         if let Some(delete_response) = delete_response
-                            && delete_response.clicked() {
-                                actions.push(FrapiAction::DeleteWSMessage(i));
-                            }
+                            && delete_response.clicked()
+                        {
+                            actions.push(FrapiAction::DeleteWSMessage(i));
+                        }
                         ui.add_space(5.);
                     }
                 })

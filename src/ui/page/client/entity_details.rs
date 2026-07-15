@@ -9,7 +9,7 @@ use crate::{
         theme::FrapiTheme,
     },
 };
-mod responses;
+pub(crate) mod responses;
 mod settings;
 mod widget;
 

@@ -1,5 +1,5 @@
 use egui::{
-    Align, Button, Color32, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit,
+    Align, Button, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit,
 };
 
 use crate::ui::theme::FrapiTheme;
@@ -30,16 +30,6 @@ pub fn build_response_selector_button<'a>(
             ))
             .size(12.),
     )
-}
-
-pub fn build_response_raw_line(text: &str, text_color: Color32, font: &str) -> Label {
-    Label::new(
-        RichText::new(text)
-            .color(text_color)
-            .family(FontFamily::Name(font.into()))
-            .size(12.),
-    )
-    .wrap()
 }
 
 pub fn build_response_headers_title(text: &str, theme: &FrapiTheme) -> Label {

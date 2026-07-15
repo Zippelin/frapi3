@@ -12,12 +12,19 @@ pub fn setup_breadcrumbs_separator(ui: &mut Ui, theme: &FrapiTheme) {
 
 // Setup Entity Name textedit
 pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
-    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::same(8));
-
-    ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
+    // Clear the border on every non-focused state (including `active`, so the
+    // default light stroke doesn't flash white while clicking before focus).
+    for_interactive_states(ui, |w| {
+        w.corner_radius = CornerRadius::same(8);
+        w.bg_stroke = Stroke::NONE;
+    });
     ui.style_mut().visuals.widgets.hovered.expansion = 0.;
-    setup_text_selection(ui, theme);
+
+    // egui draws a focused TextEdit's frame with `selection.stroke`: a steady blue
+    // outline while the name field is focused (and a readable blue selection).
+    ui.style_mut().visuals.selection.bg_fill = theme.style().color().accents().blue_bg();
+    ui.style_mut().visuals.selection.stroke =
+        Stroke::new(1.0, theme.style().color().accents().blue());
 }
 
 // Setup Entity Name textedit

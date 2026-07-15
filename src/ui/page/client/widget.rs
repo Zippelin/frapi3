@@ -25,8 +25,12 @@ pub fn setup_text_selection(ui: &mut Ui, theme: &FrapiTheme) {
     // Lighten the dedicated selection navy so the highlight reads clearly.
     ui.style_mut().visuals.selection.bg_fill =
         theme.style().color().panel().selection().gamma_multiply(1.9);
+    // egui uses `selection.stroke.color` for the selected-text color but the full
+    // `selection.stroke` (width included) for a focused TextEdit's frame border.
+    // Width 0 keeps the readable selected-text color without drawing a border on
+    // focus.
     ui.style_mut().visuals.selection.stroke =
-        Stroke::new(1.0, theme.style().color().text().primary());
+        Stroke::new(0.0, theme.style().color().text().primary());
 }
 
 pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {

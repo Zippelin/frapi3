@@ -44,7 +44,11 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.syne_extrabold().into()),
-            vec!["Syne-ExtraBold".to_owned()],
+            // Syne has no Cyrillic — fall back to JetBrains Mono for those glyphs.
+            vec![
+                "Syne-ExtraBold".to_owned(),
+                "JetBrainsMono-Regular.ttf".to_owned(),
+            ],
         );
 
         fonts.font_data.insert(
@@ -56,7 +60,10 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.syne_bold().into()),
-            vec!["Syne-Bold".to_owned()],
+            vec![
+                "Syne-Bold".to_owned(),
+                "JetBrainsMono-Regular.ttf".to_owned(),
+            ],
         );
 
         fonts.font_data.insert(
@@ -68,7 +75,11 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.dm_sans_extrabold().into()),
-            vec!["DMSans-ExtraBold".to_owned()],
+            // DM Sans (bundled) has no Cyrillic — fall back to JetBrains Mono.
+            vec![
+                "DMSans-ExtraBold".to_owned(),
+                "JetBrainsMono-Regular.ttf".to_owned(),
+            ],
         );
 
         fonts.font_data.insert(
@@ -80,7 +91,10 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.dm_sans_regular().into()),
-            vec!["DMSans-Regular".to_owned()],
+            vec![
+                "DMSans-Regular".to_owned(),
+                "JetBrainsMono-Regular.ttf".to_owned(),
+            ],
         );
 
         fonts.font_data.insert(
