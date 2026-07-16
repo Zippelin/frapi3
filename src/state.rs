@@ -827,6 +827,11 @@ impl FrapiState {
                         .push_node(new_entity, parent_id);
 
                     self.data_mut().client_mut().select_entity(new_node_id);
+
+                    // Expand the target folder so the new item is visible.
+                    if parent_id != *self.data().client().tree().root() {
+                        expand_folder(ctx, parent_id);
+                    }
                 }
                 FrapiAction::AddClientFolder => {
                     let parent_id = match self.data_mut().client_mut().get_selected_entity() {
@@ -851,6 +856,11 @@ impl FrapiState {
                         .push_node(new_entity, parent_id);
 
                     self.data_mut().client_mut().select_entity(new_node_id);
+
+                    // Expand the target folder so the new item is visible.
+                    if parent_id != *self.data().client().tree().root() {
+                        expand_folder(ctx, parent_id);
+                    }
                 }
                 FrapiAction::AddClientWebsocket => {
                     let parent_id = match self.data_mut().client_mut().get_selected_entity() {
@@ -876,6 +886,11 @@ impl FrapiState {
                         .push_node(new_entity, parent_id);
 
                     self.data_mut().client_mut().select_entity(new_node_id);
+
+                    // Expand the target folder so the new item is visible.
+                    if parent_id != *self.data().client().tree().root() {
+                        expand_folder(ctx, parent_id);
+                    }
                 }
                 FrapiAction::RemoveLog(id) => {
                     self.log.remove(id);
