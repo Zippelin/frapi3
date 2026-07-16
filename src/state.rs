@@ -151,8 +151,12 @@ impl FrapiState {
         self.actions.push(FrapiAction::Unselect);
     }
 
-    pub fn action_move(&mut self, id: NodeId, new_parent: NodeId) {
-        self.actions.push(FrapiAction::Move { id, new_parent });
+    pub fn action_move(&mut self, id: NodeId, new_parent: NodeId, before: Option<NodeId>) {
+        self.actions.push(FrapiAction::Move {
+            id,
+            new_parent,
+            before,
+        });
     }
 
     pub fn action_save_selected(&mut self) {
@@ -310,8 +314,9 @@ impl FrapiState {
         }
     }
 
-    /// Persist the whole tree and window size to `settings.json`.
-    pub fn save_to_file(&mut self) {
+    /// Serialize the current tree, window, theme and servers to `settings.json`.
+    /// On success clears the structural-dirty flag. Does not log.
+    fn write_config(&mut self) -> std::io::Result<()> {
         let mut config = FrapiConfig::from_tree(
             self.data().client().tree(),
             self.window.clone(),
@@ -319,9 +324,15 @@ impl FrapiState {
         );
         let (http, ws) = self.data().server().export();
         config.servers = PersistedServers { http, ws };
-        match persistence::save(&config) {
+        persistence::save(&config)?;
+        self.is_dirty = false;
+        Ok(())
+    }
+
+    /// Persist the whole tree and window size to `settings.json` (logs result).
+    pub fn save_to_file(&mut self) {
+        match self.write_config() {
             Ok(_) => {
-                self.is_dirty = false;
                 self.log.push((
                     DebugLevel::Success,
                     DebugMessage::new("Saved to settings.json"),
@@ -501,9 +512,26 @@ impl FrapiState {
                     FrapiPages::Settings => {}
                 },
                 FrapiAction::Move {
-                    id: _,
-                    new_parent: _,
-                } => {}
+                    id,
+                    new_parent,
+                    before,
+                } => match self.selected_page {
+                    FrapiPages::Client => {
+                        self.data_mut()
+                            .client_mut()
+                            .tree_mut()
+                            .move_node(id, new_parent, before);
+                        // Reveal the destination folder.
+                        if new_parent != *self.data().client().tree().root() {
+                            expand_folder(ctx, new_parent);
+                        }
+                        // Persist the new order right away; the move doesn't mark
+                        // the item as changed, so this leaves no pending edit.
+                        let _ = self.write_config();
+                    }
+                    FrapiPages::Server => {}
+                    FrapiPages::Settings => {}
+                },
                 FrapiAction::Delete(node_id) => match self.selected_page {
                     FrapiPages::Client => {
                         let selected = *self.data().client().selected_entity_key();

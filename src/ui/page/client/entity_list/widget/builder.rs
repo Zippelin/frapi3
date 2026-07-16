@@ -1,16 +1,18 @@
 use egui::{
     Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin, Pos2, Rect,
-    RichText, TextEdit, Ui, text::LayoutJob,
+    RichText, Sense, TextEdit, Ui, text::LayoutJob,
 };
 
 use crate::ui::theme::FrapiTheme;
 
-/// Generic button for entity
+/// Generic button for entity. Senses drag too so the row can be a drag source
+/// (click still selects; a press-and-move starts a drag).
 pub fn build_entity_generic<'a>(job: LayoutJob) -> Button<'a> {
     Button::new(job)
         .corner_radius(CornerRadius::same(6))
         .truncate()
         .right_text("")
+        .sense(Sense::click_and_drag())
 }
 
 /// Creating fold button for folders entity

@@ -13,6 +13,8 @@ pub enum FrapiAction {
     Move {
         id: NodeId,
         new_parent: NodeId,
+        /// Insert before this sibling, or append to `new_parent` when `None`.
+        before: Option<NodeId>,
     },
     Delete(NodeId),
     SaveSelected,

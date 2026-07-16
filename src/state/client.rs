@@ -207,6 +207,58 @@ impl Tree {
         new_node_id
     }
 
+    /// True if `ancestor` is on the parent chain of `node`.
+    pub fn is_ancestor(&self, ancestor: NodeId, node: NodeId) -> bool {
+        let mut cur = node;
+        while let Some(parent) = self.nodes.get(cur).and_then(|n| n.parent().copied()) {
+            if parent == ancestor {
+                return true;
+            }
+            cur = parent;
+        }
+        false
+    }
+
+    /// Move `id` under `new_parent`, inserting it before sibling `before` (or
+    /// appending when `before` is `None`). No-op for illegal moves (the root, a
+    /// node into itself, or a node into its own subtree). Does not touch the
+    /// node's changed flag — reordering is structural, not a content edit.
+    pub fn move_node(&mut self, id: NodeId, new_parent: NodeId, before: Option<NodeId>) {
+        if id == self.root
+            || id == new_parent
+            || self.nodes.get(id).is_none()
+            || self.nodes.get(new_parent).is_none()
+            || self.is_ancestor(id, new_parent)
+        {
+            return;
+        }
+
+        // Detach from the current parent.
+        let old_parent = self.nodes.get(id).and_then(|n| n.parent().copied());
+        if let Some(op) = old_parent
+            && let Some(parent_node) = self.nodes.get_mut(op)
+        {
+            parent_node.children_mut().retain(|child| *child != id);
+        }
+
+        // Reparent and insert. Position is resolved *after* detaching so a
+        // same-parent reorder lands at the right index.
+        if let Some(node) = self.nodes.get_mut(id) {
+            node.set_parent(new_parent);
+        }
+        if let Some(parent_node) = self.nodes.get_mut(new_parent) {
+            let pos = match before {
+                Some(b) if b != id => parent_node
+                    .children()
+                    .iter()
+                    .position(|child| *child == b)
+                    .unwrap_or(parent_node.children().len()),
+                _ => parent_node.children().len(),
+            };
+            parent_node.children_mut().insert(pos, id);
+        }
+    }
+
     /// Remove `id` and its whole subtree, detaching it from its parent's child
     /// list. The root is never removed.
     pub fn remove_node(&mut self, id: NodeId) {
@@ -286,6 +338,10 @@ impl Entity {
 
     pub fn parent(&self) -> Option<&NodeId> {
         self.parent.as_ref()
+    }
+
+    pub fn set_parent(&mut self, parent: NodeId) {
+        self.parent = Some(parent);
     }
 
     pub fn is_changed(&self) -> bool {
@@ -722,5 +778,48 @@ mod tests {
         // The root itself can never be removed.
         tree.remove_node(root);
         assert!(tree.get_node(root).is_some());
+    }
+
+    fn root_children(tree: &Tree) -> Vec<NodeId> {
+        tree.get_node(*tree.root()).unwrap().children().clone()
+    }
+
+    #[test]
+    fn move_node_reorders_within_parent() {
+        let mut tree = Tree::new();
+        let root = *tree.root();
+        let a = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        let b = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        let c = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        assert_eq!(root_children(&tree), vec![a, b, c]);
+
+        // Move `c` before `a` (to the very top).
+        tree.move_node(c, root, Some(a));
+        assert_eq!(root_children(&tree), vec![c, a, b]);
+
+        // Move `c` to the end (append).
+        tree.move_node(c, root, None);
+        assert_eq!(root_children(&tree), vec![a, b, c]);
+    }
+
+    #[test]
+    fn move_node_across_parents_and_blocks_cycles() {
+        let mut tree = Tree::new();
+        let root = *tree.root();
+        let folder = tree.push_node(
+            Entity::folder(FolderEntityData::new("f", ""), Some(root)),
+            root,
+        );
+        let req = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+
+        // Move the request into the folder.
+        tree.move_node(req, folder, None);
+        assert_eq!(root_children(&tree), vec![folder]);
+        assert_eq!(tree.get_node(folder).unwrap().children(), &vec![req]);
+        assert_eq!(tree.get_node(req).unwrap().parent(), Some(&folder));
+
+        // Moving the folder into its own child is rejected (would cycle).
+        tree.move_node(folder, req, None);
+        assert_eq!(tree.get_node(folder).unwrap().parent(), Some(&root));
     }
 }

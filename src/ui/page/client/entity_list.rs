@@ -15,8 +15,12 @@ impl EntityList {
     }
 
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
-        ScrollArea::vertical().show(ui, |ui| {
-            draw_entities_tree(ui, state, theme);
-        });
+        // Fill the panel (don't shrink to content) so item width stays constant
+        // and there's empty space below the list to use as a drop target.
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                draw_entities_tree(ui, state, theme);
+            });
     }
 }

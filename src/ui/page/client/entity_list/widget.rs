@@ -1,13 +1,14 @@
 use egui::{
-    Align, Button, Color32, CornerRadius, FontFamily, FontId, Frame, InnerResponse, Layout, Margin,
-    Popup, Response, Sense, Stroke, TextFormat, Ui, UiBuilder, collapsing_header::CollapsingState,
-    text::LayoutJob, vec2,
+    Align, Button, Color32, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Frame, Id,
+    InnerResponse, LayerId, Layout, Margin, Order, Popup, Rect, Response, Sense, Stroke,
+    StrokeKind, TextFormat, Ui, UiBuilder, collapsing_header::CollapsingState, text::LayoutJob,
+    vec2,
 };
 
 use crate::{
     state::{
         FrapiState,
-        client::{EntityKind, NodeId, request::Method},
+        client::{Entity, EntityKind, NodeId, request::Method},
     },
     ui::{
         page::client::entity_list::widget::{
@@ -29,6 +30,14 @@ pub(super) mod style;
 
 pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     let root_id = *state.data().client().tree().root();
+
+    // Rotate the drop-gap target: this frame opens the slot computed last frame
+    // (immediate mode can't reserve a gap before an item it hasn't drawn yet).
+    ui.ctx().data_mut(|d| {
+        let last = d.get_temp::<DropGap>(drop_gap_cur_id()).unwrap_or_default();
+        d.insert_temp(drop_gap_prev_id(), last);
+        d.insert_temp(drop_gap_cur_id(), DropGap(None));
+    });
 
     let children = state
         .data()
@@ -60,20 +69,259 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
 
     ui.add_space(5.);
 
+    // Collect every visible row's geometry, then resolve a single drop target.
+    let mut slots: Vec<DropSlot> = vec![];
     for entity_id in children {
         if let Some((selection_response, delete_button_response)) =
-            draw_entity_item(ui, entity_id, state, theme)
+            draw_entity_item(ui, entity_id, state, theme, &mut slots)
         {
             if selection_response.clicked() {
                 state.action_select(entity_id);
             }
 
             if let Some(delete_button_response) = delete_button_response
-                && delete_button_response.clicked() {
-                    state.action_delete(entity_id);
-                }
+                && delete_button_response.clicked()
+            {
+                state.action_delete(entity_id);
+            }
         }
     }
+
+    resolve_drop(ui, state, &slots, root_id, theme);
+
+    // Spring-loaded folders: hovering a collapsed folder while dragging opens it.
+    spring_load_folders(ui, &slots);
+
+    // Floating preview of the dragged item, following the cursor.
+    draw_drag_preview(ui, state, theme);
+}
+
+/// One visible row's geometry, used to resolve the drop target after layout.
+struct DropSlot {
+    id: NodeId,
+    rect: Rect,
+    parent: Option<NodeId>,
+    is_folder: bool,
+}
+
+/// Publish the row's id as the DnD payload while it is being dragged.
+fn handle_drag_source(ui: &Ui, response: &Response, id: NodeId) {
+    if response.dragged() {
+        DragAndDrop::set_payload(ui.ctx(), id);
+        ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+    }
+}
+
+enum DropIndicator {
+    Into(Rect),
+    Before(Rect),
+    AfterLast(Option<Rect>),
+}
+
+/// Resolve a single drop target from the pointer and the collected row geometry,
+/// draw one indicator, remember the reflow slot, and apply the move on release.
+fn resolve_drop(
+    ui: &Ui,
+    state: &mut FrapiState,
+    slots: &[DropSlot],
+    root_id: NodeId,
+    theme: &FrapiTheme,
+) {
+    let Some(dragged) = DragAndDrop::payload::<NodeId>(ui.ctx()) else {
+        return;
+    };
+    let dragged = *dragged;
+    let Some(pos) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    // Ignore drops released outside the list.
+    if !ui.clip_rect().contains(pos) {
+        return;
+    }
+
+    // 1) Into a folder: pointer over the middle band of a folder row.
+    let into = slots.iter().find(|s| {
+        s.is_folder && s.rect.contains(pos) && {
+            let rel = ((pos.y - s.rect.top()) / s.rect.height().max(1.)).clamp(0., 1.);
+            (0.28..=0.72).contains(&rel)
+        }
+    });
+
+    // 2) Otherwise an insertion gap: before the first row whose centre is below
+    //    the pointer, else append to the end of the root list.
+    let (new_parent, before, indicator) = if let Some(folder) = into {
+        (folder.id, None, DropIndicator::Into(folder.rect))
+    } else {
+        match slots.iter().find(|s| s.rect.center().y > pos.y) {
+            Some(s) => (
+                s.parent.unwrap_or(root_id),
+                Some(s.id),
+                DropIndicator::Before(s.rect),
+            ),
+            None => (
+                root_id,
+                None,
+                DropIndicator::AfterLast(slots.last().map(|s| s.rect)),
+            ),
+        }
+    };
+
+    // Reject cycles / self / no-ops.
+    if dragged == new_parent
+        || before == Some(dragged)
+        || state
+            .data()
+            .client()
+            .tree()
+            .is_ancestor(dragged, new_parent)
+    {
+        return;
+    }
+
+    // Open a slot before `before` next frame (only meaningful for before-insert).
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(drop_gap_cur_id(), DropGap(before)));
+
+    // A single indicator.
+    let stroke = Stroke::new(2., theme.style().color().accents().blue());
+    let painter = ui.painter();
+    match indicator {
+        DropIndicator::Into(r) => {
+            painter.rect_stroke(r, 6., stroke, StrokeKind::Inside);
+        }
+        DropIndicator::Before(r) => {
+            painter.hline(r.x_range(), r.top() - 3., stroke);
+        }
+        DropIndicator::AfterLast(Some(r)) => {
+            painter.hline(r.x_range(), r.bottom() + 3., stroke);
+        }
+        DropIndicator::AfterLast(None) => {}
+    }
+
+    if ui.input(|i| i.pointer.any_released()) {
+        DragAndDrop::clear_payload(ui.ctx());
+        state.action_move(dragged, new_parent, before);
+    }
+}
+
+/// Spring-loaded folders: while dragging, hovering a collapsed folder for
+/// [`SPRING_LOAD_DELAY`] seconds opens it so you can drop deeper.
+const SPRING_LOAD_DELAY: f64 = 1.0;
+
+fn spring_load_folders(ui: &Ui, slots: &[DropSlot]) {
+    let key = Id::new("entity-spring-load");
+    if !DragAndDrop::has_payload_of_type::<NodeId>(ui.ctx()) {
+        ui.ctx().data_mut(|d| d.remove::<(NodeId, f64)>(key));
+        return;
+    }
+    let Some(pos) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+
+    // Collapsed folder currently under the pointer.
+    let hovered = slots.iter().find(|s| {
+        s.is_folder
+            && s.rect.contains(pos)
+            && CollapsingState::load(ui.ctx(), crate::state::client::folder_collapsing_id(s.id))
+                .map(|c| !c.is_open())
+                .unwrap_or(false)
+    });
+
+    let Some(folder) = hovered else {
+        ui.ctx().data_mut(|d| d.remove::<(NodeId, f64)>(key));
+        return;
+    };
+
+    let now = ui.ctx().input(|i| i.time);
+    match ui.ctx().data(|d| d.get_temp::<(NodeId, f64)>(key)) {
+        // Same folder held long enough — open it and reset.
+        Some((prev, start)) if prev == folder.id && now - start >= SPRING_LOAD_DELAY => {
+            let mut state = CollapsingState::load_with_default_open(
+                ui.ctx(),
+                crate::state::client::folder_collapsing_id(folder.id),
+                false,
+            );
+            state.set_open(true);
+            state.store(ui.ctx());
+            ui.ctx().data_mut(|d| d.remove::<(NodeId, f64)>(key));
+        }
+        // Still counting down for the same folder.
+        Some((prev, _)) if prev == folder.id => {
+            ui.ctx().request_repaint();
+        }
+        // Newly hovered folder — start the timer.
+        _ => {
+            ui.ctx().data_mut(|d| d.insert_temp(key, (folder.id, now)));
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+/// Height of the slot opened at the pending drop position.
+const DROP_GAP_OPEN: f32 = 8.;
+
+/// The item a dropped node would land before (opens a visual slot). Stored in
+/// egui memory across frames.
+#[derive(Clone, Copy, Default)]
+struct DropGap(Option<NodeId>);
+
+fn drop_gap_prev_id() -> Id {
+    Id::new("entity-drop-gap-prev")
+}
+fn drop_gap_cur_id() -> Id {
+    Id::new("entity-drop-gap-cur")
+}
+
+fn entity_name(entity: &Entity) -> String {
+    match &entity.kind {
+        EntityKind::Request(e) => e.current().name.clone(),
+        EntityKind::Websocket(e) => e.current().name.clone(),
+        EntityKind::Folder(e) => e.current().name.clone(),
+    }
+}
+
+/// Paint a small label of the dragged item next to the cursor (the "drag image"
+/// egui doesn't provide for a manually-set payload).
+fn draw_drag_preview(ui: &Ui, state: &FrapiState, theme: &FrapiTheme) {
+    let Some(dragged) = DragAndDrop::payload::<NodeId>(ui.ctx()) else {
+        return;
+    };
+    let Some(pos) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    let name = state
+        .data()
+        .client()
+        .tree()
+        .get_node(*dragged)
+        .map(entity_name)
+        .unwrap_or_default();
+    if name.trim().is_empty() {
+        return;
+    }
+
+    let painter = ui
+        .ctx()
+        .layer_painter(LayerId::new(Order::Tooltip, Id::new("entity-drag-preview")));
+    let color = theme.style().color().text().primary();
+    let galley = painter.layout_no_wrap(
+        name,
+        FontId::new(
+            13.,
+            FontFamily::Name(theme.style().font().dm_sans_regular().into()),
+        ),
+        color,
+    );
+    let pad = vec2(10., 6.);
+    let rect = Rect::from_min_size(pos + vec2(14., 6.), galley.size() + pad * 2.);
+    painter.rect_filled(rect, 6., theme.style().color().panel().elevated());
+    painter.rect_stroke(
+        rect,
+        6.,
+        Stroke::new(1., theme.style().color().accents().blue()),
+        StrokeKind::Inside,
+    );
+    painter.galley(rect.min + pad, galley, color);
 }
 
 // Draw entity.
@@ -84,6 +332,7 @@ fn draw_entity_item(
     id: NodeId,
     state: &mut FrapiState,
     theme: &FrapiTheme,
+    slots: &mut Vec<DropSlot>,
 ) -> Option<(Response, Option<Response>)> {
     let mut actions = vec![];
     let selected_key = *state.data().client().selected_entity_key();
@@ -154,9 +403,19 @@ fn draw_entity_item(
         },
     }
 
+    // Open a slot above this item when a drag would land right before it.
+    let gap_before = ui
+        .ctx()
+        .data(|d| d.get_temp::<DropGap>(drop_gap_prev_id()))
+        .unwrap_or_default()
+        .0;
+    if gap_before == Some(id) {
+        ui.add_space(DROP_GAP_OPEN);
+    }
+
     match &entity.kind {
         EntityKind::Request(editable_entity) => {
-            let response = draw_entity_request(
+            let (select_response, delete_response, rect) = draw_entity_request(
                 editable_entity.original().name.clone(),
                 editable_entity.original().method.clone(),
                 selected_key == Some(id),
@@ -164,7 +423,15 @@ fn draw_entity_item(
                 ui,
             );
 
-            Some(response)
+            handle_drag_source(ui, &select_response, id);
+            slots.push(DropSlot {
+                id,
+                rect,
+                parent: entity.parent().copied(),
+                is_folder: false,
+            });
+
+            Some((select_response, delete_response))
         }
         EntityKind::Folder(editable_entity) => {
             let mut collapsing_state = CollapsingState::load_with_default_open(
@@ -173,7 +440,7 @@ fn draw_entity_item(
                 false,
             );
 
-            let (header_response, delete_button_response) = draw_entity_folder_header(
+            let (header_response, delete_button_response, rect) = draw_entity_folder_header(
                 &mut collapsing_state,
                 editable_entity.original().name.clone(),
                 selected_key == Some(id),
@@ -181,29 +448,39 @@ fn draw_entity_item(
                 ui,
             );
 
+            handle_drag_source(ui, &header_response.inner, id);
+            slots.push(DropSlot {
+                id,
+                rect,
+                parent: entity.parent().copied(),
+                is_folder: true,
+            });
+
             if header_response.inner.clicked() {
                 state.action_select(id);
             };
 
             if let Some(delete_button_response) = delete_button_response
-                && delete_button_response.clicked() {
-                    state.action_delete(id);
-                }
+                && delete_button_response.clicked()
+            {
+                state.action_delete(id);
+            }
 
             let collapsing_state_response =
                 collapsing_state.show_body_indented(&header_response.response, ui, |ui| {
                     for child_id in entity.children() {
                         if let Some((selection_response, delete_button_response)) =
-                            draw_entity_item(ui, *child_id, state, theme)
+                            draw_entity_item(ui, *child_id, state, theme, slots)
                         {
                             if selection_response.clicked() {
                                 state.action_select(*child_id);
                             }
 
                             if let Some(delete_button_response) = delete_button_response
-                                && delete_button_response.clicked() {
-                                    state.action_delete(*child_id);
-                                }
+                                && delete_button_response.clicked()
+                            {
+                                state.action_delete(*child_id);
+                            }
                         }
                     }
                 })?;
@@ -211,14 +488,22 @@ fn draw_entity_item(
             Some((collapsing_state_response.response, None))
         }
         EntityKind::Websocket(editable_entity) => {
-            let response = draw_entity_websocket(
+            let (select_response, delete_response, rect) = draw_entity_websocket(
                 editable_entity.original().name.clone(),
                 *state.data().client().selected_entity_key() == Some(id),
                 theme,
                 ui,
             );
 
-            Some(response)
+            handle_drag_source(ui, &select_response, id);
+            slots.push(DropSlot {
+                id,
+                rect,
+                parent: entity.parent().copied(),
+                is_folder: false,
+            });
+
+            Some((select_response, delete_response))
         }
     }
 }
@@ -230,7 +515,7 @@ fn draw_entity_folder_header(
     is_selected: bool,
     theme: &FrapiTheme,
     ui: &mut Ui,
-) -> (InnerResponse<Response>, Option<Response>) {
+) -> (InnerResponse<Response>, Option<Response>, Rect) {
     let mut job = LayoutJob::default();
 
     job.append(
@@ -260,7 +545,8 @@ fn draw_entity_folder_header(
 
     let header_button = build_entity_generic(job);
 
-    let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
+    // Folders keep their hover reaction during a drag (drop-into affordance).
+    let (mut child_ui, is_hovered, row_rect) = draw_entity_frame(ui, is_selected, true, theme);
 
     let selection_btn_width = if is_hovered {
         ui.available_width() - 33.
@@ -296,7 +582,7 @@ fn draw_entity_folder_header(
         None
     };
 
-    (header, delete_response)
+    (header, delete_response, row_rect)
 }
 
 /// Draw request entity
@@ -306,7 +592,7 @@ fn draw_entity_request(
     is_selected: bool,
     theme: &FrapiTheme,
     ui: &mut Ui,
-) -> (Response, Option<Response>) {
+) -> (Response, Option<Response>, Rect) {
     setup_button_style(ui);
 
     let mut job = LayoutJob::default();
@@ -356,9 +642,12 @@ fn draw_entity_request(
 
     let select_button = build_entity_generic(job);
 
-    let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
+    // Requests don't react to hover while a drag is in progress.
+    let dragging = DragAndDrop::has_payload_of_type::<NodeId>(ui.ctx());
+    let (mut child_ui, is_hovered, row_rect) = draw_entity_frame(ui, is_selected, !dragging, theme);
+    let show_extras = is_hovered && !dragging;
 
-    let selection_btn_width = if is_hovered {
+    let selection_btn_width = if show_extras {
         ui.available_width() - 36.
     } else {
         ui.available_width()
@@ -366,7 +655,7 @@ fn draw_entity_request(
 
     let selection_response = child_ui.add_sized(vec2(selection_btn_width, 30.), select_button);
 
-    let delete_response = if is_hovered {
+    let delete_response = if show_extras {
         Some(child_ui.add_sized(
             vec2(20., 20.),
             build_delete_button(selection_response.rect, ui, theme),
@@ -375,11 +664,18 @@ fn draw_entity_request(
         None
     };
 
-    (selection_response, delete_response)
+    (selection_response, delete_response, row_rect)
 }
 
-/// Draw hover sensitive frame for button
-fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui, bool) {
+/// Draw hover sensitive frame for button. `hover_bg` gates the hover background
+/// (disabled for requests while a drag is in progress). Returns the child ui,
+/// the hover flag, and the row rect (used for drop-target detection).
+fn draw_entity_frame(
+    ui: &mut Ui,
+    is_selected: bool,
+    hover_bg: bool,
+    theme: &FrapiTheme,
+) -> (Ui, bool, Rect) {
     let desired_size = vec2(ui.available_width(), 30.0);
     let (rect, _) = ui.allocate_exact_size(desired_size, Sense::hover());
     let is_hovered = ui.rect_contains_pointer(rect);
@@ -390,9 +686,7 @@ fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui,
             .layout(Layout::left_to_right(Align::Center)),
     );
 
-    let bg_color = if is_selected {
-        theme.style().color().panel().overlay()
-    } else if is_hovered {
+    let bg_color = if is_selected || (is_hovered && hover_bg) {
         theme.style().color().panel().overlay()
     } else {
         Color32::TRANSPARENT
@@ -407,7 +701,7 @@ fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui,
     ui.painter().rect_filled(rect, 6.0, bg_color);
     ui.painter()
         .rect_stroke(rect, 6.0, stroke, egui::StrokeKind::Middle);
-    (child_ui, is_hovered)
+    (child_ui, is_hovered, rect)
 }
 
 fn draw_entity_websocket(
@@ -415,7 +709,7 @@ fn draw_entity_websocket(
     is_selected: bool,
     theme: &FrapiTheme,
     ui: &mut Ui,
-) -> (Response, Option<Response>) {
+) -> (Response, Option<Response>, Rect) {
     setup_button_style(ui);
 
     let mut job = LayoutJob::default();
@@ -452,9 +746,11 @@ fn draw_entity_websocket(
 
     let select_button = build_entity_generic(job);
 
-    let (mut child_ui, is_hovered) = draw_entity_frame(ui, is_selected, theme);
+    let dragging = DragAndDrop::has_payload_of_type::<NodeId>(ui.ctx());
+    let (mut child_ui, is_hovered, row_rect) = draw_entity_frame(ui, is_selected, !dragging, theme);
+    let show_extras = is_hovered && !dragging;
 
-    let selection_btn_width = if is_hovered {
+    let selection_btn_width = if show_extras {
         ui.available_width() - 40.
     } else {
         ui.available_width()
@@ -462,7 +758,7 @@ fn draw_entity_websocket(
 
     let selection_response = child_ui.add_sized(vec2(selection_btn_width, 30.), select_button);
 
-    let delete_response = if is_hovered {
+    let delete_response = if show_extras {
         Some(child_ui.add_sized(
             vec2(20., 20.),
             build_delete_button(selection_response.rect, ui, theme),
@@ -471,7 +767,7 @@ fn draw_entity_websocket(
         None
     };
 
-    (selection_response, delete_response)
+    (selection_response, delete_response, row_rect)
 }
 
 pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiTheme) {
