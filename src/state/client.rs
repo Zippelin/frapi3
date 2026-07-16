@@ -608,6 +608,8 @@ impl<T: Clone> EditableEntity<T> {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FolderEntityData {
+    /// Stable unique identifier, persisted; used to match on import/merge.
+    pub id: String,
     pub name: String,
     pub description: String,
 }
@@ -615,6 +617,7 @@ pub struct FolderEntityData {
 impl Default for FolderEntityData {
     fn default() -> Self {
         Self {
+            id: crate::state::new_id(),
             name: "New folder".into(),
             description: Default::default(),
         }
@@ -624,6 +627,7 @@ impl Default for FolderEntityData {
 impl FolderEntityData {
     pub fn new(name: &str, description: &str) -> Self {
         Self {
+            id: crate::state::new_id(),
             name: name.into(),
             description: description.into(),
         }

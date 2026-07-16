@@ -21,3 +21,5 @@ regex = "1.12.3"
 futures-util = "0.3"
 arboard = "3.4"
 axum = "0.8"
+uuid = { version = "1", features = ["v4", "serde"] }
+rfd = "0.15"

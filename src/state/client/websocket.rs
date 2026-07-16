@@ -5,6 +5,8 @@ use crate::state::client::settings::WebsocketSettings;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WebsocketEntityData {
+    /// Stable unique identifier, persisted; used to match on import/merge.
+    pub id: String,
     pub name: String,
     pub url: String,
     pub headers: Vec<(bool, String, String)>,
@@ -18,6 +20,7 @@ pub struct WebsocketEntityData {
 impl Default for WebsocketEntityData {
     fn default() -> Self {
         Self {
+            id: crate::state::new_id(),
             name: "New Websocket".into(),
             url: Default::default(),
             headers: Default::default(),

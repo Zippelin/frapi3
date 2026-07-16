@@ -143,7 +143,7 @@ async fn http_handler(State(state): State<Arc<HttpState>>, req: Request) -> Resp
         .map(|bytes| String::from_utf8_lossy(&bytes).to_string())
         .unwrap_or_default();
 
-    let (dataset, matched) = match_http(&state.config, &path, &query, &headers, &body);
+    let (dataset, matched) = match_http(&state.config, &method, &path, &query, &headers, &body);
     let _ = state.events.send(ServerEvent::Request {
         info: format!("{method} {path}"),
         matched: matched.clone(),
@@ -266,16 +266,18 @@ async fn handle_ws_client(
 // --- Rule matching ---
 
 /// Find the response dataset for an HTTP request: the first matching condition
-/// of the URL group whose path equals `path`, else that group's backup.
+/// of the URL group whose method + path match, else that group's backup, else
+/// the server's global fallback.
 fn match_http(
     config: &ServerData,
+    method: &str,
     path: &str,
     query: &str,
     headers: &[(String, String)],
     body: &str,
 ) -> (Option<ResponseDataset>, Option<String>) {
     for group in &config.url_groups {
-        if group.uri != path {
+        if group.uri != path || !group.method.to_string().eq_ignore_ascii_case(method) {
             continue;
         }
         for condition in &group.conditions {
@@ -299,7 +301,11 @@ fn match_http(
             group.backup.response_name.clone(),
         );
     }
-    (None, None)
+    // No route matched — use the global fallback.
+    (
+        resolve(config, &config.http_backup.response_name),
+        config.http_backup.response_name.clone(),
+    )
 }
 
 /// Find the response dataset for a WebSocket message: the first body condition
@@ -340,10 +346,13 @@ fn query_contains(query: &str, key: &str, value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::server::{
-        entity::ServerData,
-        response::ResponseDataset,
-        rule::{Condition, ConditionKind, UrlGroup},
+    use crate::state::{
+        client::request::Method,
+        server::{
+            entity::ServerData,
+            response::ResponseDataset,
+            rule::{Condition, ConditionKind, UrlGroup},
+        },
     };
     use std::time::Duration;
 
@@ -361,6 +370,7 @@ mod tests {
             ResponseDataset::new("fallback", "backup-body"),
         ];
         config.url_groups = vec![UrlGroup {
+            method: Method::Get,
             uri: "/users".into(),
             conditions: vec![{
                 let mut c = Condition::default();
@@ -408,6 +418,48 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status().as_u16(), 404);
+
+        worker.stop();
+    }
+
+    #[tokio::test]
+    async fn http_routes_by_method_and_global_fallback() {
+        let port = 17989;
+        let mut config = ServerData::new("m", port);
+        config.responses = vec![
+            ResponseDataset::new("get_users", "GET-USERS"),
+            ResponseDataset::new("global", "GLOBAL"),
+        ];
+        config.http_backup = {
+            let mut b = Condition::backup();
+            b.response_name = Some("global".into());
+            b
+        };
+        config.url_groups = vec![UrlGroup {
+            method: Method::Get,
+            uri: "/users".into(),
+            conditions: vec![],
+            backup: {
+                let mut b = Condition::backup();
+                b.response_name = Some("get_users".into());
+                b
+            },
+            expanded: true,
+        }];
+
+        let worker = ServerWorker::start_http(config, "127.0.0.1", port, egui::Context::default());
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let client = reqwest::Client::new();
+
+        // GET /users -> group backup (no conditions) = get_users
+        let r = client.get(format!("http://127.0.0.1:{port}/users")).send().await.unwrap();
+        assert_eq!(r.text().await.unwrap(), "GET-USERS");
+        // POST /users -> method mismatch -> global fallback
+        let r = client.post(format!("http://127.0.0.1:{port}/users")).send().await.unwrap();
+        assert_eq!(r.text().await.unwrap(), "GLOBAL");
+        // GET /other -> no route -> global fallback
+        let r = client.get(format!("http://127.0.0.1:{port}/other")).send().await.unwrap();
+        assert_eq!(r.text().await.unwrap(), "GLOBAL");
 
         worker.stop();
     }

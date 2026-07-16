@@ -2,6 +2,8 @@ use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};
 
+use crate::state::client::request::Method;
+
 /// A single matching condition. For HTTP it lives inside a [`UrlGroup`] and can
 /// match by header / query-string / body. For WebSocket it matches by body only.
 /// When it matches, the server responds with the dataset named by `response_name`.
@@ -71,6 +73,8 @@ impl Display for ConditionKind {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UrlGroup {
+    /// HTTP method this route matches (requests split by method + uri).
+    pub method: Method,
     pub uri: String,
     pub conditions: Vec<Condition>,
     pub backup: Condition,
@@ -81,6 +85,7 @@ pub struct UrlGroup {
 impl Default for UrlGroup {
     fn default() -> Self {
         Self {
+            method: Method::default(),
             uri: "/".into(),
             conditions: Vec::new(),
             backup: Condition::backup(),

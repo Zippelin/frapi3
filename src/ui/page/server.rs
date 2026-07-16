@@ -14,8 +14,11 @@ use crate::{
 mod server_details;
 mod server_list;
 
+use server_details::ServerDetails;
+
 pub struct ServerPage {
     entity_log: EntityLog,
+    details: ServerDetails,
 }
 
 impl Default for ServerPage {
@@ -28,6 +31,7 @@ impl ServerPage {
     pub fn new() -> Self {
         Self {
             entity_log: EntityLog::new(),
+            details: ServerDetails::new(),
         }
     }
 
@@ -94,7 +98,7 @@ impl ServerPage {
         CentralPanel::default()
             .frame(panel_center_frame_surface(theme))
             .show_inside(ui, |ui| {
-                server_details::draw(ui, state, theme);
+                self.details.update(ui, state, theme);
             });
     }
 }

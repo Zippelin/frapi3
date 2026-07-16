@@ -63,10 +63,14 @@ impl Display for BindMode {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerData {
+    /// Stable unique identifier, persisted; used to match on import/merge.
+    pub id: String,
     pub name: String,
     pub port: u16,
     pub bind: BindMode,
     pub url_groups: Vec<UrlGroup>,
+    /// Global HTTP fallback used when no URL route matches at all.
+    pub http_backup: Condition,
     pub ws_conditions: Vec<Condition>,
     pub ws_backup: Condition,
     pub responses: Vec<ResponseDataset>,
@@ -75,10 +79,12 @@ pub struct ServerData {
 impl ServerData {
     pub fn new(name: &str, port: u16) -> Self {
         Self {
+            id: crate::state::new_id(),
             name: name.into(),
             port,
             bind: BindMode::Localhost,
             url_groups: Vec::new(),
+            http_backup: Condition::backup(),
             ws_conditions: Vec::new(),
             ws_backup: Condition::backup(),
             responses: Vec::new(),

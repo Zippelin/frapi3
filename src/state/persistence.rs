@@ -9,6 +9,7 @@ use crate::state::{
         websocket::WebsocketEntityData,
     },
     server::entity::ServerData,
+    theme::SelectedTheme,
 };
 
 /// Root of the on-disk configuration file (`.frapi/settings.json`).
@@ -17,8 +18,11 @@ use crate::state::{
 #[serde(default)]
 pub struct FrapiConfig {
     pub window: WindowConfig,
-    pub tree: Vec<PersistedEntity>,
+    /// Persisted client entity tree (requests / folders / websockets).
+    pub clients: Vec<PersistedEntity>,
     pub servers: PersistedServers,
+    /// Selected UI theme, restored on the next launch.
+    pub theme: SelectedTheme,
 }
 
 /// Persisted mock servers, split by kind (kind is implied by the list).
@@ -64,14 +68,189 @@ pub enum PersistedEntity {
     Websocket(WebsocketEntityData),
 }
 
+impl PersistedEntity {
+    /// The entity's stable unique id.
+    pub fn id(&self) -> &str {
+        match self {
+            PersistedEntity::Folder { data, .. } => &data.id,
+            PersistedEntity::Request(data) => &data.id,
+            PersistedEntity::Websocket(data) => &data.id,
+        }
+    }
+
+    fn set_id(&mut self, id: String) {
+        match self {
+            PersistedEntity::Folder { data, .. } => data.id = id,
+            PersistedEntity::Request(data) => data.id = id,
+            PersistedEntity::Websocket(data) => data.id = id,
+        }
+    }
+
+    fn is_folder(&self) -> bool {
+        matches!(self, PersistedEntity::Folder { .. })
+    }
+}
+
+/// How an import is reconciled against the existing data. Matching is by `id`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportStrategy {
+    /// (a) Discard everything current and use the imported data as-is.
+    Replace,
+    /// (b) Overwrite existing entities whose id matches an imported one; add the
+    /// rest. Folders are merged recursively (their duplicated children replaced).
+    ReplaceDuplicates,
+    /// (c) Never overwrite. Add imported entities; on an id clash give the
+    /// incoming leaf a fresh id, but for two folders with the same id merge their
+    /// contents into the existing folder.
+    Merge,
+}
+
+/// Merge imported client entities into `current` (both the persisted, nested
+/// representation) according to `strategy`.
+pub fn merge_clients(
+    current: &mut Vec<PersistedEntity>,
+    imported: Vec<PersistedEntity>,
+    strategy: ImportStrategy,
+) {
+    match strategy {
+        ImportStrategy::Replace => *current = imported,
+        ImportStrategy::ReplaceDuplicates => merge_replace_dup(current, imported),
+        ImportStrategy::Merge => merge_no_replace(current, imported),
+    }
+}
+
+fn merge_replace_dup(current: &mut Vec<PersistedEntity>, imported: Vec<PersistedEntity>) {
+    for imp in imported {
+        match current.iter().position(|e| e.id() == imp.id()) {
+            Some(pos) if current[pos].is_folder() && imp.is_folder() => {
+                if let (
+                    PersistedEntity::Folder { data, children },
+                    PersistedEntity::Folder {
+                        data: imp_data,
+                        children: imp_children,
+                    },
+                ) = (&mut current[pos], imp)
+                {
+                    *data = imp_data;
+                    merge_replace_dup(children, imp_children);
+                }
+            }
+            Some(pos) => current[pos] = imp,
+            None => current.push(imp),
+        }
+    }
+}
+
+fn merge_no_replace(current: &mut Vec<PersistedEntity>, imported: Vec<PersistedEntity>) {
+    for mut imp in imported {
+        match current.iter().position(|e| e.id() == imp.id()) {
+            Some(pos) if current[pos].is_folder() && imp.is_folder() => {
+                if let (
+                    PersistedEntity::Folder { children, .. },
+                    PersistedEntity::Folder {
+                        children: imp_children,
+                        ..
+                    },
+                ) = (&mut current[pos], imp)
+                {
+                    merge_no_replace(children, imp_children);
+                }
+            }
+            Some(_) => {
+                // Leaf id clash: keep the existing one, add the incoming as new.
+                imp.set_id(crate::state::new_id());
+                current.push(imp);
+            }
+            None => current.push(imp),
+        }
+    }
+}
+
+/// Merge imported servers (of one kind) into `current` according to `strategy`.
+pub fn merge_servers(
+    current: &mut Vec<ServerData>,
+    imported: Vec<ServerData>,
+    strategy: ImportStrategy,
+) {
+    match strategy {
+        ImportStrategy::Replace => *current = imported,
+        ImportStrategy::ReplaceDuplicates => {
+            for imp in imported {
+                match current.iter().position(|s| s.id == imp.id) {
+                    Some(pos) => current[pos] = imp,
+                    None => current.push(imp),
+                }
+            }
+        }
+        ImportStrategy::Merge => {
+            for mut imp in imported {
+                if current.iter().any(|s| s.id == imp.id) {
+                    imp.id = crate::state::new_id();
+                }
+                current.push(imp);
+            }
+        }
+    }
+}
+
+/// On-disk shape of an exported client tree (`{ "clients": [...] }`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ClientsExport {
+    pub clients: Vec<PersistedEntity>,
+}
+
+/// On-disk shape of exported servers (`{ "servers": { "http": [...], "ws": [...] } }`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServersExport {
+    pub servers: PersistedServers,
+}
+
+/// Snapshot the client tree into the persisted, nested representation.
+pub fn persist_tree(tree: &Tree) -> Vec<PersistedEntity> {
+    persist_children(tree, *tree.root())
+}
+
+/// Write the client tree to `path` as pretty JSON under a `clients` key.
+pub fn export_clients(path: &std::path::Path, clients: &[PersistedEntity]) -> Result<(), String> {
+    let export = ClientsExport {
+        clients: clients.to_vec(),
+    };
+    let text = serde_json::to_string_pretty(&export).map_err(|e| e.to_string())?;
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
+/// Read an exported client tree from `path`.
+pub fn import_clients(path: &std::path::Path) -> Result<Vec<PersistedEntity>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let export: ClientsExport = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(export.clients)
+}
+
+/// Write servers to `path` as pretty JSON under a `servers` key.
+pub fn export_servers(path: &std::path::Path, servers: &PersistedServers) -> Result<(), String> {
+    let export = ServersExport {
+        servers: servers.clone(),
+    };
+    let text = serde_json::to_string_pretty(&export).map_err(|e| e.to_string())?;
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
+/// Read exported servers from `path`.
+pub fn import_servers(path: &std::path::Path) -> Result<PersistedServers, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let export: ServersExport = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(export.servers)
+}
+
 impl FrapiConfig {
-    /// Build a config snapshot from the current tree and window size. Servers
-    /// are filled in by the caller.
-    pub fn from_tree(tree: &Tree, window: WindowConfig) -> Self {
+    /// Build a config snapshot from the current tree, window size and theme.
+    /// Servers are filled in by the caller.
+    pub fn from_tree(tree: &Tree, window: WindowConfig, theme: SelectedTheme) -> Self {
         Self {
             window,
-            tree: persist_children(tree, *tree.root()),
+            clients: persist_children(tree, *tree.root()),
             servers: PersistedServers::default(),
+            theme,
         }
     }
 
@@ -80,7 +259,7 @@ impl FrapiConfig {
     pub fn into_tree(&self) -> Tree {
         let mut tree = Tree::new();
         let root = *tree.root();
-        for entity in &self.tree {
+        for entity in &self.clients {
             insert_persisted(&mut tree, root, entity);
         }
         tree
@@ -233,7 +412,7 @@ mod tests {
         tree.push_node(Entity::websocket(ws, Some(root)), root);
 
         // Serialize -> string -> deserialize -> rebuild tree.
-        let config = FrapiConfig::from_tree(&tree, WindowConfig::default());
+        let config = FrapiConfig::from_tree(&tree, WindowConfig::default(), SelectedTheme::default());
         let json = serde_json::to_string_pretty(&config).unwrap();
         let restored: FrapiConfig = serde_json::from_str(&json).unwrap();
         let rebuilt = restored.into_tree();
@@ -245,5 +424,97 @@ mod tests {
         // Structure preserved: root has folder + websocket, folder has request.
         let root2 = *rebuilt.root();
         assert_eq!(rebuilt.get_node(root2).unwrap().children().len(), 2);
+    }
+
+    fn req(id: &str, name: &str) -> PersistedEntity {
+        let mut data = RequestEntityData::default();
+        data.id = id.into();
+        data.name = name.into();
+        PersistedEntity::Request(data)
+    }
+
+    fn folder(id: &str, name: &str, children: Vec<PersistedEntity>) -> PersistedEntity {
+        let mut data = FolderEntityData::new(name, "");
+        data.id = id.into();
+        PersistedEntity::Folder { data, children }
+    }
+
+    fn req_name(entity: &PersistedEntity) -> &str {
+        match entity {
+            PersistedEntity::Request(d) => &d.name,
+            _ => "?",
+        }
+    }
+
+    #[test]
+    fn merge_replace_swaps_everything() {
+        let mut current = vec![req("a", "old-a")];
+        let imported = vec![req("b", "new-b")];
+        merge_clients(&mut current, imported, ImportStrategy::Replace);
+        assert_eq!(current.len(), 1);
+        assert_eq!(current[0].id(), "b");
+    }
+
+    #[test]
+    fn merge_replace_duplicates_upserts_by_id() {
+        // "a" is a duplicate (replaced), "c" is new (added), "a" data updated.
+        let mut current = vec![req("a", "old-a"), req("b", "keep-b")];
+        let imported = vec![req("a", "new-a"), req("c", "add-c")];
+        merge_clients(&mut current, imported, ImportStrategy::ReplaceDuplicates);
+        assert_eq!(current.len(), 3);
+        assert_eq!(req_name(&current[0]), "new-a"); // replaced in place
+        assert_eq!(req_name(&current[1]), "keep-b"); // untouched
+        assert_eq!(current[2].id(), "c"); // added
+    }
+
+    #[test]
+    fn merge_keeps_both_leaves_and_reassigns_id() {
+        let mut current = vec![req("a", "mine")];
+        let imported = vec![req("a", "theirs")];
+        merge_clients(&mut current, imported, ImportStrategy::Merge);
+        assert_eq!(current.len(), 2);
+        // Original untouched; the incoming clash got a fresh id.
+        assert_eq!(current[0].id(), "a");
+        assert_eq!(req_name(&current[0]), "mine");
+        assert_ne!(current[1].id(), "a");
+        assert_eq!(req_name(&current[1]), "theirs");
+    }
+
+    #[test]
+    fn merge_folds_folder_contents() {
+        // Same folder id on both sides: contents merge, folder is not duplicated.
+        let mut current = vec![folder("f", "F", vec![req("x", "x")])];
+        let imported = vec![folder("f", "F2", vec![req("y", "y")])];
+        merge_clients(&mut current, imported, ImportStrategy::Merge);
+        assert_eq!(current.len(), 1); // still one folder
+        if let PersistedEntity::Folder { children, .. } = &current[0] {
+            assert_eq!(children.len(), 2); // x + y
+        } else {
+            panic!("expected folder");
+        }
+    }
+
+    #[test]
+    fn merge_servers_strategies() {
+        let a = ServerData::new("A", 8080);
+        let mut a2 = a.clone();
+        a2.name = "A-updated".into();
+        let new = ServerData::new("B", 9090);
+
+        // ReplaceDuplicates: same id overwritten, distinct added.
+        let mut current = vec![a.clone()];
+        merge_servers(
+            &mut current,
+            vec![a2.clone(), new.clone()],
+            ImportStrategy::ReplaceDuplicates,
+        );
+        assert_eq!(current.len(), 2);
+        assert_eq!(current[0].name, "A-updated");
+
+        // Merge: clashing id gets a fresh one, both kept.
+        let mut current = vec![a.clone()];
+        merge_servers(&mut current, vec![a2.clone()], ImportStrategy::Merge);
+        assert_eq!(current.len(), 2);
+        assert_ne!(current[0].id, current[1].id);
     }
 }

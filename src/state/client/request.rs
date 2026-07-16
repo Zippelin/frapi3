@@ -7,6 +7,8 @@ use crate::state::client::settings::RequestSettings;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RequestEntityData {
+    /// Stable unique identifier, persisted; used to match on import/merge.
+    pub id: String,
     pub name: String,
     pub url: String,
     pub method: Method,
@@ -22,6 +24,7 @@ pub struct RequestEntityData {
 impl Default for RequestEntityData {
     fn default() -> Self {
         Self {
+            id: crate::state::new_id(),
             name: "New Request".into(),
             url: Default::default(),
             method: Default::default(),

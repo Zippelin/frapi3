@@ -14,8 +14,6 @@ pub(crate) mod widget;
 
 pub struct EntityDetailsResponses {}
 
-// TODO: This is (is_resizing) temporary solution to prevent heavy calculations and rendering
-// during resizing. We should find better way to handle this in the future.
 impl EntityDetailsResponses {
     pub fn new() -> Self {
         Self {}

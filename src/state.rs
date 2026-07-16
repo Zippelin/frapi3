@@ -11,15 +11,30 @@ use crate::{
             request::RequestEntityData,
             websocket::{WebsocketEntityData, WebsocketMessage},
         },
-        persistence::{FrapiConfig, PersistedServers, WindowConfig},
+        persistence::{
+            FrapiConfig, ImportStrategy, PersistedEntity, PersistedServers, WindowConfig,
+        },
         server::ServerState,
         theme::SelectedTheme,
     },
     ui::page::FrapiPages,
 };
 
+/// Data parsed from an import file, awaiting the user's choice of merge strategy.
+pub enum ImportTarget {
+    Clients(Vec<PersistedEntity>),
+    Servers(PersistedServers),
+}
+
 pub mod actions;
 pub mod client;
+
+/// Generate a fresh unique identifier for a persisted entity (request, folder,
+/// websocket or server). Stored with the entity so import/merge can match by id.
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
 pub mod color;
 pub mod icon;
 pub mod persistence;
@@ -42,6 +57,8 @@ pub struct FrapiState {
     close_dialog_open: bool,
     /// User confirmed closing; let the next close request through.
     close_confirmed: bool,
+    /// Parsed import awaiting a merge-strategy choice (drives the import dialog).
+    import: Option<ImportTarget>,
 }
 
 impl Default for FrapiState {
@@ -69,6 +86,7 @@ impl FrapiState {
             is_dirty: false,
             close_dialog_open: false,
             close_confirmed: false,
+            import: None,
         }
     }
 
@@ -85,6 +103,7 @@ impl FrapiState {
             config.servers.ws.clone(),
         );
         state.window = config.window.clone();
+        state.selected_theme = config.theme;
         state
     }
 
@@ -283,8 +302,11 @@ impl FrapiState {
 
     /// Persist the whole tree and window size to `settings.json`.
     pub fn save_to_file(&mut self) {
-        let mut config =
-            FrapiConfig::from_tree(self.data().client().tree(), self.window.clone());
+        let mut config = FrapiConfig::from_tree(
+            self.data().client().tree(),
+            self.window.clone(),
+            self.selected_theme,
+        );
         let (http, ws) = self.data().server().export();
         config.servers = PersistedServers { http, ws };
         match persistence::save(&config) {
@@ -304,11 +326,105 @@ impl FrapiState {
         }
     }
 
+    // --- Export / import (Settings › Options) ---------------------------------
+
+    /// Write the client tree to `path` as `{ "clients": [...] }`.
+    pub fn export_clients_file(&mut self, path: std::path::PathBuf) {
+        let clients = persistence::persist_tree(self.data().client().tree());
+        match persistence::export_clients(&path, &clients) {
+            Ok(_) => self.log.push((
+                DebugLevel::Success,
+                DebugMessage::new(format!("Requests exported to {}", path.display()).as_str()),
+            )),
+            Err(err) => self.log.push((
+                DebugLevel::Error,
+                DebugMessage::new(format!("Export failed: {err}").as_str()),
+            )),
+        }
+    }
+
+    /// Write the servers to `path` as `{ "servers": { http, ws } }`.
+    pub fn export_servers_file(&mut self, path: std::path::PathBuf) {
+        let (http, ws) = self.data().server().export();
+        let servers = PersistedServers { http, ws };
+        match persistence::export_servers(&path, &servers) {
+            Ok(_) => self.log.push((
+                DebugLevel::Success,
+                DebugMessage::new(format!("Servers exported to {}", path.display()).as_str()),
+            )),
+            Err(err) => self.log.push((
+                DebugLevel::Error,
+                DebugMessage::new(format!("Export failed: {err}").as_str()),
+            )),
+        }
+    }
+
+    /// Parse a client-export file and open the merge-strategy dialog.
+    pub fn begin_import_clients(&mut self, path: std::path::PathBuf) {
+        match persistence::import_clients(&path) {
+            Ok(clients) => self.import = Some(ImportTarget::Clients(clients)),
+            Err(err) => self.log.push((
+                DebugLevel::Error,
+                DebugMessage::new(format!("Import failed: {err}").as_str()),
+            )),
+        }
+    }
+
+    /// Parse a server-export file and open the merge-strategy dialog.
+    pub fn begin_import_servers(&mut self, path: std::path::PathBuf) {
+        match persistence::import_servers(&path) {
+            Ok(servers) => self.import = Some(ImportTarget::Servers(servers)),
+            Err(err) => self.log.push((
+                DebugLevel::Error,
+                DebugMessage::new(format!("Import failed: {err}").as_str()),
+            )),
+        }
+    }
+
+    /// Whether an import is waiting for the user to pick a merge strategy.
+    pub fn import_pending(&self) -> Option<&ImportTarget> {
+        self.import.as_ref()
+    }
+
+    pub fn cancel_import(&mut self) {
+        self.import = None;
+    }
+
+    /// Apply the pending import using `strategy`, then clear it.
+    pub fn apply_import(&mut self, strategy: ImportStrategy) {
+        let Some(target) = self.import.take() else {
+            return;
+        };
+        match target {
+            ImportTarget::Clients(imported) => {
+                let mut current = persistence::persist_tree(self.data().client().tree());
+                persistence::merge_clients(&mut current, imported, strategy);
+                let mut config = FrapiConfig::default();
+                config.clients = current;
+                self.data_mut()
+                    .client_mut()
+                    .replace_tree(config.into_tree());
+                self.log
+                    .push((DebugLevel::Success, DebugMessage::new("Requests imported")));
+            }
+            ImportTarget::Servers(imported) => {
+                let (mut http, mut ws) = self.data().server().export();
+                persistence::merge_servers(&mut http, imported.http, strategy);
+                persistence::merge_servers(&mut ws, imported.ws, strategy);
+                *self.data_mut().server_mut() = ServerState::from_persisted(http, ws);
+                self.log
+                    .push((DebugLevel::Success, DebugMessage::new("Servers imported")));
+            }
+        }
+        self.mark_dirty();
+    }
+
     /// Persist only the window size, keeping the on-disk tree untouched.
     /// Used when the user closes with "Don't save".
     pub fn save_window_only(&mut self) {
         let mut config = persistence::load();
         config.window = self.window.clone();
+        config.theme = self.selected_theme;
         let _ = persistence::save(&config);
     }
 
@@ -359,15 +475,12 @@ impl FrapiState {
     }
 
     // Process all actions stored
-    // TODO: add all cases for all pages
     pub fn process_actions(&mut self, ctx: &Context) {
         while !self.actions.is_empty() {
             let action = self.actions.remove(0);
 
-            let selected_ws_message_idx = *self
-                .data()
-                .client()
-                .get_selected_entity_ws_message_idx();
+            let selected_ws_message_idx =
+                *self.data().client().get_selected_entity_ws_message_idx();
 
             match action {
                 FrapiAction::Select(node_id) => match self.selected_page {
@@ -391,7 +504,9 @@ impl FrapiState {
                 },
                 FrapiAction::SaveSelected => match self.selected_page {
                     FrapiPages::Client => {
-                        if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut() {
+                        if let Some((_, entity)) =
+                            self.data_mut().client_mut().get_selected_entity_mut()
+                        {
                             entity.commit();
                             entity.as_unchanged();
                         }
@@ -436,50 +551,58 @@ impl FrapiState {
                     FrapiPages::Settings => {}
                 },
                 FrapiAction::DeleteRequestHeader(id) => {
-                    if let Some((_entity_key, entity)) = self.data_mut().client_mut().get_selected_entity_mut() { match &mut entity.kind {
-                        client::EntityKind::Request(editable_entity) => {
-                            if let Some(request_entity) = editable_entity.draft_mut() {
-                                request_entity.headers.remove(id);
-                                entity.as_changed();
+                    if let Some((_entity_key, entity)) =
+                        self.data_mut().client_mut().get_selected_entity_mut()
+                    {
+                        match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                if let Some(request_entity) = editable_entity.draft_mut() {
+                                    request_entity.headers.remove(id);
+                                    entity.as_changed();
+                                }
                             }
-                        }
-                        client::EntityKind::Websocket(editable_entity) => {
-                            if let Some(request_entity) = editable_entity.draft_mut() {
-                                request_entity.headers.remove(id);
-                                entity.as_changed();
+                            client::EntityKind::Websocket(editable_entity) => {
+                                if let Some(request_entity) = editable_entity.draft_mut() {
+                                    request_entity.headers.remove(id);
+                                    entity.as_changed();
+                                }
                             }
+                            _ => {}
                         }
-                        _ => {}
-                    } }
+                    }
                 }
                 FrapiAction::AddRequestHeader => {
-                    if let Some((_entity_key, entity)) = self.data_mut().client_mut().get_selected_entity_mut() { match &mut entity.kind {
-                        client::EntityKind::Request(editable_entity) => {
-                            if let Some(request_entity) = editable_entity.draft_mut() {
-                                request_entity.headers.push((
-                                    true,
-                                    request_entity.headers_new_line.0.clone(),
-                                    request_entity.headers_new_line.1.clone(),
-                                ));
-                                request_entity.headers_new_line.0.clear();
-                                request_entity.headers_new_line.1.clear();
-                                entity.as_changed();
+                    if let Some((_entity_key, entity)) =
+                        self.data_mut().client_mut().get_selected_entity_mut()
+                    {
+                        match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                if let Some(request_entity) = editable_entity.draft_mut() {
+                                    request_entity.headers.push((
+                                        true,
+                                        request_entity.headers_new_line.0.clone(),
+                                        request_entity.headers_new_line.1.clone(),
+                                    ));
+                                    request_entity.headers_new_line.0.clear();
+                                    request_entity.headers_new_line.1.clear();
+                                    entity.as_changed();
+                                }
                             }
-                        }
-                        client::EntityKind::Websocket(editable_entity) => {
-                            if let Some(request_entity) = editable_entity.draft_mut() {
-                                request_entity.headers.push((
-                                    true,
-                                    request_entity.headers_new_line.0.clone(),
-                                    request_entity.headers_new_line.1.clone(),
-                                ));
-                                request_entity.headers_new_line.0.clear();
-                                request_entity.headers_new_line.1.clear();
-                                entity.as_changed();
+                            client::EntityKind::Websocket(editable_entity) => {
+                                if let Some(request_entity) = editable_entity.draft_mut() {
+                                    request_entity.headers.push((
+                                        true,
+                                        request_entity.headers_new_line.0.clone(),
+                                        request_entity.headers_new_line.1.clone(),
+                                    ));
+                                    request_entity.headers_new_line.0.clear();
+                                    request_entity.headers_new_line.1.clear();
+                                    entity.as_changed();
+                                }
                             }
+                            _ => {}
                         }
-                        _ => {}
-                    } }
+                    }
                 }
                 FrapiAction::SwitchRequestSettingsBody(selected_request_entity_settings_body) => {
                     self.data_mut()
@@ -488,108 +611,103 @@ impl FrapiState {
                 }
                 FrapiAction::SelectedFormatBody(selected_request_entity_settings_body) => {
                     let selected = self.data_mut().client_mut().get_selected_entity_mut();
-                    if let Some((_, entity)) = selected { match &mut entity.kind {
-                        client::EntityKind::Request(editable_entity) => {
-                            match selected_request_entity_settings_body {
-                                client::SelectedRequestEntitySettingsBody::Json => {
-                                    if let Some(entity) = editable_entity.draft_mut() {
-                                        let formatted_string: Result<
-                                            Value,
-                                            serde_json::Error,
-                                        > = serde_json::from_str(&entity.body.json);
+                    if let Some((_, entity)) = selected {
+                        match &mut entity.kind {
+                            client::EntityKind::Request(editable_entity) => {
+                                match selected_request_entity_settings_body {
+                                    client::SelectedRequestEntitySettingsBody::Json => {
+                                        if let Some(entity) = editable_entity.draft_mut() {
+                                            let formatted_string: Result<Value, serde_json::Error> =
+                                                serde_json::from_str(&entity.body.json);
 
-                                        match formatted_string {
-                                            Ok(val) => {
-                                                entity.body.json =
-                                                    match serde_json::to_string_pretty(&val)
-                                                    {
-                                                        Ok(val) => val,
-                                                        Err(err) => {
-                                                            self.action_throw_debug(
+                                            match formatted_string {
+                                                Ok(val) => {
+                                                    entity.body.json =
+                                                        match serde_json::to_string_pretty(&val) {
+                                                            Ok(val) => val,
+                                                            Err(err) => {
+                                                                self.action_throw_debug(
                                                                 DebugLevel::Error,
                                                                 DebugMessage::new(format!( "Cant parse request json body. Error: {err}").as_str()),
                                                             );
-                                                            return;
+                                                                return;
+                                                            }
                                                         }
-                                                    }
-                                            }
-                                            Err(err) => {
-                                                self.action_throw_debug(
+                                                }
+                                                Err(err) => {
+                                                    self.action_throw_debug(
                                                 DebugLevel::Error,
                                                 DebugMessage::new(
                                                    format!( "Cant parse request json body. Error: {err}").as_str(),
                                                 ),
                                             );
-                                                return;
+                                                    return;
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                client::SelectedRequestEntitySettingsBody::Xml => {
-                                    if let Some(_entity) = editable_entity.draft_mut() {
-                                        // TODO: add parse. Add error aller action
+                                    client::SelectedRequestEntitySettingsBody::Xml => {
+                                        if let Some(_entity) = editable_entity.draft_mut() {
+                                            // TODO: add parse. Add error aller action
+                                        }
                                     }
-                                }
-                                client::SelectedRequestEntitySettingsBody::Raw => {}
-                                client::SelectedRequestEntitySettingsBody::FormData => {}
-                                client::SelectedRequestEntitySettingsBody::Html => {
-                                    if let Some(_entity) = editable_entity.draft_mut() {
-                                        // TODO: add parse. Add error aller action
+                                    client::SelectedRequestEntitySettingsBody::Raw => {}
+                                    client::SelectedRequestEntitySettingsBody::FormData => {}
+                                    client::SelectedRequestEntitySettingsBody::Html => {
+                                        if let Some(_entity) = editable_entity.draft_mut() {
+                                            // TODO: add parse. Add error aller action
+                                        }
                                     }
                                 }
                             }
-                        }
-                        client::EntityKind::Websocket(editable_entity) => {
-                            match selected_request_entity_settings_body {
-                                client::SelectedRequestEntitySettingsBody::Json => {
-                                    if let Some(entity) = editable_entity.draft_mut() {
-                                        let formatted_string: Result<
-                                            Value,
-                                            serde_json::Error,
-                                        > = serde_json::from_str(
-                                            entity.messages[selected_ws_message_idx]
-                                                .data(),
-                                        );
+                            client::EntityKind::Websocket(editable_entity) => {
+                                match selected_request_entity_settings_body {
+                                    client::SelectedRequestEntitySettingsBody::Json => {
+                                        if let Some(entity) = editable_entity.draft_mut() {
+                                            let formatted_string: Result<Value, serde_json::Error> =
+                                                serde_json::from_str(
+                                                    entity.messages[selected_ws_message_idx].data(),
+                                                );
 
-                                        match formatted_string {
-                                            Ok(val) => {
-                                                *entity.messages[selected_ws_message_idx]
-                                                    .data_mut() =
-                                                    match serde_json::to_string_pretty(&val)
-                                                    {
-                                                        Ok(val) => val,
-                                                        Err(err) => {
-                                                            self.action_throw_debug(
+                                            match formatted_string {
+                                                Ok(val) => {
+                                                    *entity.messages[selected_ws_message_idx]
+                                                        .data_mut() =
+                                                        match serde_json::to_string_pretty(&val) {
+                                                            Ok(val) => val,
+                                                            Err(err) => {
+                                                                self.action_throw_debug(
                                                                 DebugLevel::Error,
                                                                 DebugMessage::new(format!( "Cant parse request json body. Error: {err}").as_str()),
                                                             );
-                                                            return;
+                                                                return;
+                                                            }
                                                         }
-                                                    }
-                                            }
-                                            Err(err) => {
-                                                self.action_throw_debug(
+                                                }
+                                                Err(err) => {
+                                                    self.action_throw_debug(
                                                 DebugLevel::Error,
                                                 DebugMessage::new(
                                                    format!( "Cant parse request json body. Error: {err}").as_str(),
                                                 ),
                                             );
-                                                return;
+                                                    return;
+                                                }
                                             }
                                         }
                                     }
+                                    client::SelectedRequestEntitySettingsBody::Xml => {
+                                        // Not XML formatters for WS
+                                        if editable_entity.draft_mut().is_some() {}
+                                    }
+                                    client::SelectedRequestEntitySettingsBody::Raw => {}
+                                    client::SelectedRequestEntitySettingsBody::FormData => {}
+                                    client::SelectedRequestEntitySettingsBody::Html => {}
                                 }
-                                client::SelectedRequestEntitySettingsBody::Xml => {
-                                    // Not XML formatters for WS
-                                    if editable_entity.draft_mut().is_some() {}
-                                }
-                                client::SelectedRequestEntitySettingsBody::Raw => {}
-                                client::SelectedRequestEntitySettingsBody::FormData => {}
-                                client::SelectedRequestEntitySettingsBody::Html => {}
                             }
+                            client::EntityKind::Folder(_editable_entity) => {}
                         }
-                        client::EntityKind::Folder(_editable_entity) => {}
-                    } }
+                    }
                 }
                 FrapiAction::ThrowDebug((debug_level, debug_message)) => {
                     self.log.push((debug_level, debug_message));
@@ -603,29 +721,33 @@ impl FrapiState {
 
                     match self.selected_page {
                         FrapiPages::Client => {
-                            if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut() { match &entity.kind {
-                                client::EntityKind::Request(_) => match selected_body {
-                                    client::SelectedRequestEntitySettingsBody::Json => {
-                                        entity.send_as_json(ctx)
+                            if let Some((_, entity)) =
+                                self.data_mut().client_mut().get_selected_entity_mut()
+                            {
+                                match &entity.kind {
+                                    client::EntityKind::Request(_) => match selected_body {
+                                        client::SelectedRequestEntitySettingsBody::Json => {
+                                            entity.send_as_json(ctx)
+                                        }
+                                        client::SelectedRequestEntitySettingsBody::Xml => {
+                                            entity.send_as_xml(ctx)
+                                        }
+                                        client::SelectedRequestEntitySettingsBody::Raw => {
+                                            entity.send_as_raw(ctx)
+                                        }
+                                        client::SelectedRequestEntitySettingsBody::FormData => {
+                                            entity.send_as_form_data(ctx)
+                                        }
+                                        client::SelectedRequestEntitySettingsBody::Html => {
+                                            entity.send_as_xml(ctx)
+                                        }
+                                    },
+                                    client::EntityKind::Websocket(_) => {
+                                        entity.connect_websocket(ctx);
                                     }
-                                    client::SelectedRequestEntitySettingsBody::Xml => {
-                                        entity.send_as_xml(ctx)
-                                    }
-                                    client::SelectedRequestEntitySettingsBody::Raw => {
-                                        entity.send_as_raw(ctx)
-                                    }
-                                    client::SelectedRequestEntitySettingsBody::FormData => {
-                                        entity.send_as_form_data(ctx)
-                                    }
-                                    client::SelectedRequestEntitySettingsBody::Html => {
-                                        entity.send_as_xml(ctx)
-                                    }
-                                },
-                                client::EntityKind::Websocket(_) => {
-                                    entity.connect_websocket(ctx);
+                                    client::EntityKind::Folder(_) => {}
                                 }
-                                client::EntityKind::Folder(_) => {}
-                            } }
+                            }
                         }
                         FrapiPages::Server => {}
                         FrapiPages::Settings => {}
@@ -633,7 +755,11 @@ impl FrapiState {
                 }
                 FrapiAction::StopSelectedClient => match self.selected_page {
                     FrapiPages::Client => {
-                        if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut() { entity.stop() }
+                        if let Some((_, entity)) =
+                            self.data_mut().client_mut().get_selected_entity_mut()
+                        {
+                            entity.stop()
+                        }
                     }
                     // TODO(stage 5): stop the selected server's worker.
                     FrapiPages::Server => {}
@@ -653,8 +779,7 @@ impl FrapiState {
                         }
                         None => *self.data().client().tree().root(),
                     };
-                    let new_entity =
-                        Entity::request(RequestEntityData::default(), Some(parent_id));
+                    let new_entity = Entity::request(RequestEntityData::default(), Some(parent_id));
 
                     let new_node_id = self
                         .data_mut()
@@ -678,8 +803,7 @@ impl FrapiState {
                         }
                         None => *self.data().client().tree().root(),
                     };
-                    let new_entity =
-                        Entity::folder(FolderEntityData::default(), Some(parent_id));
+                    let new_entity = Entity::folder(FolderEntityData::default(), Some(parent_id));
 
                     let new_node_id = self
                         .data_mut()
@@ -741,23 +865,29 @@ impl FrapiState {
                 FrapiAction::AddRequestFormBodyRow => {
                     let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
 
-                    if let Some((_, entity)) = &mut selected { if let client::EntityKind::Request(editable_entity) = &mut entity.kind
-                    && let Some(editable) = &mut editable_entity.draft_mut() {
-                        editable.body.form_data.push((
-                            editable.body.form_data_new_value.0.clone(),
-                            editable.body.form_data_new_value.1.clone(),
-                        ));
-                        editable.body.form_data_new_value = ("".into(), "".into());
-                    } }
+                    if let Some((_, entity)) = &mut selected {
+                        if let client::EntityKind::Request(editable_entity) = &mut entity.kind
+                            && let Some(editable) = &mut editable_entity.draft_mut()
+                        {
+                            editable.body.form_data.push((
+                                editable.body.form_data_new_value.0.clone(),
+                                editable.body.form_data_new_value.1.clone(),
+                            ));
+                            editable.body.form_data_new_value = ("".into(), "".into());
+                        }
+                    }
                     self.mark_dirty();
                 }
                 FrapiAction::DeleteRequestFormBodyRow(id) => {
                     let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
 
-                    if let Some((_, entity)) = &mut selected { if let client::EntityKind::Request(editable_entity) = &mut entity.kind
-                    && let Some(editable) = &mut editable_entity.draft_mut() {
-                        editable.body.form_data.remove(id);
-                    } }
+                    if let Some((_, entity)) = &mut selected {
+                        if let client::EntityKind::Request(editable_entity) = &mut entity.kind
+                            && let Some(editable) = &mut editable_entity.draft_mut()
+                        {
+                            editable.body.form_data.remove(id);
+                        }
+                    }
                     self.mark_dirty();
                 }
                 FrapiAction::SelectWSMessage(idx) => {
@@ -767,7 +897,8 @@ impl FrapiState {
                 }
                 FrapiAction::AddWSMessage => {
                     let mut new_idx = 0;
-                    if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut()
+                    if let Some((_, entity)) =
+                        self.data_mut().client_mut().get_selected_entity_mut()
                         && let client::EntityKind::Websocket(editable_entity) = &mut entity.kind
                         && let Some(editable) = editable_entity.draft_mut()
                     {
@@ -786,34 +917,39 @@ impl FrapiState {
                 FrapiAction::DeleteWSMessage(idx) => {
                     let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
 
-                    if let Some((_, entity)) = &mut selected { if let client::EntityKind::Websocket(editable_entity) = &mut entity.kind
-                    && let Some(editable) = &mut editable_entity.draft_mut() {
-                        editable.messages.remove(idx);
+                    if let Some((_, entity)) = &mut selected {
+                        if let client::EntityKind::Websocket(editable_entity) = &mut entity.kind
+                            && let Some(editable) = &mut editable_entity.draft_mut()
+                        {
+                            editable.messages.remove(idx);
 
-                        // Setting selected on deleted prev item
-                        let new_selected = (idx as i32 - 1)
-                            .clamp(0, editable.messages.len() as i32);
-                        self.data_mut()
-                            .client_mut()
-                            .select_entity_ws_message_idx(new_selected as usize);
-                    } }
+                            // Setting selected on deleted prev item
+                            let new_selected =
+                                (idx as i32 - 1).clamp(0, editable.messages.len() as i32);
+                            self.data_mut()
+                                .client_mut()
+                                .select_entity_ws_message_idx(new_selected as usize);
+                        }
+                    }
                     self.mark_dirty();
                 }
                 FrapiAction::SendSelectedWebsocketMessage => {
-                    let selected_ws_message = *self
-                        .data()
-                        .client()
-                        .get_selected_entity_ws_message_idx();
+                    let selected_ws_message =
+                        *self.data().client().get_selected_entity_ws_message_idx();
 
                     match self.selected_page {
                         FrapiPages::Client => {
-                            if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut() { match &entity.kind {
-                                client::EntityKind::Request(_) => {}
-                                client::EntityKind::Websocket(_) => {
-                                    entity.send_as_websocket(ctx, selected_ws_message);
+                            if let Some((_, entity)) =
+                                self.data_mut().client_mut().get_selected_entity_mut()
+                            {
+                                match &entity.kind {
+                                    client::EntityKind::Request(_) => {}
+                                    client::EntityKind::Websocket(_) => {
+                                        entity.send_as_websocket(ctx, selected_ws_message);
+                                    }
+                                    client::EntityKind::Folder(_) => {}
                                 }
-                                client::EntityKind::Folder(_) => {}
-                            } }
+                            }
                         }
                         FrapiPages::Server => {}
                         FrapiPages::Settings => {}
@@ -888,7 +1024,9 @@ impl FrapiState {
                 FrapiAction::AddCondition(group) => {
                     self.edit_selected_server(|data| {
                         if let Some(url_group) = data.url_groups.get_mut(group) {
-                            url_group.conditions.push(server::rule::Condition::default());
+                            url_group
+                                .conditions
+                                .push(server::rule::Condition::default());
                         }
                     });
                 }
@@ -924,9 +1062,7 @@ impl FrapiState {
                         }
                         entity.as_changed();
                     }
-                    self.data_mut()
-                        .server_mut()
-                        .select_response_idx(new_idx);
+                    self.data_mut().server_mut().select_response_idx(new_idx);
                     self.mark_dirty();
                 }
                 FrapiAction::DeleteResponseDataset(idx) => {
@@ -941,9 +1077,7 @@ impl FrapiState {
                         }
                         entity.as_changed();
                     }
-                    self.data_mut()
-                        .server_mut()
-                        .select_response_idx(new_sel);
+                    self.data_mut().server_mut().select_response_idx(new_sel);
                     self.mark_dirty();
                 }
                 FrapiAction::SelectResponseDataset(idx) => {
