@@ -12,6 +12,7 @@ use crate::{
 mod close_dialog;
 mod menu;
 pub mod page;
+pub mod syntax;
 pub mod theme;
 
 pub struct FrapiUI {

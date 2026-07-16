@@ -25,6 +25,7 @@ use crate::{
     },
     ui::{
         page::client::entity_details::responses::widget::text_view::draw_editable_text,
+        syntax::Language,
         page::client::entity_details::settings::{
             build_textedit,
             widget::{
@@ -33,13 +34,11 @@ use crate::{
                     build_header_row_add, build_header_row_delete, build_header_textedit,
                     build_ws_add_button,
                     build_settings_selector_body_button, build_settings_selector_button,
-                    build_textedit_settings_body_multiline,
                 },
                 style::{
                     setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
                     setup_formatter, setup_headers_delete, setup_headers_textedit,
-                    setup_name_text_edit, setup_settings_body_selector,
-                    setup_settings_body_textedit, setup_settings_selector,
+                    setup_name_text_edit, setup_settings_body_selector, setup_settings_selector,
                 },
             },
         },
@@ -766,16 +765,16 @@ pub fn draw_body_settings(
             });
         }
         SelectedRequestEntitySettingsBody::Json => {
-            edit_request_body(ui, "req-body-json", &mut entity.body.json, theme, actions);
+            edit_request_body(ui, "req-body-json", &mut entity.body.json, Language::Json, theme, actions);
         }
         SelectedRequestEntitySettingsBody::Xml => {
-            edit_request_body(ui, "req-body-xml", &mut entity.body.xml, theme, actions);
+            edit_request_body(ui, "req-body-xml", &mut entity.body.xml, Language::Xml, theme, actions);
         }
         SelectedRequestEntitySettingsBody::Raw => {
-            edit_request_body(ui, "req-body-raw", &mut entity.body.raw, theme, actions);
+            edit_request_body(ui, "req-body-raw", &mut entity.body.raw, Language::None, theme, actions);
         }
         SelectedRequestEntitySettingsBody::Html => {
-            edit_request_body(ui, "req-body-html", &mut entity.body.html, theme, actions);
+            edit_request_body(ui, "req-body-html", &mut entity.body.html, Language::Html, theme, actions);
         }
     }
 }
@@ -785,10 +784,12 @@ fn edit_request_body(
     ui: &mut Ui,
     id: &str,
     text: &mut String,
+    lang: Language,
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    if draw_editable_text(ui, id, text, theme) && !actions.contains(&FrapiAction::SelectedAsChanged)
+    if draw_editable_text(ui, id, text, lang, theme)
+        && !actions.contains(&FrapiAction::SelectedAsChanged)
     {
         actions.push(FrapiAction::SelectedAsChanged);
     }
@@ -1395,28 +1396,15 @@ fn draw_ws_message(
             });
         });
 
-    setup_settings_body_textedit(ui, theme);
-
-    ScrollArea::vertical().show(ui, |ui| {
-        let text_color = theme.style().color().accents().green();
-        let font_family = theme.style().font().jb_mono_regular();
-        let background_color = theme.style().color().panel().overlay();
-        let mut layout = theme.style_mut().highlight_json_layout();
-        if ui
-            .add_sized(
-                vec2(ui.available_width(), ui.available_height()),
-                build_textedit_settings_body_multiline(
-                    entity.messages[selected_message].data_mut(),
-                    text_color,
-                    font_family,
-                    background_color,
-                    Some(&mut layout),
-                ),
-            )
-            .changed()
-            && !actions.contains(&FrapiAction::SelectedAsChanged)
-        {
-            actions.push(FrapiAction::SelectedAsChanged);
-        };
-    });
+    // WebSocket message bodies default to JSON highlighting.
+    if draw_editable_text(
+        ui,
+        format!("ws-message-body-{selected_message}"),
+        entity.messages[selected_message].data_mut(),
+        Language::Json,
+        theme,
+    ) && !actions.contains(&FrapiAction::SelectedAsChanged)
+    {
+        actions.push(FrapiAction::SelectedAsChanged);
+    }
 }

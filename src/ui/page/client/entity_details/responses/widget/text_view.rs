@@ -14,16 +14,140 @@
 
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
+    num::NonZeroUsize,
     ops::Range,
     sync::Arc,
 };
 
 use egui::{
     Button, Color32, Event, FontFamily, FontId, Key, Painter, Pos2, Rect, ScrollArea, Sense,
-    Stroke, Ui, pos2, vec2,
+    Stroke, Ui, pos2, text::LayoutJob, vec2,
+};
+use lru::LruCache;
+
+use crate::ui::{
+    syntax::{Language, TokenKind, token_color, tokenize},
+    theme::FrapiTheme,
 };
 
-use crate::ui::theme::FrapiTheme;
+/// Tab key inserts this (soft tab); a literal `\t` would break the monospace
+/// char-grid the view relies on for caret/selection math.
+const TAB: &str = "  ";
+
+/// Logical lines longer than this are not whole-line tokenized+cached; instead
+/// each visible slice is tokenized on the fly. Keeps giant one-liners (minified
+/// JSON) cheap, matching the view's "work ∝ visible rows" invariant.
+const MAX_LINE_HIGHLIGHT: usize = 8192;
+
+/// Syntax-highlighting parameters threaded to the painter.
+struct Highlight {
+    lang: Language,
+    is_light: bool,
+    cache_id: egui::Id,
+}
+
+/// Per-logical-line token spans, cached by (line content hash, language) so a
+/// visible line is tokenized at most once regardless of how many frames or
+/// visual rows it spans.
+#[derive(Clone)]
+struct HlCache(LruCache<(u64, Language), Arc<Vec<(Range<usize>, TokenKind)>>>);
+
+impl Default for HlCache {
+    fn default() -> Self {
+        Self(LruCache::new(NonZeroUsize::new(1024).unwrap()))
+    }
+}
+
+fn hash_str(s: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
+/// Token spans for a whole logical line, memoized in egui memory.
+fn cached_line_spans(
+    ui: &mut Ui,
+    cache_id: egui::Id,
+    line: &str,
+    lang: Language,
+) -> Arc<Vec<(Range<usize>, TokenKind)>> {
+    let key = (hash_str(line), lang);
+    ui.data_mut(|d| {
+        let cache = d.get_temp_mut_or_default::<HlCache>(cache_id);
+        if let Some(v) = cache.0.get(&key) {
+            return v.clone();
+        }
+        let v = Arc::new(tokenize(line, lang));
+        cache.0.put(key, v.clone());
+        v
+    })
+}
+
+/// Append the part of each span within byte range `[lo, hi)` of `base` to `job`,
+/// coloring by token kind.
+fn append_spans(
+    job: &mut LayoutJob,
+    base: &str,
+    spans: &[(Range<usize>, TokenKind)],
+    lo: usize,
+    hi: usize,
+    font_id: &FontId,
+    is_light: bool,
+) {
+    for (r, kind) in spans {
+        let s = r.start.max(lo);
+        let e = r.end.min(hi);
+        if e <= s {
+            continue;
+        }
+        job.append(
+            &base[s..e],
+            0.0,
+            egui::TextFormat {
+                font_id: font_id.clone(),
+                color: token_color(*kind, is_light),
+                ..Default::default()
+            },
+        );
+    }
+}
+
+/// Shape the visible slice `[byte_lo, byte_hi)` of logical line `line`, colored
+/// per the current language. Falls back to a single-color galley when there is
+/// no language, and to per-slice tokenizing for very long lines.
+#[allow(clippy::too_many_arguments)]
+fn row_galley(
+    ui: &mut Ui,
+    text: &str,
+    line_range: Range<usize>,
+    byte_lo: usize,
+    byte_hi: usize,
+    font_id: &FontId,
+    text_color: Color32,
+    hl: &Highlight,
+) -> Arc<egui::Galley> {
+    let slice = text[byte_lo..byte_hi].to_owned();
+    if hl.lang == Language::None {
+        return ui.fonts_mut(|f| f.layout_no_wrap(slice, font_id.clone(), text_color));
+    }
+
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = f32::INFINITY;
+
+    if line_range.len() <= MAX_LINE_HIGHLIGHT {
+        let line = &text[line_range.clone()];
+        let spans = cached_line_spans(ui, hl.cache_id, line, hl.lang);
+        let lo = byte_lo - line_range.start;
+        let hi = byte_hi - line_range.start;
+        append_spans(&mut job, line, &spans, lo, hi, font_id, hl.is_light);
+    } else {
+        // Giant line: tokenize just this slice (uncached).
+        let spans = tokenize(&slice, hl.lang);
+        append_spans(&mut job, &slice, &spans, 0, slice.len(), font_id, hl.is_light);
+    }
+
+    ui.fonts_mut(|f| f.layout_job(job))
+}
 
 /// A logical caret: a line and a character column within that line.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -201,7 +325,13 @@ fn selection_to_string(text: &str, index: &LineIndex, sel: Selection) -> String 
 }
 
 /// Draw a virtualized, soft-wrapping, selectable, read-only text view.
-pub fn draw_response_text(ui: &mut Ui, id_source: impl Hash, text: &str, theme: &FrapiTheme) {
+pub fn draw_response_text(
+    ui: &mut Ui,
+    id_source: impl Hash,
+    text: &str,
+    lang: Language,
+    theme: &FrapiTheme,
+) {
     let font_id = FontId::new(
         12.0,
         FontFamily::Name(theme.style().font().jb_mono_regular().into()),
@@ -219,6 +349,11 @@ pub fn draw_response_text(ui: &mut Ui, id_source: impl Hash, text: &str, theme: 
     let idx_id = base_id.with("line-index");
     let wrap_id = base_id.with("wrap");
     let sel_id = base_id.with("selection");
+    let hl = Highlight {
+        lang,
+        is_light: theme.is_light(),
+        cache_id: base_id.with("highlight"),
+    };
 
     let (row_height, char_w) =
         ui.fonts_mut(|f| (f.row_height(&font_id), f.glyph_width(&font_id, '0').max(1.0)));
@@ -346,7 +481,7 @@ pub fn draw_response_text(ui: &mut Ui, id_source: impl Hash, text: &str, theme: 
             };
             paint_rows(
                 ui, &painter, &geom, text, &index, &visual_start, sel, &font_id, text_color,
-                gutter_color, selection_fill, first, last,
+                gutter_color, selection_fill, first, last, &hl,
             );
         });
 
@@ -380,6 +515,7 @@ fn paint_rows(
     selection_fill: Color32,
     first: usize,
     last: usize,
+    hl: &Highlight,
 ) {
     let (sel_a, sel_b) = sel.ordered();
     let cpr = geom.chars_per_row;
@@ -436,12 +572,20 @@ fn paint_rows(
             );
         }
 
-        // text slice for this visual row
+        // text slice for this visual row (syntax-colored when a language is set)
         let byte_s = index.byte_of_char(line, char_start, text);
         let byte_e = index.byte_of_char(line, row_char_end, text);
         if byte_e > byte_s {
-            let slice = text[byte_s..byte_e].to_owned();
-            let galley = ui.fonts_mut(|f| f.layout_no_wrap(slice, font_id.clone(), text_color));
+            let galley = row_galley(
+                ui,
+                text,
+                index.ranges[line].clone(),
+                byte_s,
+                byte_e,
+                font_id,
+                text_color,
+                hl,
+            );
             painter.galley(pos2(geom.text_x, y), galley, text_color);
         }
     }
@@ -600,6 +744,7 @@ pub fn draw_editable_text(
     ui: &mut Ui,
     id_source: impl Hash,
     text: &mut String,
+    lang: Language,
     theme: &FrapiTheme,
 ) -> bool {
     let font_id = FontId::new(
@@ -621,6 +766,11 @@ pub fn draw_editable_text(
     let wrap_id = base_id.with("wrap");
     let sel_id = base_id.with("selection");
     let hist_id = base_id.with("history");
+    let hl = Highlight {
+        lang,
+        is_light: theme.is_light(),
+        cache_id: base_id.with("highlight"),
+    };
 
     let (row_height, char_w) =
         ui.fonts_mut(|f| (f.row_height(&font_id), f.glyph_width(&font_id, '0').max(1.0)));
@@ -781,7 +931,8 @@ pub fn draw_editable_text(
                     m.set_focus_lock_filter(
                         response.id,
                         egui::EventFilter {
-                            tab: false,
+                            // Capture Tab so it indents instead of moving focus.
+                            tab: true,
                             horizontal_arrows: true,
                             vertical_arrows: true,
                             escape: false,
@@ -846,6 +997,15 @@ pub fn draw_editable_text(
                                     history_record(ui, hist_id, text, sel, false);
                                     let (a, b) = sel.ordered();
                                     sel = collapse(replace_range_chars(text, &index, a, b, "\n"));
+                                    (index, visual_start) = rebuild(text.as_str());
+                                    changed = true;
+                                    scroll_to_caret = true;
+                                }
+                                Key::Tab => {
+                                    // Insert a soft tab in-place (never navigates focus).
+                                    history_record(ui, hist_id, text, sel, false);
+                                    let (a, b) = sel.ordered();
+                                    sel = collapse(replace_range_chars(text, &index, a, b, TAB));
                                     (index, visual_start) = rebuild(text.as_str());
                                     changed = true;
                                     scroll_to_caret = true;
@@ -1075,7 +1235,7 @@ pub fn draw_editable_text(
             };
             paint_rows(
                 ui, &painter, &geom, text, &index, &visual_start, sel, &font_id, text_color,
-                gutter_color, selection_fill, first, last,
+                gutter_color, selection_fill, first, last, &hl,
             );
 
             // caret

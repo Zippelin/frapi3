@@ -366,7 +366,14 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
                 response.start_time(),
                 response.end_time()
             );
-            text_view::draw_response_text(ui, id, response.text(), theme);
+            // Language from the response Content-Type (defaults to plain text).
+            let lang = response
+                .headers()
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                .map(|(_, v)| crate::ui::syntax::Language::from_content_type(v))
+                .unwrap_or(crate::ui::syntax::Language::None);
+            text_view::draw_response_text(ui, id, response.text(), lang, theme);
         });
 }
 

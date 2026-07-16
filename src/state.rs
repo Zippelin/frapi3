@@ -749,8 +749,7 @@ impl FrapiState {
                                 }
                             }
                         }
-                        FrapiPages::Server => {}
-                        FrapiPages::Settings => {}
+                        _ => {}
                     }
                 }
                 FrapiAction::StopSelectedClient => match self.selected_page {
@@ -761,9 +760,7 @@ impl FrapiState {
                             entity.stop()
                         }
                     }
-                    // TODO(stage 5): stop the selected server's worker.
-                    FrapiPages::Server => {}
-                    FrapiPages::Settings => {}
+                    _ => {}
                 },
                 FrapiAction::AddClientRequest => {
                     let parent_id = match self.data_mut().client_mut().get_selected_entity() {

@@ -168,16 +168,6 @@ pub fn setup_formatter(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1., theme.style().color().accents().blue());
 }
 
-/// Setup TextEdit for Json Body
-pub fn setup_settings_body_textedit(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-    for_interactive_states(ui, |w| w.corner_radius = CornerRadius::ZERO);
-    ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.expansion = 0.;
-    setup_text_selection(ui, theme);
-}
-
 pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
     let fg = Stroke::new(1., theme.style().color().text().primary());
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
