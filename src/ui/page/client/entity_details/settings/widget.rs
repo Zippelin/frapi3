@@ -729,6 +729,7 @@ pub fn draw_body_settings(
 
                 if selected_body_part == SelectedRequestEntitySettingsBody::Json
                     || selected_body_part == SelectedRequestEntitySettingsBody::Xml
+                    || selected_body_part == SelectedRequestEntitySettingsBody::Html
                 {
                     ui.add_space(ui.available_width() - 90.);
 

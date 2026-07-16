@@ -3,10 +3,13 @@ use egui::{Color32, CornerRadius, Stroke, Ui, vec2};
 use crate::ui::theme::FrapiTheme;
 
 pub fn setup_fold_buttons(ui: &mut Ui) {
-    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
+    // Full button reset first, so a folder header renders identically no matter
+    // what style the preceding widget left behind. Without this, the very first
+    // folder in an otherwise-empty tree keeps egui's default gray button fill
+    // (there's no preceding request to reset `inactive.weak_bg_fill`), while
+    // later folders — drawn after a request that already reset it — look right.
+    setup_button_style(ui);
     ui.style_mut().visuals.widgets.hovered.bg_fill = Color32::TRANSPARENT;
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
 }
 

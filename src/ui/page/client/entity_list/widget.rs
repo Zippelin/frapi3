@@ -70,7 +70,7 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
 
             if let Some(delete_button_response) = delete_button_response
                 && delete_button_response.clicked() {
-                    state.action_unselect();
+                    state.action_delete(entity_id);
                 }
         }
     }
@@ -167,8 +167,11 @@ fn draw_entity_item(
             Some(response)
         }
         EntityKind::Folder(editable_entity) => {
-            let mut collapsing_state =
-                CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id(id), false);
+            let mut collapsing_state = CollapsingState::load_with_default_open(
+                ui.ctx(),
+                crate::state::client::folder_collapsing_id(id),
+                false,
+            );
 
             let (header_response, delete_button_response) = draw_entity_folder_header(
                 &mut collapsing_state,
@@ -184,7 +187,7 @@ fn draw_entity_item(
 
             if let Some(delete_button_response) = delete_button_response
                 && delete_button_response.clicked() {
-                    state.action_unselect();
+                    state.action_delete(id);
                 }
 
             let collapsing_state_response =
@@ -199,7 +202,7 @@ fn draw_entity_item(
 
                             if let Some(delete_button_response) = delete_button_response
                                 && delete_button_response.clicked() {
-                                    state.action_unselect();
+                                    state.action_delete(*child_id);
                                 }
                         }
                     }

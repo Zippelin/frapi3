@@ -35,7 +35,17 @@ pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// Open a folder's collapse/expand state (kept in egui memory) so a freshly
+/// added child inside it becomes visible.
+fn expand_folder(ctx: &Context, folder_id: NodeId) {
+    let id = client::folder_collapsing_id(folder_id);
+    let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ctx, id, false);
+    state.set_open(true);
+    state.store(ctx);
+}
+
 pub mod color;
+pub mod format;
 pub mod icon;
 pub mod persistence;
 pub mod server;
@@ -494,7 +504,21 @@ impl FrapiState {
                     id: _,
                     new_parent: _,
                 } => {}
-                FrapiAction::Delete(_default_key) => {}
+                FrapiAction::Delete(node_id) => match self.selected_page {
+                    FrapiPages::Client => {
+                        let selected = *self.data().client().selected_entity_key();
+                        self.data_mut().client_mut().tree_mut().remove_node(node_id);
+                        // Clear the selection if the removed subtree contained it.
+                        if let Some(selected_id) = selected
+                            && self.data().client().tree().get_node(selected_id).is_none()
+                        {
+                            self.data_mut().client_mut().unselect_entity();
+                        }
+                        self.mark_dirty();
+                    }
+                    FrapiPages::Server => {}
+                    FrapiPages::Settings => {}
+                },
                 FrapiAction::Unselect => match self.selected_page {
                     FrapiPages::Client => {
                         self.data_mut().client_mut().unselect_entity();
@@ -647,15 +671,33 @@ impl FrapiState {
                                         }
                                     }
                                     client::SelectedRequestEntitySettingsBody::Xml => {
-                                        if let Some(_entity) = editable_entity.draft_mut() {
-                                            // TODO: add parse. Add error aller action
+                                        if let Some(entity) = editable_entity.draft_mut() {
+                                            match format::format_xml(&entity.body.xml) {
+                                                Ok(formatted) => entity.body.xml = formatted,
+                                                Err(err) => {
+                                                    self.action_throw_debug(
+                                                        DebugLevel::Error,
+                                                        DebugMessage::new(format!("Cant format request xml body. Error: {err}").as_str()),
+                                                    );
+                                                    return;
+                                                }
+                                            }
                                         }
                                     }
                                     client::SelectedRequestEntitySettingsBody::Raw => {}
                                     client::SelectedRequestEntitySettingsBody::FormData => {}
                                     client::SelectedRequestEntitySettingsBody::Html => {
-                                        if let Some(_entity) = editable_entity.draft_mut() {
-                                            // TODO: add parse. Add error aller action
+                                        if let Some(entity) = editable_entity.draft_mut() {
+                                            match format::format_html(&entity.body.html) {
+                                                Ok(formatted) => entity.body.html = formatted,
+                                                Err(err) => {
+                                                    self.action_throw_debug(
+                                                        DebugLevel::Error,
+                                                        DebugMessage::new(format!("Cant format request html body. Error: {err}").as_str()),
+                                                    );
+                                                    return;
+                                                }
+                                            }
                                         }
                                     }
                                 }

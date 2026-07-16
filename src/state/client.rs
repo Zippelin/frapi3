@@ -20,6 +20,12 @@ mod worker;
 
 pub type NodeId = DefaultKey;
 
+/// egui id of a folder's collapse/expand state. Shared by the entity-list widget
+/// and the "expand on add" logic so both address the same `CollapsingState`.
+pub fn folder_collapsing_id(id: NodeId) -> egui::Id {
+    egui::Id::new(("entity-folder-collapsing", id))
+}
+
 pub struct ClientState {
     tree: Tree,
     selected_entity_key: Option<NodeId>,
@@ -199,6 +205,30 @@ impl Tree {
             parent_node.children_mut().push(new_node_id);
         }
         new_node_id
+    }
+
+    /// Remove `id` and its whole subtree, detaching it from its parent's child
+    /// list. The root is never removed.
+    pub fn remove_node(&mut self, id: NodeId) {
+        if id == self.root {
+            return;
+        }
+
+        // Detach from the parent so it stops being drawn.
+        let parent = self.nodes.get(id).and_then(|node| node.parent().copied());
+        if let Some(parent_id) = parent
+            && let Some(parent_node) = self.nodes.get_mut(parent_id)
+        {
+            parent_node.children_mut().retain(|child| *child != id);
+        }
+
+        // Drop the node and every descendant from the slotmap.
+        let mut stack = vec![id];
+        while let Some(node_id) = stack.pop() {
+            if let Some(node) = self.nodes.remove(node_id) {
+                stack.extend(node.children().iter().copied());
+            }
+        }
     }
 }
 
@@ -651,4 +681,46 @@ pub enum SelectedRequestEntitySettingsBody {
     Raw,
     FormData,
     Html,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::client::request::RequestEntityData;
+
+    #[test]
+    fn remove_node_drops_whole_subtree() {
+        let mut tree = Tree::new();
+        let root = *tree.root();
+        let folder = tree.push_node(
+            Entity::folder(FolderEntityData::new("f", ""), Some(root)),
+            root,
+        );
+        let req = tree.push_node(Entity::request(RequestEntityData::default(), Some(folder)), folder);
+        assert_eq!(tree.node_count(), 3); // root + folder + request
+
+        // Deleting the folder removes its child request as well.
+        tree.remove_node(folder);
+        assert_eq!(tree.node_count(), 1); // only root remains
+        assert!(tree.get_node(folder).is_none());
+        assert!(tree.get_node(req).is_none());
+        assert_eq!(tree.get_node(root).unwrap().children().len(), 0);
+    }
+
+    #[test]
+    fn remove_node_leaves_siblings_and_ignores_root() {
+        let mut tree = Tree::new();
+        let root = *tree.root();
+        let a = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        let b = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+
+        tree.remove_node(a);
+        assert!(tree.get_node(a).is_none());
+        assert!(tree.get_node(b).is_some());
+        assert_eq!(tree.get_node(root).unwrap().children(), &vec![b]);
+
+        // The root itself can never be removed.
+        tree.remove_node(root);
+        assert!(tree.get_node(root).is_some());
+    }
 }
