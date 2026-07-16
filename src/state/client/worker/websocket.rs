@@ -93,27 +93,58 @@ async fn request_executor(
         RequestThreadCommand::Stop => {
         }
         RequestThreadCommand::Request(finalized_request, context) => {
-            // println!("try connect to: {}", finalized_request.url);
-            let request = finalized_request.url.clone().into_client_request().unwrap();
-
-            let ws_stream = connect_async(request);
-            let ws_stream = match timeout(Duration::from_secs(2), ws_stream).await {
-                Ok(ws_stream) => Ok(ws_stream),
-                Err(_) => {
-                    let data = EntityResponse::Info("Connection timeout".to_string());
-                    let _ = response_sender.send(data);
-                    context.request_repaint();
-                    Err(())
-                }
+            let settings = &finalized_request.settings;
+            let connect_timeout = if settings.request_timeout_ms > 0 {
+                Duration::from_millis(settings.request_timeout_ms as u64)
+            } else {
+                Duration::from_secs(2)
             };
-            if ws_stream.is_err() {
-                return;
-            }
-            let ws_stream = ws_stream.unwrap();
+            let total_attempts = settings.reconnect_attempts.saturating_add(1);
 
-            match ws_stream {
-                Ok((ws_stream, _)) => {
-                    // println!("connected");
+            // Connect, retrying on timeout/error up to `reconnect_attempts` times.
+            let mut connected = None;
+            for attempt in 0..total_attempts {
+                let request = match finalized_request.url.clone().into_client_request() {
+                    Ok(request) => request,
+                    Err(err) => {
+                        let _ = response_sender
+                            .send(EntityResponse::Info(format!("Invalid URL: {err}")));
+                        context.request_repaint();
+                        return;
+                    }
+                };
+
+                match timeout(connect_timeout, connect_async(request)).await {
+                    Ok(Ok((stream, _))) => {
+                        connected = Some(stream);
+                        break;
+                    }
+                    Ok(Err(err)) => {
+                        if attempt + 1 >= total_attempts {
+                            let _ = response_sender.send(EntityResponse::Info(err.to_string()));
+                            context.request_repaint();
+                            return;
+                        }
+                    }
+                    Err(_) => {
+                        if attempt + 1 >= total_attempts {
+                            let _ = response_sender
+                                .send(EntityResponse::Info("Connection timeout".to_string()));
+                            context.request_repaint();
+                            return;
+                        }
+                    }
+                }
+
+                tokio::time::sleep(Duration::from_millis(settings.reconnect_timeout_ms as u64))
+                    .await;
+            }
+
+            let Some(ws_stream) = connected else {
+                return;
+            };
+
+            {
                     let (mut sender, mut receiver) = ws_stream.split();
 
                     let start_time = Arc::new(Mutex::new(Local::now()));
@@ -221,11 +252,6 @@ async fn request_executor(
                             }
                         };
                     }
-                }
-                Err(err) => {
-                    let _ = response_sender.send(EntityResponse::Info(err.to_string()));
-                    context.request_repaint();
-                }
             }
         }
     } }

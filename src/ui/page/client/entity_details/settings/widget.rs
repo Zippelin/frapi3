@@ -3,14 +3,16 @@ use egui::{
     FontSelection, Frame, Grid, Layout, Margin, Panel, Pos2, Rect, Response, RichText, Sense,
     Separator, Shape, Stroke, TextEdit, Ui, UiBuilder, vec2,
 };
-use egui::{Label, ScrollArea};
+use egui::ScrollArea;
 
+use crate::state::client::settings::HttpVersion;
 use crate::state::client::websocket::WebsocketEntityData;
 use crate::ui::page::client::entity_details::settings::widget::builder::{
-    build_bool_switch, build_delete_button, build_sender, build_textedit_medium,
+    build_bool_switch, build_delete_button, build_sender, build_settings_label,
+    build_settings_toggle_button, build_textedit_medium,
 };
 use crate::ui::page::client::entity_details::settings::widget::style::{
-    setup_bool_switch, setup_message_item_button_style,
+    setup_bool_switch, setup_message_item_button_style, setup_ws_add_button,
 };
 use crate::{
     state::{
@@ -29,6 +31,7 @@ use crate::{
                 builder::{
                     build_breadcrumb_item, build_formatter, build_header_label,
                     build_header_row_add, build_header_row_delete, build_header_textedit,
+                    build_ws_add_button,
                     build_settings_selector_body_button, build_settings_selector_button,
                     build_textedit_settings_body_multiline,
                 },
@@ -797,10 +800,37 @@ pub fn draw_request_settings(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    let _ = actions;
-    let _ = theme;
-    let _ = entity;
-    ui.add(Label::new("Settings tab. To be developed"));
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let settings = &mut entity.settings;
+            draw_settings_toggle_row("Use cookies", &mut settings.use_cookies, ui, theme, actions);
+            draw_settings_combo_row("HTTP version", &mut settings.http_version, ui, theme, actions);
+            draw_settings_number_row(
+                "Reconnect attempts",
+                &mut settings.reconnect_attempts,
+                0..=100,
+                ui,
+                theme,
+                actions,
+            );
+            draw_settings_number_row(
+                "Reconnect timeout, ms",
+                &mut settings.reconnect_timeout_ms,
+                0..=600_000,
+                ui,
+                theme,
+                actions,
+            );
+            draw_settings_number_row(
+                "Request timeout, ms",
+                &mut settings.request_timeout_ms,
+                0..=600_000,
+                ui,
+                theme,
+                actions,
+            );
+        });
 }
 
 pub fn draw_websocket_settings(
@@ -809,10 +839,153 @@ pub fn draw_websocket_settings(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    let _ = actions;
-    let _ = theme;
-    let _ = entity;
-    ui.add(Label::new("Settings tab. To be developed"));
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let settings = &mut entity.settings;
+            draw_settings_number_row(
+                "Reconnect attempts",
+                &mut settings.reconnect_attempts,
+                0..=100,
+                ui,
+                theme,
+                actions,
+            );
+            draw_settings_number_row(
+                "Reconnect timeout, ms",
+                &mut settings.reconnect_timeout_ms,
+                0..=600_000,
+                ui,
+                theme,
+                actions,
+            );
+            draw_settings_number_row(
+                "Request timeout, ms",
+                &mut settings.request_timeout_ms,
+                0..=600_000,
+                ui,
+                theme,
+                actions,
+            );
+        });
+}
+
+/// Mark the selected entity as changed (draft differs from original).
+fn mark_settings_changed(actions: &mut Vec<FrapiAction>) {
+    if !actions.contains(&FrapiAction::SelectedAsChanged) {
+        actions.push(FrapiAction::SelectedAsChanged);
+    }
+}
+
+/// Lay out one settings row: a plain label on the left, its widget aligned to
+/// the right edge (values form their own right-aligned column).
+fn settings_row(ui: &mut Ui, theme: &FrapiTheme, label: &str, widget: impl FnOnce(&mut Ui)) {
+    // Leave roughly a third of the width empty on the right instead of docking
+    // the value column against the edge.
+    let right_gap = ui.available_width() / 3.;
+    ui.horizontal(|ui| {
+        ui.add_space(2.);
+        ui.add(build_settings_label(label, theme));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(right_gap);
+            widget(ui);
+        });
+    });
+    ui.add_space(8.);
+}
+
+/// One label + numeric text-input row, styled like the auth-settings fields.
+///
+/// The `u32` value is edited through a string buffer kept in egui memory so the
+/// field can be cleared/retyped; while unfocused the buffer resyncs to the
+/// (clamped) value.
+fn draw_settings_number_row(
+    label: &str,
+    value: &mut u32,
+    range: std::ops::RangeInclusive<u32>,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    settings_row(ui, theme, label, |ui| {
+        let id = ui.make_persistent_id(("settings-number", label));
+        let mut buffer: String = ui
+            .data(|d| d.get_temp(id))
+            .unwrap_or_else(|| value.to_string());
+
+        let response = ui.add_sized(vec2(140., 34.), build_textedit(&mut buffer, theme, None));
+
+        if response.changed()
+            && let Ok(parsed) = buffer.trim().parse::<u32>()
+        {
+            let clamped = parsed.clamp(*range.start(), *range.end());
+            if *value != clamped {
+                *value = clamped;
+                mark_settings_changed(actions);
+            }
+        }
+
+        // While the field isn't being edited, mirror the (clamped) value.
+        if !response.has_focus() {
+            buffer = value.to_string();
+        }
+        ui.data_mut(|d| d.insert_temp(id, buffer));
+    });
+}
+
+/// One label + toggle-button row.
+fn draw_settings_toggle_row(
+    label: &str,
+    value: &mut bool,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    settings_row(ui, theme, label, |ui| {
+        if ui.add(build_settings_toggle_button(*value, theme)).clicked() {
+            *value = !*value;
+            mark_settings_changed(actions);
+        }
+    });
+}
+
+/// One label + HTTP-version dropdown row.
+fn draw_settings_combo_row(
+    label: &str,
+    value: &mut HttpVersion,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+    actions: &mut Vec<FrapiAction>,
+) {
+    settings_row(ui, theme, label, |ui| {
+        if draw_http_version_combo(value, ui, theme) {
+            mark_settings_changed(actions);
+        }
+    });
+}
+
+/// HTTP-version dropdown; returns `true` if the value changed.
+fn draw_http_version_combo(value: &mut HttpVersion, ui: &mut Ui, theme: &FrapiTheme) -> bool {
+    setup_drop_down(ui, theme);
+    let before = value.to_string();
+    ComboBox::from_id_salt("request-settings-http-version")
+        .selected_text(
+            RichText::new(value.to_string())
+                .color(theme.style().color().text().primary())
+                .size(12.)
+                .family(FontFamily::Name(
+                    theme.style().font().jb_mono_regular().into(),
+                )),
+        )
+        .width(140.)
+        .popup_style(setup_drop_down_popup(theme))
+        .show_ui(ui, |ui| {
+            for variant in [HttpVersion::Auto, HttpVersion::Http1, HttpVersion::Http2] {
+                let label = RichText::new(variant.to_string());
+                ui.selectable_value(value, variant, label);
+            }
+        });
+    before != value.to_string()
 }
 
 pub fn draw_form_data_settings_body(
@@ -1038,13 +1211,24 @@ pub fn draw_ws_body(
                 .corner_radius(corner)
                 .inner_margin(Margin::same(5))
                 .show(ui, |ui| {
-                    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
+                    ui.set_height(30.);
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.set_height(30.);
                         ui.add_sized(
                             vec2(50., 30.),
                             build_header_label("Variants:".to_uppercase(), theme),
                         );
 
-                        ui.add_space(ui.available_width());
+                        // Push the add button to the right edge of the row.
+                        ui.add_space((ui.available_width() - 26.).max(0.));
+
+                        setup_ws_add_button(ui, theme);
+                        if ui
+                            .add_sized(vec2(26., 26.), build_ws_add_button(theme))
+                            .clicked()
+                        {
+                            actions.push(FrapiAction::AddWSMessage);
+                        }
                     });
                 });
             ScrollArea::vertical()
@@ -1121,12 +1305,14 @@ fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui,
             .layout(Layout::left_to_right(Align::Center)),
     );
 
+    // Every item gets a fill distinct from the container background; selected
+    // and hovered states are lifted further.
     let bg_color = if is_selected {
         theme.style().color().panel().overlay()
     } else if is_hovered {
-        theme.style().color().panel().overlay()
+        theme.style().color().panel().hover()
     } else {
-        Color32::TRANSPARENT
+        theme.style().color().panel().elevated()
     };
 
     let stroke = if is_selected {
@@ -1135,9 +1321,9 @@ fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui,
         Stroke::NONE
     };
 
-    ui.painter().rect_filled(rect, 1.0, bg_color);
+    ui.painter().rect_filled(rect, 4.0, bg_color);
     ui.painter()
-        .rect_stroke(rect, 1.0, stroke, egui::StrokeKind::Middle);
+        .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Middle);
     (child_ui, is_hovered)
 }
 

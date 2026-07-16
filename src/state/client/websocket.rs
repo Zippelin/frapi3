@@ -1,9 +1,16 @@
-#[derive(Clone, Debug)]
+use serde::{Deserialize, Serialize};
+
+use crate::state::client::settings::WebsocketSettings;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct WebsocketEntityData {
     pub name: String,
     pub url: String,
     pub headers: Vec<(bool, String, String)>,
+    pub settings: WebsocketSettings,
     /// Temp field, not for saving
+    #[serde(skip)]
     pub headers_new_line: (String, String),
     pub messages: Vec<WebsocketMessage>,
 }
@@ -14,6 +21,7 @@ impl Default for WebsocketEntityData {
             name: "New Websocket".into(),
             url: Default::default(),
             headers: Default::default(),
+            settings: Default::default(),
             headers_new_line: Default::default(),
             messages: vec![WebsocketMessage::default()],
         }
@@ -21,7 +29,7 @@ impl Default for WebsocketEntityData {
 }
 
 #[derive(Clone, Debug)]
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct WebsocketMessage {
     name: String,
     data: String,

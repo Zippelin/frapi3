@@ -4,7 +4,7 @@ use eframe::{App, CreationContext, Frame, NativeOptions, run_native};
 use egui::{FontData, FontDefinitions, FontFamily, ViewportBuilder};
 
 use crate::{
-    state::FrapiState,
+    state::{FrapiState, persistence},
     ui::{FrapiUI, theme::FrapiFont},
 };
 
@@ -17,10 +17,10 @@ pub struct Frapi {
 }
 
 impl Frapi {
-    /// Load application settings, convert to States
-    fn new() -> Self {
+    /// Build the application from an on-disk config (entity tree + window).
+    fn new(config: &persistence::FrapiConfig) -> Self {
         Self {
-            ui: FrapiUI::new(FrapiState::new()),
+            ui: FrapiUI::new(FrapiState::from_config(config)),
         }
     }
 
@@ -44,10 +44,10 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.syne_extrabold().into()),
-            // Syne has no Cyrillic — fall back to JetBrains Mono for those glyphs.
+            // Syne has no Cyrillic — fall back to Noto Sans for those glyphs.
             vec![
                 "Syne-ExtraBold".to_owned(),
-                "JetBrainsMono-Regular.ttf".to_owned(),
+                "NotoSans-Regular".to_owned(),
             ],
         );
 
@@ -62,7 +62,7 @@ impl Frapi {
             FontFamily::Name(frapi_fonts.syne_bold().into()),
             vec![
                 "Syne-Bold".to_owned(),
-                "JetBrainsMono-Regular.ttf".to_owned(),
+                "NotoSans-Regular".to_owned(),
             ],
         );
 
@@ -75,10 +75,10 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.dm_sans_extrabold().into()),
-            // DM Sans (bundled) has no Cyrillic — fall back to JetBrains Mono.
+            // DM Sans (bundled) has no Cyrillic — fall back to Noto Sans.
             vec![
                 "DMSans-ExtraBold".to_owned(),
-                "JetBrainsMono-Regular.ttf".to_owned(),
+                "NotoSans-Regular".to_owned(),
             ],
         );
 
@@ -93,20 +93,31 @@ impl Frapi {
             FontFamily::Name(frapi_fonts.dm_sans_regular().into()),
             vec![
                 "DMSans-Regular".to_owned(),
-                "JetBrainsMono-Regular.ttf".to_owned(),
+                "NotoSans-Regular".to_owned(),
             ],
+        );
+
+        fonts.font_data.insert(
+            "NotoSans-Regular".into(),
+            Arc::new(FontData::from_static(include_bytes!(
+                "../assets/fonts/noto_sans/NotoSans-Regular.ttf"
+            ))),
         );
 
         fonts.font_data.insert(
             "NotoSansSymbols-Regular".into(),
             Arc::new(FontData::from_static(include_bytes!(
-                "../assets/fonts/noto_sans_symbols/NotoSansSymbols-Regular.ttf"
+                "../assets/fonts/noto_sans/NotoSansSymbols-Regular.ttf"
             ))),
         );
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.noto_sans_regular().into()),
-            vec!["NotoSansSymbols-Regular".to_owned()],
+            // Symbols first (icons), then the regular Noto for any text glyphs.
+            vec![
+                "NotoSansSymbols-Regular".to_owned(),
+                "NotoSans-Regular".to_owned(),
+            ],
         );
 
         fonts.font_data.insert(
@@ -137,10 +148,16 @@ impl Frapi {
     }
 
     pub fn run() {
-        let frapi_app = Self::new();
-        let viewport = ViewportBuilder::default()
-            .with_inner_size([1024.0, 600.])
+        let config = persistence::load();
+        let window = config.window.clone();
+        let frapi_app = Self::new(&config);
+        let mut viewport = ViewportBuilder::default()
+            .with_inner_size([window.width, window.height])
             .with_min_inner_size([1024.0, 600.]);
+        // Restore the saved on-screen position, when we have one.
+        if let (Some(x), Some(y)) = (window.x, window.y) {
+            viewport = viewport.with_position([x, y]);
+        }
 
         let options = NativeOptions {
             viewport,
@@ -159,6 +176,12 @@ impl App for Frapi {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame) {
         let _ = frame;
         self.ui.update(ui);
+    }
+
+    // Persist window geometry on every exit path, including Cmd+Q, which
+    // bypasses the window `CloseRequested` event on macOS.
+    fn on_exit(&mut self) {
+        self.ui.on_exit();
     }
 }
 

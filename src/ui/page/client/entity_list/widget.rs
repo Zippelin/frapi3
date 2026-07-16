@@ -38,12 +38,18 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
         .map(|root| root.children().to_vec())
         .unwrap_or_default();
 
-    ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
-        ui.add(build_header_label("Requests".to_uppercase(), theme));
-        ui.add_space(ui.available_width() - 20.);
-        setup_request_add_style(ui, theme);
-        draw_request_add(ui, state, theme);
-    });
+    // Fixed-height row so it doesn't stretch inside the scroll area; items are
+    // centered vertically within it.
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), 20.),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.add(build_header_label("Requests".to_uppercase(), theme));
+            ui.add_space(ui.available_width() - 20.);
+            setup_request_add_style(ui, theme);
+            draw_request_add(ui, state, theme);
+        },
+    );
     ui.add_space(10.);
 
     setup_textedit_search_style(ui, theme);
@@ -466,6 +472,8 @@ fn draw_entity_websocket(
 }
 
 pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiTheme) {
+    // Zero padding so the "+" is centered in the full 20x20 box (size unchanged).
+    ui.style_mut().spacing.button_padding = vec2(0., 0.);
     let add_button_response = ui.add_sized(vec2(20., 20.), Button::new("+"));
 
     let popup_id = ui.make_persistent_id("add-entity");

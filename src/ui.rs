@@ -1,14 +1,15 @@
-use egui::{Ui};
+use egui::{Key, Ui, ViewportCommand};
 
 use crate::{
     state::{FrapiState, theme::SelectedTheme},
     ui::{
         menu::PagesMenu,
-        page::{client::ClientPage, settings::FrapiSettings},
+        page::{client::ClientPage, server::ServerPage, settings::FrapiSettings},
         theme::FrapiTheme,
     },
 };
 
+mod close_dialog;
 mod menu;
 pub mod page;
 pub mod theme;
@@ -18,6 +19,7 @@ pub struct FrapiUI {
     theme: FrapiTheme,
     pages_menu: PagesMenu,
     client_page: ClientPage,
+    server_page: ServerPage,
     settings_page: FrapiSettings,
 }
 
@@ -27,6 +29,7 @@ impl FrapiUI {
             state,
             pages_menu: PagesMenu::new(),
             client_page: ClientPage::new(),
+            server_page: ServerPage::new(),
             settings_page: FrapiSettings::new(),
             theme: FrapiTheme::dark(),
         }
@@ -34,6 +37,15 @@ impl FrapiUI {
 
     pub fn update(&mut self, ui: &mut Ui) {
         self.setup_theme();
+
+        // Track window size and intercept close requests before drawing.
+        self.handle_window_and_close(ui);
+
+        // Keyboard shortcuts (Cmd+S / Ctrl+S to save).
+        self.handle_shortcuts(ui);
+
+        // Drain running server workers' events (client lists, logs).
+        self.state.poll_servers();
 
         self.pages_menu.update(ui, &mut self.state, &self.theme);
 
@@ -43,9 +55,7 @@ impl FrapiUI {
                     .update(ui, &mut self.state, &mut self.theme)
             }
             page::FrapiPages::Server => {
-                ui.centered_and_justified(|ui| {
-                    ui.label("Server page — coming soon");
-                });
+                self.server_page.update(ui, &mut self.state, &self.theme)
             }
             page::FrapiPages::Settings => {
                 self.settings_page.update(ui, &mut self.state, &self.theme)
@@ -53,6 +63,66 @@ impl FrapiUI {
         }
 
         self.state.process_actions(ui);
+
+        // The unsaved-changes prompt is drawn on top of everything.
+        self.draw_close_dialog(ui);
+    }
+
+    /// Remember the live window size and, when the OS requests a close,
+    /// either persist and exit or open the unsaved-changes dialog.
+    /// Global keyboard shortcuts. Cmd+S (macOS) or Ctrl+S saves the current
+    /// changes to disk, mirroring the Save button.
+    fn handle_shortcuts(&mut self, ui: &mut Ui) {
+        let save_pressed = ui.ctx().input_mut(|i| {
+            i.consume_key(egui::Modifiers::COMMAND, Key::S)
+                || i.consume_key(egui::Modifiers::CTRL, Key::S)
+        });
+        if save_pressed {
+            self.state.action_save_selected();
+        }
+    }
+
+    /// Called on shutdown via any exit path (window close button, Cmd+Q, OS
+    /// quit). Persists the last known window geometry, which the per-frame
+    /// tracking has kept up to date.
+    pub fn on_exit(&mut self) {
+        self.state.save_window_only();
+    }
+
+    fn handle_window_and_close(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx();
+
+        // Capture current geometry. `inner_rect` can be `None` for the root
+        // window, so fall back to `screen_rect` for the size. Position comes
+        // from the outer rect (includes decorations) when available.
+        let (inner, outer) = ctx.input(|i| {
+            let vp = i.viewport();
+            (vp.inner_rect, vp.outer_rect)
+        });
+        let size = inner
+            .map(|rect| rect.size())
+            .unwrap_or_else(|| ctx.content_rect().size());
+        let pos = outer.or(inner).map(|rect| (rect.min.x, rect.min.y));
+        self.state.set_window_geometry(size.x, size.y, pos);
+
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if self.state.is_close_confirmed() {
+                // We already asked the user; let this close go through.
+                return;
+            }
+            // Window geometry is always persisted on close, independent of the
+            // unsaved-changes dialog.
+            self.state.save_window_only();
+            if self.state.has_unsaved_changes() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.state.open_close_dialog();
+            }
+        }
+    }
+
+    /// Modal prompt shown when closing with unsaved changes.
+    fn draw_close_dialog(&mut self, ui: &mut Ui) {
+        close_dialog::draw(ui, &mut self.state, &self.theme);
     }
 
     fn setup_theme(&mut self) {

@@ -1,6 +1,11 @@
 use std::fmt::Display;
 
-#[derive(Clone, Debug)]
+use serde::{Deserialize, Serialize};
+
+use crate::state::client::settings::RequestSettings;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RequestEntityData {
     pub name: String,
     pub url: String,
@@ -8,7 +13,9 @@ pub struct RequestEntityData {
     pub authentication: Authentication,
     pub headers: Vec<(bool, String, String)>,
     pub body: RequestBody,
+    pub settings: RequestSettings,
     /// Temp field, not for storing
+    #[serde(skip)]
     pub headers_new_line: (String, String),
 }
 
@@ -21,12 +28,13 @@ impl Default for RequestEntityData {
             authentication: Default::default(),
             headers: Default::default(),
             body: Default::default(),
+            settings: Default::default(),
             headers_new_line: Default::default(),
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub enum Method {
     #[default]
     Get,
@@ -60,7 +68,7 @@ impl From<Method> for reqwest::Method {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub enum Authentication {
     #[default]
     None,
@@ -101,7 +109,8 @@ impl Display for Authentication {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RequestBody {
     pub raw: String,
     pub json: String,
@@ -109,6 +118,7 @@ pub struct RequestBody {
     pub html: String,
     pub form_data: Vec<(String, String)>,
     /// Temp value for new data in FormData
+    #[serde(skip)]
     pub form_data_new_value: (String, String),
 }
 

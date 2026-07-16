@@ -1,7 +1,8 @@
 use chrono::Local;
 
-use crate::state::client::{
-    NodeId, SelectedRequestEntitySettings, SelectedRequestEntitySettingsBody,
+use crate::state::{
+    client::{NodeId, SelectedRequestEntitySettings, SelectedRequestEntitySettingsBody},
+    server::{ServerTab, entity::ServerKind, list::ServerId},
 };
 
 /// All available actions for be executed after UI redraw
@@ -40,6 +41,31 @@ pub enum FrapiAction {
     DeleteRequestFormBodyRow(usize),
     SelectWSMessage(usize),
     DeleteWSMessage(usize),
+    AddWSMessage,
+    // --- Servers ---
+    SelectServer(ServerKind, ServerId),
+    AddServer(ServerKind),
+    ToggleServerFilterEnabled(ServerKind),
+    ToggleServerFilterDisabled(ServerKind),
+    SwitchServerTab(ServerTab),
+    /// Selected server's editable data changed.
+    ServerChanged,
+    StartServer,
+    StopServer,
+    // HTTP URL groups + conditions.
+    AddUrlGroup,
+    DeleteUrlGroup(usize),
+    AddCondition(usize),
+    DeleteCondition(usize, usize),
+    // WebSocket body conditions.
+    AddWsCondition,
+    DeleteWsCondition(usize),
+    // Response datasets.
+    AddResponseDataset,
+    DeleteResponseDataset(usize),
+    SelectResponseDataset(usize),
+    AddResponseHeader,
+    DeleteResponseHeader(usize),
 }
 
 #[derive(PartialEq, Clone, Debug, Eq, Hash)]

@@ -18,8 +18,8 @@ use crate::{
 
 mod entity_details;
 mod entity_list;
-mod entity_log;
-mod widget;
+pub mod entity_log;
+pub mod widget;
 
 pub struct ClientPage {
     entity_list: EntityList,

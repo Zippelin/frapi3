@@ -1,5 +1,6 @@
 use crate::state::client::{
     request::{Authentication, Method, RequestEntityData},
+    settings::{HttpVersion, RequestSettings},
     websocket::WebsocketEntityData,
 };
 
@@ -132,6 +133,7 @@ pub struct FinalizedRequest {
     pub authentication: Authentication,
     pub headers: Vec<(String, String)>,
     pub body: FinalizedRequestBody,
+    pub settings: RequestSettings,
 }
 
 impl FinalizedRequest {
@@ -176,6 +178,15 @@ impl FinalizedRequest {
                 .map(|(_, key, value)| (key.clone(), value.clone()))
                 .collect(),
             body: FinalizedRequestBody::Raw(value.messages[message_idx].data().clone()),
+            // Map WS settings onto the shared request-settings carrier (only the
+            // reconnect/timeout trio is meaningful for websockets).
+            settings: RequestSettings {
+                use_cookies: false,
+                http_version: HttpVersion::Auto,
+                reconnect_attempts: value.settings.reconnect_attempts,
+                reconnect_timeout_ms: value.settings.reconnect_timeout_ms,
+                request_timeout_ms: value.settings.request_timeout_ms,
+            },
         }
     }
 }
@@ -193,6 +204,7 @@ impl From<RequestEntityData> for FinalizedRequest {
                 .map(|el| (el.1.clone(), el.2.clone()))
                 .collect(),
             body: FinalizedRequestBody::Raw("".into()),
+            settings: value.settings.clone(),
         }
     }
 }

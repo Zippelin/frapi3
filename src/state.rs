@@ -8,8 +8,10 @@ use crate::{
         actions::{DebugLevel, DebugMessage, FrapiAction},
         client::{
             ClientState, Entity, FolderEntityData, NodeId, SelectedRequestEntitySettings,
-            request::RequestEntityData, websocket::WebsocketEntityData,
+            request::RequestEntityData,
+            websocket::{WebsocketEntityData, WebsocketMessage},
         },
+        persistence::{FrapiConfig, PersistedServers, WindowConfig},
         server::ServerState,
         theme::SelectedTheme,
     },
@@ -20,6 +22,7 @@ pub mod actions;
 pub mod client;
 pub mod color;
 pub mod icon;
+pub mod persistence;
 pub mod server;
 pub mod theme;
 
@@ -31,6 +34,14 @@ pub struct FrapiState {
     log: Vec<(DebugLevel, DebugMessage)>,
     entity_filter: String,
     log_filter: HashSet<DebugLevel>,
+    /// Last known window size, persisted to disk on save/close.
+    window: WindowConfig,
+    /// Structural changes (add/delete/move) not yet written to disk.
+    is_dirty: bool,
+    /// The unsaved-changes confirmation dialog is currently shown.
+    close_dialog_open: bool,
+    /// User confirmed closing; let the next close request through.
+    close_confirmed: bool,
 }
 
 impl Default for FrapiState {
@@ -54,7 +65,27 @@ impl FrapiState {
             log: vec![],
             entity_filter: "".into(),
             log_filter,
+            window: WindowConfig::default(),
+            is_dirty: false,
+            close_dialog_open: false,
+            close_confirmed: false,
         }
+    }
+
+    /// Build initial state from an on-disk config: load the entity tree and
+    /// restore the persisted window size. Freshly loaded data is not dirty.
+    pub fn from_config(config: &FrapiConfig) -> Self {
+        let mut state = Self::new();
+        state
+            .data_mut()
+            .client_mut()
+            .replace_tree(config.into_tree());
+        *state.data_mut().server_mut() = server::ServerState::from_persisted(
+            config.servers.http.clone(),
+            config.servers.ws.clone(),
+        );
+        state.window = config.window.clone();
+        state
     }
 
     pub fn select_page(&mut self, value: FrapiPages) {
@@ -145,6 +176,164 @@ impl FrapiState {
         self.actions.extend(actions);
     }
 
+    /// Mark that data changed and is not yet written to disk.
+    pub fn mark_dirty(&mut self) {
+        self.is_dirty = true;
+    }
+
+    /// Drain running server workers' events each frame: update connected-client
+    /// lists and write server activity to the log.
+    pub fn poll_servers(&mut self) {
+        let events = self.data_mut().server_mut().drain_worker_events();
+        for (kind, id, event) in events {
+            match event {
+                server::worker::ServerEvent::Started => {}
+                server::worker::ServerEvent::Error(msg) => {
+                    if let Some(entity) = self.data_mut().server_mut().list_mut(kind).get_mut(id) {
+                        entity.set_running(false);
+                        entity.clear_clients();
+                    }
+                    self.data_mut().server_mut().remove_worker(kind, id);
+                    self.log.push((
+                        DebugLevel::Error,
+                        DebugMessage::new(format!("Server error: {msg}").as_str()),
+                    ));
+                }
+                server::worker::ServerEvent::Request { info, matched } => {
+                    let name = matched.unwrap_or_else(|| "—".to_string());
+                    self.log.push((
+                        DebugLevel::Success,
+                        DebugMessage::new(format!("{info} → {name}").as_str()),
+                    ));
+                }
+                server::worker::ServerEvent::ClientConnected(addr) => {
+                    if let Some(entity) = self.data_mut().server_mut().list_mut(kind).get_mut(id) {
+                        entity.push_client(addr.clone());
+                    }
+                    self.log.push((
+                        DebugLevel::Info,
+                        DebugMessage::new(format!("Client connected: {addr}").as_str()),
+                    ));
+                }
+                server::worker::ServerEvent::ClientDisconnected(addr) => {
+                    if let Some(entity) = self.data_mut().server_mut().list_mut(kind).get_mut(id) {
+                        entity.remove_client(&addr);
+                    }
+                    self.log.push((
+                        DebugLevel::Info,
+                        DebugMessage::new(format!("Client disconnected: {addr}").as_str()),
+                    ));
+                }
+            }
+        }
+    }
+
+    /// Apply an edit to the selected server's draft data, marking it changed.
+    fn edit_selected_server(
+        &mut self,
+        edit: impl FnOnce(&mut crate::state::server::entity::ServerData),
+    ) {
+        if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+            entity.begin_edit();
+            if let Some(data) = entity.editable_mut().draft_mut() {
+                edit(data);
+            }
+            entity.as_changed();
+        }
+        self.mark_dirty();
+    }
+
+    /// Apply an edit to the currently selected server's currently selected
+    /// response dataset (draft), marking the server changed.
+    fn edit_selected_response(
+        &mut self,
+        edit: impl FnOnce(&mut crate::state::server::response::ResponseDataset),
+    ) {
+        let idx = self.data().server().selected_response_idx();
+        if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+            entity.begin_edit();
+            if let Some(data) = entity.editable_mut().draft_mut()
+                && let Some(dataset) = data.responses.get_mut(idx)
+            {
+                edit(dataset);
+            }
+            entity.as_changed();
+        }
+        self.mark_dirty();
+    }
+
+    /// True if there is anything (structural changes or uncommitted drafts)
+    /// worth prompting the user about before closing.
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.is_dirty
+            || self.data().client().tree().any_changed()
+            || self.data().server().any_changed()
+    }
+
+    /// Remember the current window geometry (updated every frame from the
+    /// viewport). Position is only overwritten when the platform reports it.
+    pub fn set_window_geometry(&mut self, width: f32, height: f32, pos: Option<(f32, f32)>) {
+        self.window.width = width;
+        self.window.height = height;
+        if let Some((x, y)) = pos {
+            self.window.x = Some(x);
+            self.window.y = Some(y);
+        }
+    }
+
+    /// Persist the whole tree and window size to `settings.json`.
+    pub fn save_to_file(&mut self) {
+        let mut config =
+            FrapiConfig::from_tree(self.data().client().tree(), self.window.clone());
+        let (http, ws) = self.data().server().export();
+        config.servers = PersistedServers { http, ws };
+        match persistence::save(&config) {
+            Ok(_) => {
+                self.is_dirty = false;
+                self.log.push((
+                    DebugLevel::Success,
+                    DebugMessage::new("Saved to settings.json"),
+                ));
+            }
+            Err(err) => {
+                self.log.push((
+                    DebugLevel::Error,
+                    DebugMessage::new(format!("Save failed: {err}").as_str()),
+                ));
+            }
+        }
+    }
+
+    /// Persist only the window size, keeping the on-disk tree untouched.
+    /// Used when the user closes with "Don't save".
+    pub fn save_window_only(&mut self) {
+        let mut config = persistence::load();
+        config.window = self.window.clone();
+        let _ = persistence::save(&config);
+    }
+
+    pub fn is_close_dialog_open(&self) -> bool {
+        self.close_dialog_open
+    }
+
+    pub fn open_close_dialog(&mut self) {
+        self.close_dialog_open = true;
+    }
+
+    pub fn cancel_close_dialog(&mut self) {
+        self.close_dialog_open = false;
+    }
+
+    pub fn is_close_confirmed(&self) -> bool {
+        self.close_confirmed
+    }
+
+    /// User accepted closing: hide the dialog and allow the next close request.
+    pub fn confirm_close(&mut self) {
+        self.close_dialog_open = false;
+        self.close_confirmed = true;
+    }
+
     pub fn log(&self) -> &Vec<(DebugLevel, DebugMessage)> {
         &self.log
     }
@@ -206,11 +395,20 @@ impl FrapiState {
                             entity.commit();
                             entity.as_unchanged();
                         }
+                        self.save_to_file();
                     }
-                    FrapiPages::Server => {}
+                    FrapiPages::Server => {
+                        if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+                            entity.commit();
+                            entity.as_unchanged();
+                        }
+                        self.save_to_file();
+                    }
                     FrapiPages::Settings => {}
                 },
-                FrapiAction::SaveAll => {}
+                FrapiAction::SaveAll => {
+                    self.save_to_file();
+                }
                 FrapiAction::CancelSelected => match self.selected_page {
                     FrapiPages::Client => {
                         self.data_mut().cancel_client_selected_changes();
@@ -232,6 +430,7 @@ impl FrapiState {
                         if let Some((_, node)) = result {
                             node.as_changed();
                         }
+                        self.mark_dirty();
                     }
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
@@ -436,10 +635,8 @@ impl FrapiState {
                     FrapiPages::Client => {
                         if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut() { entity.stop() }
                     }
-                    // TODO: redo for real server case.
-                    FrapiPages::Server => {
-                        if let Some((_, _)) = self.data_mut().server_mut().get_selected_entity() {}
-                    }
+                    // TODO(stage 5): stop the selected server's worker.
+                    FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
                 FrapiAction::AddClientRequest => {
@@ -535,8 +732,10 @@ impl FrapiState {
                 }
                 FrapiAction::ClearLogs => self.log_clear(),
                 FrapiAction::ToggleRightPanel => match self.selected_page {
-                    FrapiPages::Client => self.data_mut().client_mut().toggle_right_panel(),
-                    FrapiPages::Server => {}
+                    // Client and Server share the (global) log panel toggle.
+                    FrapiPages::Client | FrapiPages::Server => {
+                        self.data_mut().client_mut().toggle_right_panel()
+                    }
                     FrapiPages::Settings => {}
                 },
                 FrapiAction::AddRequestFormBodyRow => {
@@ -550,6 +749,7 @@ impl FrapiState {
                         ));
                         editable.body.form_data_new_value = ("".into(), "".into());
                     } }
+                    self.mark_dirty();
                 }
                 FrapiAction::DeleteRequestFormBodyRow(id) => {
                     let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
@@ -558,11 +758,30 @@ impl FrapiState {
                     && let Some(editable) = &mut editable_entity.draft_mut() {
                         editable.body.form_data.remove(id);
                     } }
+                    self.mark_dirty();
                 }
                 FrapiAction::SelectWSMessage(idx) => {
                     self.data_mut()
                         .client_mut()
                         .select_entity_ws_message_idx(idx);
+                }
+                FrapiAction::AddWSMessage => {
+                    let mut new_idx = 0;
+                    if let Some((_, entity)) = self.data_mut().client_mut().get_selected_entity_mut()
+                        && let client::EntityKind::Websocket(editable_entity) = &mut entity.kind
+                        && let Some(editable) = editable_entity.draft_mut()
+                    {
+                        editable
+                            .messages
+                            .push(WebsocketMessage::new("New message".into(), "".into()));
+                        new_idx = editable.messages.len().saturating_sub(1);
+                        entity.as_changed();
+                    }
+                    // Focus the freshly added message.
+                    self.data_mut()
+                        .client_mut()
+                        .select_entity_ws_message_idx(new_idx);
+                    self.mark_dirty();
                 }
                 FrapiAction::DeleteWSMessage(idx) => {
                     let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
@@ -578,6 +797,7 @@ impl FrapiState {
                             .client_mut()
                             .select_entity_ws_message_idx(new_selected as usize);
                     } }
+                    self.mark_dirty();
                 }
                 FrapiAction::SendSelectedWebsocketMessage => {
                     let selected_ws_message = *self
@@ -598,6 +818,153 @@ impl FrapiState {
                         FrapiPages::Server => {}
                         FrapiPages::Settings => {}
                     }
+                }
+                FrapiAction::SelectServer(kind, id) => {
+                    self.data_mut().server_mut().select(kind, id);
+                }
+                FrapiAction::AddServer(kind) => {
+                    self.data_mut().server_mut().add_server(kind);
+                    self.mark_dirty();
+                }
+                FrapiAction::ToggleServerFilterEnabled(kind) => {
+                    let filter = self.data_mut().server_mut().filter_mut(kind);
+                    filter.show_enabled = !filter.show_enabled;
+                }
+                FrapiAction::ToggleServerFilterDisabled(kind) => {
+                    let filter = self.data_mut().server_mut().filter_mut(kind);
+                    filter.show_disabled = !filter.show_disabled;
+                }
+                FrapiAction::SwitchServerTab(tab) => {
+                    self.data_mut().server_mut().select_tab(tab);
+                }
+                FrapiAction::ServerChanged => {
+                    if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+                        entity.as_changed();
+                    }
+                    self.mark_dirty();
+                }
+                FrapiAction::StartServer => {
+                    if let Some((kind, id)) = self.data().server().selected() {
+                        match self.data_mut().server_mut().start_server(kind, id, ctx) {
+                            Ok(()) => {
+                                let addr = self
+                                    .data()
+                                    .server()
+                                    .list(kind)
+                                    .get(id)
+                                    .map(|entity| entity.address())
+                                    .unwrap_or_default();
+                                self.log.push((
+                                    DebugLevel::Success,
+                                    DebugMessage::new(format!("Server started: {addr}").as_str()),
+                                ));
+                            }
+                            Err(msg) => {
+                                self.log
+                                    .push((DebugLevel::Warning, DebugMessage::new(msg.as_str())));
+                            }
+                        }
+                    }
+                }
+                FrapiAction::StopServer => {
+                    if let Some((kind, id)) = self.data().server().selected() {
+                        self.data_mut().server_mut().stop_server(kind, id);
+                        self.log
+                            .push((DebugLevel::Info, DebugMessage::new("Server stopped")));
+                    }
+                }
+                FrapiAction::AddUrlGroup => {
+                    self.edit_selected_server(|data| {
+                        data.url_groups.push(server::rule::UrlGroup::default());
+                    });
+                }
+                FrapiAction::DeleteUrlGroup(idx) => {
+                    self.edit_selected_server(|data| {
+                        if idx < data.url_groups.len() {
+                            data.url_groups.remove(idx);
+                        }
+                    });
+                }
+                FrapiAction::AddCondition(group) => {
+                    self.edit_selected_server(|data| {
+                        if let Some(url_group) = data.url_groups.get_mut(group) {
+                            url_group.conditions.push(server::rule::Condition::default());
+                        }
+                    });
+                }
+                FrapiAction::DeleteCondition(group, cond) => {
+                    self.edit_selected_server(|data| {
+                        if let Some(url_group) = data.url_groups.get_mut(group)
+                            && cond < url_group.conditions.len()
+                        {
+                            url_group.conditions.remove(cond);
+                        }
+                    });
+                }
+                FrapiAction::AddWsCondition => {
+                    self.edit_selected_server(|data| {
+                        data.ws_conditions.push(server::rule::Condition::body());
+                    });
+                }
+                FrapiAction::DeleteWsCondition(idx) => {
+                    self.edit_selected_server(|data| {
+                        if idx < data.ws_conditions.len() {
+                            data.ws_conditions.remove(idx);
+                        }
+                    });
+                }
+                FrapiAction::AddResponseDataset => {
+                    let mut new_idx = 0;
+                    if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+                        entity.begin_edit();
+                        if let Some(data) = entity.editable_mut().draft_mut() {
+                            data.responses
+                                .push(server::response::ResponseDataset::default());
+                            new_idx = data.responses.len().saturating_sub(1);
+                        }
+                        entity.as_changed();
+                    }
+                    self.data_mut()
+                        .server_mut()
+                        .select_response_idx(new_idx);
+                    self.mark_dirty();
+                }
+                FrapiAction::DeleteResponseDataset(idx) => {
+                    let mut new_sel = self.data().server().selected_response_idx();
+                    if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+                        entity.begin_edit();
+                        if let Some(data) = entity.editable_mut().draft_mut()
+                            && idx < data.responses.len()
+                        {
+                            data.responses.remove(idx);
+                            new_sel = new_sel.min(data.responses.len().saturating_sub(1));
+                        }
+                        entity.as_changed();
+                    }
+                    self.data_mut()
+                        .server_mut()
+                        .select_response_idx(new_sel);
+                    self.mark_dirty();
+                }
+                FrapiAction::SelectResponseDataset(idx) => {
+                    self.data_mut().server_mut().select_response_idx(idx);
+                }
+                FrapiAction::AddResponseHeader => {
+                    self.edit_selected_response(|dataset| {
+                        dataset.headers.push((
+                            true,
+                            dataset.headers_new_line.0.clone(),
+                            dataset.headers_new_line.1.clone(),
+                        ));
+                        dataset.headers_new_line = (String::new(), String::new());
+                    });
+                }
+                FrapiAction::DeleteResponseHeader(idx) => {
+                    self.edit_selected_response(|dataset| {
+                        if idx < dataset.headers.len() {
+                            dataset.headers.remove(idx);
+                        }
+                    });
                 }
             }
         }
@@ -647,10 +1014,9 @@ impl PageData {
     }
 
     pub fn cancel_server_selected_changes(&mut self) {
-        // TODO: add server cancel when Servers are ready
-        //    match &mut self.client_mut().get_selected_entity_mut(){
-        //     Some((_,entity)) => entity.kind.cancel(),
-        //     None => {},
-        //        }
+        if let Some(entity) = self.server_mut().get_selected_mut() {
+            entity.cancel();
+            entity.as_unchanged();
+        }
     }
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use egui::{
     Align, Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label,
-    Margin, Pos2, Rect, RichText, Stroke, TextBuffer, TextEdit, Ui,
+    Margin, Pos2, Rect, RichText, Stroke, TextBuffer, TextEdit, Ui, vec2,
 };
 
 use crate::{
@@ -237,6 +237,17 @@ pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
         .corner_radius(CornerRadius::ZERO)
 }
 
+/// Add ("+") button for the WS message variants header. No explicit fill so the
+/// hover `weak_bg_fill` from `setup_ws_add_button` shows through.
+pub fn build_ws_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
+    Button::new(
+        RichText::new("+")
+            .color(theme.style().color().accents().blue())
+            .size(15.),
+    )
+    .corner_radius(CornerRadius::same(6))
+}
+
 pub fn build_bool_switch<'a>(state: &'a mut bool, theme: &'a FrapiTheme) -> Checkbox<'a> {
     let _ = theme;
     Checkbox::without_text(state)
@@ -270,4 +281,45 @@ pub fn build_delete_button<'a>(
     )
     .fill(fill)
     .corner_radius(CornerRadius::same(4))
+}
+
+/// Plain (non-bold) muted label for a setting name — matches header-cell text.
+pub fn build_settings_label(text: &str, theme: &FrapiTheme) -> Label {
+    Label::new(
+        RichText::new(text)
+            .color(theme.style().color().text().muted())
+            .family(FontFamily::Name(
+                theme.style().font().dm_sans_regular().into(),
+            ))
+            .size(12.),
+    )
+    .selectable(false)
+}
+
+/// Toggle-like button that shows its on/off state (caller flips the value).
+pub fn build_settings_toggle_button<'a>(value: bool, theme: &'a FrapiTheme) -> Button<'a> {
+    let (label, fill, color) = if value {
+        (
+            "On",
+            theme.style().color().accents().blue_bg(),
+            theme.style().color().accents().blue(),
+        )
+    } else {
+        (
+            "Off",
+            theme.style().color().panel().overlay(),
+            theme.style().color().text().muted(),
+        )
+    };
+    Button::new(
+        RichText::new(label)
+            .color(color)
+            .family(FontFamily::Name(
+                theme.style().font().jb_mono_regular().into(),
+            ))
+            .size(12.),
+    )
+    .fill(fill)
+    .corner_radius(CornerRadius::same(6))
+    .min_size(vec2(64., 26.))
 }

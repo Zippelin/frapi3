@@ -195,3 +195,23 @@ pub fn setup_message_item_button_style(ui: &mut Ui) {
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
 }
+
+/// Transparent add ("+") button that fills on hover.
+pub fn setup_ws_add_button(ui: &mut Ui, theme: &FrapiTheme) {
+    let hover_fill = theme.style().color().panel().overlay();
+
+    let visuals = &mut ui.style_mut().visuals.widgets;
+    visuals.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    visuals.inactive.bg_stroke = Stroke::NONE;
+    visuals.inactive.corner_radius = CornerRadius::same(6);
+
+    visuals.hovered.weak_bg_fill = hover_fill;
+    visuals.hovered.bg_stroke = Stroke::NONE;
+    visuals.hovered.corner_radius = CornerRadius::same(6);
+    visuals.hovered.expansion = 0.;
+
+    visuals.active.weak_bg_fill = hover_fill;
+    visuals.active.bg_stroke = Stroke::NONE;
+    visuals.active.corner_radius = CornerRadius::same(6);
+    visuals.active.expansion = 0.;
+}

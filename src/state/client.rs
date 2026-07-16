@@ -1,10 +1,11 @@
 use egui::Context;
+use serde::{Deserialize, Serialize};
 use slotmap::{DefaultKey, SlotMap};
 
 use crate::state::{
     actions::{DebugLevel, DebugMessage, FrapiAction},
     client::{
-        request::{Authentication, Method, RequestBody, RequestEntityData},
+        request::RequestEntityData,
         response::{FinalizedRequest, ResponseEntityData},
         websocket::{WebsocketEntityData, WebsocketMessage},
         worker::EntityWorker,
@@ -13,6 +14,7 @@ use crate::state::{
 
 pub mod request;
 pub mod response;
+pub mod settings;
 pub mod websocket;
 mod worker;
 
@@ -35,9 +37,8 @@ impl Default for ClientState {
 
 impl ClientState {
     pub fn new() -> Self {
-        // TODO: remove mock data Tree::mock_data()
         Self {
-            tree: Tree::mock_data(),
+            tree: Tree::new(),
             selected_entity_key: None,
             selected_entity_settings: SelectedRequestEntitySettings::Headers,
             selected_entity_settings_body: SelectedRequestEntitySettingsBody::Raw,
@@ -64,6 +65,12 @@ impl ClientState {
 
     pub fn tree_mut(&mut self) -> &mut Tree {
         &mut self.tree
+    }
+
+    /// Replace the whole tree, e.g. with one loaded from disk on startup.
+    pub fn replace_tree(&mut self, tree: Tree) {
+        self.tree = tree;
+        self.selected_entity_key = None;
     }
 
     pub fn get_selected_entity_mut(&mut self) -> Option<(NodeId, &mut Entity)> {
@@ -151,11 +158,25 @@ impl Tree {
             FolderEntityData::new("root", "root"),
             None,
         ));
+        // The root is a structural container, never "unsaved".
+        if let Some(root_node) = nodes.get_mut(root) {
+            root_node.as_unchanged();
+        }
         Self { nodes, root }
     }
 
     pub fn root(&self) -> &NodeId {
         &self.root
+    }
+
+    /// True if any entity in the tree has uncommitted changes.
+    pub fn any_changed(&self) -> bool {
+        self.nodes.values().any(|entity| entity.is_changed())
+    }
+
+    /// Total number of nodes, including the root.
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
     }
 
     pub fn nodes_mut(&mut self) -> &mut SlotMap<NodeId, Entity> {
@@ -178,244 +199,6 @@ impl Tree {
             parent_node.children_mut().push(new_node_id);
         }
         new_node_id
-    }
-    fn mock_data() -> Self {
-        let mut tree = Self::new();
-
-        let html = r#"<!DOCTYPE html>
-<html>
-<body>
-
-<h1>My First Heading</h1>
-<p>My first paragraph.</p>
-
-</body>
-</html>"#
-            .to_string();
-
-        let mut headers1 = vec![];
-        headers1.push((true, "Token".into(), "iam_cool_token".into()));
-        headers1.push((false, "X-SomeHeader".into(), "important data".into()));
-        headers1.push((
-            true,
-            "X-SomeHeader--XX-data".into(),
-            "important data here to".into(),
-        ));
-        headers1.push((true, "time".into(), "<Datetime>".into()));
-
-        let data = RequestEntityData {
-            name: "yandex".into(),
-            url: "http://ya.ru".into(),
-            method: Method::Get,
-            authentication: Authentication::Bearer("token".into()),
-            headers: headers1,
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                "".into(),
-            ),
-        };
-
-        let req_01 = tree
-            .nodes
-            .insert(Entity::request(data, Some(tree.root)));
-
-        let mut headers2 = vec![];
-        headers2.push((true, "method".into(), "iGet".into()));
-        headers2.push((false, "browser".into(), "chrome".into()));
-        headers2.push((true, "time".into(), "<Datetime>".into()));
-
-        let data = RequestEntityData {
-            name: "mail".into(),
-            url: "mail.ru".into(),
-            method: Method::Post,
-            authentication: Authentication::Bearer("token".into()),
-            headers: headers2,
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_02 = tree
-            .nodes
-            .insert(Entity::request(data, Some(tree.root)));
-
-        tree.nodes[tree.root].children.push(req_01);
-        tree.nodes[tree.root].children.push(req_02);
-
-        let folder_01 = tree.nodes.insert(Entity::folder(
-            FolderEntityData::new("ai sites", "ai sites we can use"),
-            Some(tree.root),
-        ));
-
-        let mut headers3 = vec![];
-        headers3.push((true, "method".into(), "Post".into()));
-        headers3.push((true, "browser".into(), "firefox".into()));
-
-        let data = RequestEntityData {
-            name: "claude".into(),
-            url: "claude.ai".into(),
-            method: Method::Patch,
-            authentication: Authentication::Bearer("token".into()),
-            headers: headers3,
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_03 = tree
-            .nodes
-            .insert(Entity::request(data, Some(folder_01)));
-
-        let mut headers4 = vec![];
-        headers4.push((true, "important header".into(), "data here".into()));
-
-        let data = RequestEntityData {
-            name: "open ai".into(),
-            url: "openai.ai".into(),
-            method: Method::Get,
-            authentication: Authentication::Bearer("token".into()),
-            headers: headers4,
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_04 = tree
-            .nodes
-            .insert(Entity::request(data, Some(folder_01)));
-
-        let data = RequestEntityData {
-            name: "gpt5".into(),
-            url: "chatpgpt.ai".into(),
-            method: Method::Put,
-            authentication: Authentication::Bearer("token".into()),
-            headers: vec![],
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_05 = tree
-            .nodes
-            .insert(Entity::request(data, Some(folder_01)));
-
-        tree.nodes[tree.root].children.push(folder_01);
-        tree.nodes[folder_01].children.push(req_03);
-        tree.nodes[folder_01].children.push(req_04);
-        tree.nodes[folder_01].children.push(req_05);
-
-        let mut headers5 = vec![];
-        headers5.push((
-            true,
-            "install data".into(),
-            "CM autofill cmd support".into(),
-        ));
-
-        let data = RequestEntityData {
-            name: "yaplakal".into(),
-            url: "yaplakal.com".into(),
-            method: Method::Get,
-            authentication: Authentication::Bearer("token".into()),
-            headers: headers5,
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_06 = tree
-            .nodes
-            .insert(Entity::request(data, Some(tree.root)));
-
-        tree.nodes[tree.root].children.push(req_06);
-
-        let folder_02 = tree.nodes.insert(Entity::folder(
-            FolderEntityData::new("programming", "sites about programming"),
-            Some(tree.root),
-        ));
-
-        let data = RequestEntityData {
-            name: "github".into(),
-            url: "github.com".into(),
-            method: Method::Delete,
-            authentication: Authentication::Bearer("token".into()),
-            headers: vec![],
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_07 = tree
-            .nodes
-            .insert(Entity::request(data, Some(folder_02)));
-
-        let data = RequestEntityData {
-            name: "stackoverflow".into(),
-            url: "stackoverflow.com".into(),
-            method: Method::Get,
-            authentication: Authentication::Bearer("token".into()),
-            headers: vec![],
-            headers_new_line: ("".into(), "".into()),
-            body: RequestBody::new(
-                "some data".into(),
-                "".into(),
-                "tt".into(),
-                vec![],
-                html.clone(),
-            ),
-        };
-        let req_08 = tree
-            .nodes
-            .insert(Entity::request(data, Some(folder_02)));
-        tree.nodes[tree.root].children.push(folder_02);
-
-        tree.nodes[folder_02].children.push(req_07);
-        tree.nodes[folder_02].children.push(req_08);
-
-        let ws_data_01 = WebsocketEntityData {
-            name: "Cool ws".into(),
-            url: "ws://127.0.0.1:15577".into(),
-            headers: vec![],
-            headers_new_line: ("".into(), "".into()),
-            messages: vec![
-                WebsocketMessage::new("one".into(), "here come the Johny!".into()),
-                WebsocketMessage::new("two".into(), "here come the Jaine!".into()),
-            ],
-        };
-        let req_09 = tree
-            .nodes
-            .insert(Entity::websocket(ws_data_01, Some(tree.root)));
-        tree.nodes[tree.root].children.push(req_09);
-
-        // println!("Tree: {:?}", tree);
-        tree
     }
 }
 
@@ -822,7 +605,8 @@ impl<T: Clone> EditableEntity<T> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct FolderEntityData {
     pub name: String,
     pub description: String,

@@ -69,7 +69,10 @@ impl PagesMenu {
                             Some((_, entity)) => entity.is_changed(),
                             None => false,
                         },
-                        FrapiPages::Server => false,
+                        FrapiPages::Server => match state.data().server().get_selected() {
+                            Some(entity) => entity.is_changed(),
+                            None => false,
+                        },
                         FrapiPages::Settings => false,
                     };
 
