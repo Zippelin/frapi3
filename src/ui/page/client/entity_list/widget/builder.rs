@@ -80,9 +80,3 @@ pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
     )
     .selectable(false)
 }
-
-pub fn build_add_menu_button<'a>(text: &'a str, theme: &'a FrapiTheme) -> Button<'a> {
-    Button::new(RichText::new(text).color(theme.style().color().text().primary()))
-        .corner_radius(CornerRadius::same(5))
-        .right_text("")
-}

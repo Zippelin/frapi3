@@ -1,4 +1,4 @@
-use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, Ui, style::StyleModifier, vec2};
+use egui::{Color32, CornerRadius, Stroke, Ui, style::StyleModifier, vec2};
 
 use crate::ui::page::client::widget::{for_interactive_states, setup_text_selection};
 use crate::ui::theme::FrapiTheme;
@@ -54,44 +54,16 @@ pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1., theme.style().color().accents().blue());
 }
 
-// Setup style for combobox
+// Setup style for combobox — shared app-wide dropdown visuals, keeping this
+// call site's taller padding.
 pub fn setup_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().spacing.button_padding = vec2(5., 11.);
-
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.inactive.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.inactive.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-
-    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.hovered.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
-
-    ui.style_mut().visuals.widgets.active.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.active.bg_stroke =
-        Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.active.bg_fill = theme.style().color().panel().overlay();
-
-    ui.style_mut().visuals.widgets.open.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.open.weak_bg_fill = theme.style().color().panel().overlay();
-    ui.style_mut().visuals.widgets.open.bg_stroke =
-        Stroke::new(1., theme.style().color().accents().blue());
+    crate::ui::dropdown::setup_dropdown_button(ui, theme);
 }
 
-// Setup style for drop down menu
+// Setup style for drop down menu (shared app-wide popup style).
 pub fn setup_drop_down_popup(theme: &FrapiTheme) -> StyleModifier {
-    let font_family = FontFamily::Name(theme.style().font().jb_mono_regular().into());
-    let bg_color = theme.style().color().panel().overlay();
-    let hover_color = theme.style().color().panel().elevated();
-    StyleModifier::new(move |style| {
-        style.override_font_id = Some(FontId::new(11., font_family.clone()));
-        style.visuals.window_fill = bg_color;
-        style.visuals.widgets.hovered.bg_fill = hover_color;
-        style.visuals.widgets.hovered.weak_bg_fill = hover_color;
-        style.visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    })
+    crate::ui::dropdown::dropdown_popup_style(theme)
 }
 
 /// Setup style for Request Selector

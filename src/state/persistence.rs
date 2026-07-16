@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::{
     client::{
-        Entity, EntityKind, FolderEntityData, NodeId, Tree,
-        request::RequestEntityData,
+        Entity, EntityKind, FolderEntityData, NodeId, Tree, request::RequestEntityData,
         websocket::WebsocketEntityData,
     },
     server::entity::ServerData,
@@ -285,9 +284,7 @@ fn persist_entity(tree: &Tree, id: NodeId, entity: &Entity) -> PersistedEntity {
             children: persist_children(tree, id),
         },
         EntityKind::Request(editable) => PersistedEntity::Request(editable.original().clone()),
-        EntityKind::Websocket(editable) => {
-            PersistedEntity::Websocket(editable.original().clone())
-        }
+        EntityKind::Websocket(editable) => PersistedEntity::Websocket(editable.original().clone()),
     }
 }
 
@@ -392,7 +389,9 @@ pub fn save(config: &FrapiConfig) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::client::{Entity, Tree, FolderEntityData, request::RequestEntityData, websocket::WebsocketEntityData};
+    use crate::state::client::{
+        Entity, FolderEntityData, Tree, request::RequestEntityData, websocket::WebsocketEntityData,
+    };
 
     #[test]
     fn tree_round_trips_through_config() {
@@ -412,7 +411,8 @@ mod tests {
         tree.push_node(Entity::websocket(ws, Some(root)), root);
 
         // Serialize -> string -> deserialize -> rebuild tree.
-        let config = FrapiConfig::from_tree(&tree, WindowConfig::default(), SelectedTheme::default());
+        let config =
+            FrapiConfig::from_tree(&tree, WindowConfig::default(), SelectedTheme::default());
         let json = serde_json::to_string_pretty(&config).unwrap();
         let restored: FrapiConfig = serde_json::from_str(&json).unwrap();
         let rebuilt = restored.into_tree();

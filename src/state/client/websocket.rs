@@ -31,8 +31,7 @@ impl Default for WebsocketEntityData {
     }
 }
 
-#[derive(Clone, Debug)]
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct WebsocketMessage {
     name: String,
     data: String,
@@ -64,4 +63,3 @@ impl WebsocketMessage {
         self.name = val.to_string()
     }
 }
-

@@ -1,7 +1,10 @@
 //! Builders specific to the server config header: name/port inputs, the bind
 //! toggle and the enable/disable power button.
 
-use egui::{Align, Button, CornerRadius, FontFamily, FontId, FontSelection, Margin, RichText, TextEdit, vec2};
+use egui::{
+    Align, Button, CornerRadius, FontFamily, FontId, FontSelection, Margin, RichText, TextEdit,
+    vec2,
+};
 
 use crate::{state::server::entity::BindMode, ui::theme::FrapiTheme};
 

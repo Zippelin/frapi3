@@ -5,11 +5,7 @@
 use egui::{Align, CentralPanel, FontFamily, Layout, Pos2, RichText, Stroke, Ui, vec2};
 
 use crate::{
-    state::{
-        FrapiState,
-        actions::FrapiAction,
-        server::ServerTab,
-    },
+    state::{FrapiState, actions::FrapiAction, server::ServerTab},
     ui::theme::FrapiTheme,
 };
 

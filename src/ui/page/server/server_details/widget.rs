@@ -22,7 +22,9 @@ pub(crate) fn rules_header(ui: &mut Ui, title: &str, theme: &FrapiTheme) -> bool
             ui.add(build_field_label(title, theme));
             ui.add_space((ui.available_width() - 26.).max(0.));
             setup_add_button(ui, theme);
-            clicked = ui.add_sized(vec2(26., 26.), build_add_button(theme)).clicked();
+            clicked = ui
+                .add_sized(vec2(26., 26.), build_add_button(theme))
+                .clicked();
         },
     );
     clicked

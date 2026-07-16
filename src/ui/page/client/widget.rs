@@ -23,8 +23,12 @@ pub fn for_interactive_states(ui: &mut Ui, mut f: impl FnMut(&mut WidgetVisuals)
 /// shows. Setting both gives a clearly readable selection everywhere.
 pub fn setup_text_selection(ui: &mut Ui, theme: &FrapiTheme) {
     // Lighten the dedicated selection navy so the highlight reads clearly.
-    ui.style_mut().visuals.selection.bg_fill =
-        theme.style().color().panel().selection().gamma_multiply(1.9);
+    ui.style_mut().visuals.selection.bg_fill = theme
+        .style()
+        .color()
+        .panel()
+        .selection()
+        .gamma_multiply(1.9);
     // egui uses `selection.stroke.color` for the selected-text color but the full
     // `selection.stroke` (width included) for a focused TextEdit's frame border.
     // Width 0 keeps the readable selected-text color without drawing a border on

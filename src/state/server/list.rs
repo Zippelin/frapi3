@@ -56,6 +56,14 @@ impl ServerList {
         self.servers.values().any(|entity| entity.is_changed())
     }
 
+    /// Commit every server's draft into its original and clear the changed flag.
+    pub fn commit_all(&mut self) {
+        for entity in self.servers.values_mut() {
+            entity.commit();
+            entity.as_unchanged();
+        }
+    }
+
     /// True if a running server already listens on `port` (optionally ignoring
     /// one id, e.g. the server being started).
     pub fn port_in_use(&self, port: u16, except: Option<ServerId>) -> bool {

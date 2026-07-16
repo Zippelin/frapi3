@@ -284,15 +284,24 @@ mod tests {
         let spans = tokenize(src, Language::Json);
         assert_covers(src, &spans);
         // "name" is followed by ':' → Key; "ok" is a value → Str.
-        let kinds: Vec<_> = spans
-            .iter()
-            .map(|(r, k)| (&src[r.clone()], *k))
-            .collect();
+        let kinds: Vec<_> = spans.iter().map(|(r, k)| (&src[r.clone()], *k)).collect();
         assert!(kinds.contains(&("\"name\"", TokenKind::Key)));
         assert!(kinds.contains(&("\"ok\"", TokenKind::Str)));
-        assert!(kinds.iter().any(|(t, k)| *t == "12" && *k == TokenKind::Number));
-        assert!(kinds.iter().any(|(t, k)| *t == "true" && *k == TokenKind::Keyword));
-        assert!(kinds.iter().any(|(t, k)| *t == "null" && *k == TokenKind::Keyword));
+        assert!(
+            kinds
+                .iter()
+                .any(|(t, k)| *t == "12" && *k == TokenKind::Number)
+        );
+        assert!(
+            kinds
+                .iter()
+                .any(|(t, k)| *t == "true" && *k == TokenKind::Keyword)
+        );
+        assert!(
+            kinds
+                .iter()
+                .any(|(t, k)| *t == "null" && *k == TokenKind::Keyword)
+        );
     }
 
     #[test]
@@ -304,7 +313,11 @@ mod tests {
         assert!(kinds.contains(&("a", TokenKind::TagName)));
         assert!(kinds.contains(&("href", TokenKind::AttrName)));
         assert!(kinds.contains(&("\"x\"", TokenKind::Str)));
-        assert!(kinds.iter().any(|(t, k)| *t == "<!-- c -->" && *k == TokenKind::Comment));
+        assert!(
+            kinds
+                .iter()
+                .any(|(t, k)| *t == "<!-- c -->" && *k == TokenKind::Comment)
+        );
     }
 
     #[test]

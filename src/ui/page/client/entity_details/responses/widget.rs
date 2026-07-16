@@ -381,8 +381,13 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
 fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     let available_width = ui.available_width();
 
-    let row_heights =
-        cached_header_heights(ui, "response-headers", response.headers(), available_width, theme);
+    let row_heights = cached_header_heights(
+        ui,
+        "response-headers",
+        response.headers(),
+        available_width,
+        theme,
+    );
 
     ui.set_width(available_width - 50.);
     TableBuilder::new(ui)
@@ -614,7 +619,12 @@ fn cached_header_heights(
     }
 
     let heights = calculate_headers_rows_max_height(headers, &available_width, ui, theme);
-    ui.data_mut(|d| d.insert_temp(id, (available_width.to_bits(), content_hash, heights.clone())));
+    ui.data_mut(|d| {
+        d.insert_temp(
+            id,
+            (available_width.to_bits(), content_hash, heights.clone()),
+        )
+    });
     heights
 }
 

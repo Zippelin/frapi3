@@ -180,6 +180,15 @@ impl Tree {
         self.nodes.values().any(|entity| entity.is_changed())
     }
 
+    /// Commit every entity's draft into its original and clear the changed flag.
+    /// Used by "save all".
+    pub fn commit_all(&mut self) {
+        for entity in self.nodes.values_mut() {
+            entity.commit();
+            entity.as_unchanged();
+        }
+    }
+
     /// Total number of nodes, including the root.
     pub fn node_count(&self) -> usize {
         self.nodes.len()

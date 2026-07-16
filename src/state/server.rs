@@ -287,6 +287,12 @@ impl ServerState {
     pub fn any_changed(&self) -> bool {
         self.http.any_changed() || self.ws.any_changed()
     }
+
+    /// Commit every server's draft (both kinds) and clear their changed flags.
+    pub fn commit_all(&mut self) {
+        self.http.commit_all();
+        self.ws.commit_all();
+    }
 }
 #[cfg(test)]
 mod tests {

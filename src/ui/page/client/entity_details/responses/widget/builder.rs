@@ -1,6 +1,4 @@
-use egui::{
-    Align, Button, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit,
-};
+use egui::{Align, Button, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit};
 
 use crate::ui::theme::FrapiTheme;
 

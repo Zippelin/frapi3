@@ -554,26 +554,36 @@ impl FrapiState {
                     FrapiPages::Server => {}
                     FrapiPages::Settings => {}
                 },
+                // Save only the currently open entity, and only if it has
+                // changes. Other entities keep their uncommitted drafts (their
+                // originals are written unchanged), so their "unsaved" dots stay.
                 FrapiAction::SaveSelected => match self.selected_page {
                     FrapiPages::Client => {
                         if let Some((_, entity)) =
                             self.data_mut().client_mut().get_selected_entity_mut()
+                            && entity.is_changed()
                         {
                             entity.commit();
                             entity.as_unchanged();
+                            self.save_to_file();
                         }
-                        self.save_to_file();
                     }
                     FrapiPages::Server => {
-                        if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+                        if let Some(entity) = self.data_mut().server_mut().get_selected_mut()
+                            && entity.is_changed()
+                        {
                             entity.commit();
                             entity.as_unchanged();
+                            self.save_to_file();
                         }
-                        self.save_to_file();
                     }
                     FrapiPages::Settings => {}
                 },
+                // Save everything: commit all client and server drafts, clear
+                // their changed flags, then persist.
                 FrapiAction::SaveAll => {
+                    self.data_mut().client_mut().tree_mut().commit_all();
+                    self.data_mut().server_mut().commit_all();
                     self.save_to_file();
                 }
                 FrapiAction::CancelSelected => match self.selected_page {

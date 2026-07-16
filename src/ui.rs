@@ -1,4 +1,4 @@
-use egui::{Key, Ui, ViewportCommand};
+use egui::{Key, Modifiers, Ui, ViewportCommand};
 
 use crate::{
     state::{FrapiState, theme::SelectedTheme},
@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod close_dialog;
+pub mod dropdown;
 mod menu;
 pub mod page;
 pub mod syntax;
@@ -55,9 +56,7 @@ impl FrapiUI {
                 self.client_page
                     .update(ui, &mut self.state, &mut self.theme)
             }
-            page::FrapiPages::Server => {
-                self.server_page.update(ui, &mut self.state, &self.theme)
-            }
+            page::FrapiPages::Server => self.server_page.update(ui, &mut self.state, &self.theme),
             page::FrapiPages::Settings => {
                 self.settings_page.update(ui, &mut self.state, &self.theme)
             }
@@ -71,14 +70,22 @@ impl FrapiUI {
 
     /// Remember the live window size and, when the OS requests a close,
     /// either persist and exit or open the unsaved-changes dialog.
-    /// Global keyboard shortcuts. Cmd+S (macOS) or Ctrl+S saves the current
-    /// changes to disk, mirroring the Save button.
+    /// Global keyboard shortcuts:
+    /// - Cmd/Ctrl+S saves the currently open entity (if it has changes).
+    /// - Cmd/Ctrl+Shift+S saves everything.
     fn handle_shortcuts(&mut self, ui: &mut Ui) {
-        let save_pressed = ui.ctx().input_mut(|i| {
-            i.consume_key(egui::Modifiers::COMMAND, Key::S)
-                || i.consume_key(egui::Modifiers::CTRL, Key::S)
+        let (save_all, save_selected) = ui.ctx().input_mut(|i| {
+            // Consume the Shift variant first so the plain variant can't also
+            // fire from the same key press.
+            let save_all = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S)
+                || i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::S);
+            let save_selected = i.consume_key(Modifiers::COMMAND, Key::S)
+                || i.consume_key(Modifiers::CTRL, Key::S);
+            (save_all, save_selected)
         });
-        if save_pressed {
+        if save_all {
+            self.state.action_save_all();
+        } else if save_selected {
             self.state.action_save_selected();
         }
     }
@@ -105,6 +112,20 @@ impl FrapiUI {
             .unwrap_or_else(|| ctx.content_rect().size());
         let pos = outer.or(inner).map(|rect| (rect.min.x, rect.min.y));
         self.state.set_window_geometry(size.x, size.y, pos);
+
+        // Cmd+Q / Ctrl+Q quits immediately, bypassing the unsaved-changes
+        // prompt (which is reserved for the window close button). On macOS the
+        // OS-level quit already skips `close_requested`; this handles the cases
+        // where the key event does reach us.
+        let quit_pressed = ctx.input_mut(|i| {
+            i.consume_key(Modifiers::COMMAND, Key::Q) || i.consume_key(Modifiers::CTRL, Key::Q)
+        });
+        if quit_pressed {
+            self.state.save_window_only();
+            self.state.confirm_close();
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
 
         if ctx.input(|i| i.viewport().close_requested()) {
             if self.state.is_close_confirmed() {

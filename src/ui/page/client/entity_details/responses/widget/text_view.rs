@@ -20,7 +20,7 @@ use std::{
 };
 
 use egui::{
-    Button, Color32, Event, FontFamily, FontId, Key, Painter, Pos2, Rect, ScrollArea, Sense,
+    Button, Color32, Event, FontFamily, FontId, Key, Painter, Popup, Pos2, Rect, ScrollArea, Sense,
     Stroke, Ui, pos2, text::LayoutJob, vec2,
 };
 use lru::LruCache;
@@ -143,7 +143,15 @@ fn row_galley(
     } else {
         // Giant line: tokenize just this slice (uncached).
         let spans = tokenize(&slice, hl.lang);
-        append_spans(&mut job, &slice, &spans, 0, slice.len(), font_id, hl.is_light);
+        append_spans(
+            &mut job,
+            &slice,
+            &spans,
+            0,
+            slice.len(),
+            font_id,
+            hl.is_light,
+        );
     }
 
     ui.fonts_mut(|f| f.layout_job(job))
@@ -315,7 +323,11 @@ fn selection_to_string(text: &str, index: &LineIndex, sel: Selection) -> String 
         };
         let line = &text[range.clone()];
         let start_col = if row == a.row { a.col } else { 0 };
-        let end_col = if row == b.row { b.col } else { line.chars().count() };
+        let end_col = if row == b.row {
+            b.col
+        } else {
+            line.chars().count()
+        };
         out.push_str(char_slice(line, start_col, end_col));
         if row != b.row {
             out.push('\n');
@@ -355,8 +367,12 @@ pub fn draw_response_text(
         cache_id: base_id.with("highlight"),
     };
 
-    let (row_height, char_w) =
-        ui.fonts_mut(|f| (f.row_height(&font_id), f.glyph_width(&font_id, '0').max(1.0)));
+    let (row_height, char_w) = ui.fonts_mut(|f| {
+        (
+            f.row_height(&font_id),
+            f.glyph_width(&font_id, '0').max(1.0),
+        )
+    });
 
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -408,7 +424,10 @@ pub fn draw_response_text(
             if response.double_clicked() {
                 if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
                     let caret = pos_to_caret(p);
-                    sel.anchor = Caret { row: caret.row, col: 0 };
+                    sel.anchor = Caret {
+                        row: caret.row,
+                        col: 0,
+                    };
                     sel.head = Caret {
                         row: caret.row,
                         col: index.char_counts[caret.row],
@@ -448,24 +467,28 @@ pub fn draw_response_text(
                 ui.ctx().copy_text(copied);
             }
 
-            // right-click menu (read-only: no paste/cut)
-            response.context_menu(|ui| {
-                if ui
-                    .add_enabled(!sel.is_empty(), Button::new("Copy"))
-                    .clicked()
-                {
-                    ui.ctx().copy_text(selection_to_string(text, &index, sel));
-                    ui.close();
-                }
-                if ui.button("Copy all").clicked() {
-                    ui.ctx().copy_text(text.to_owned());
-                    ui.close();
-                }
-                if ui.button("Select all").clicked() {
-                    sel = select_all(&index);
-                    ui.close();
-                }
-            });
+            // right-click menu (read-only: no paste/cut), styled to match the
+            // app's dropdown/popup look.
+            Popup::context_menu(&response)
+                .frame(crate::ui::dropdown::popup_frame(theme))
+                .style(crate::ui::dropdown::dropdown_popup_style(theme))
+                .show(|ui| {
+                    if ui
+                        .add_enabled(!sel.is_empty(), Button::new("Copy"))
+                        .clicked()
+                    {
+                        ui.ctx().copy_text(selection_to_string(text, &index, sel));
+                        ui.close();
+                    }
+                    if ui.button("Copy all").clicked() {
+                        ui.ctx().copy_text(text.to_owned());
+                        ui.close();
+                    }
+                    if ui.button("Select all").clicked() {
+                        sel = select_all(&index);
+                        ui.close();
+                    }
+                });
 
             // --- paint only the visible visual rows ---
             let first = ((viewport.min.y / row_height).floor() as i64).max(0) as usize;
@@ -480,8 +503,20 @@ pub fn draw_response_text(
                 chars_per_row,
             };
             paint_rows(
-                ui, &painter, &geom, text, &index, &visual_start, sel, &font_id, text_color,
-                gutter_color, selection_fill, first, last, &hl,
+                ui,
+                &painter,
+                &geom,
+                text,
+                &index,
+                &visual_start,
+                sel,
+                &font_id,
+                text_color,
+                gutter_color,
+                selection_fill,
+                first,
+                last,
+                &hl,
             );
         });
 
@@ -538,7 +573,11 @@ fn paint_rows(
         // selection highlight for this visual row
         if !sel.is_empty() && line >= sel_a.row && line <= sel_b.row {
             let sel_lo = if line == sel_a.row { sel_a.col } else { 0 };
-            let sel_hi = if line == sel_b.row { sel_b.col } else { line_cols };
+            let sel_hi = if line == sel_b.row {
+                sel_b.col
+            } else {
+                line_cols
+            };
             let s = sel_lo.clamp(char_start, row_char_end);
             let e = sel_hi.clamp(char_start, row_char_end);
             // A fully-selected line covers its trailing newline on its last row.
@@ -772,8 +811,12 @@ pub fn draw_editable_text(
         cache_id: base_id.with("highlight"),
     };
 
-    let (row_height, char_w) =
-        ui.fonts_mut(|f| (f.row_height(&font_id), f.glyph_width(&font_id, '0').max(1.0)));
+    let (row_height, char_w) = ui.fonts_mut(|f| {
+        (
+            f.row_height(&font_id),
+            f.glyph_width(&font_id, '0').max(1.0),
+        )
+    });
 
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -896,30 +939,36 @@ pub fn draw_editable_text(
                 }
             }
 
-            // --- context menu ---
+            // --- context menu --- (styled to match the app's dropdown/popup look)
             let mut menu_action = None;
-            response.context_menu(|ui| {
-                if ui
-                    .add_enabled(!sel.is_empty(), Button::new("Copy"))
-                    .clicked()
-                {
-                    menu_action = Some(MenuAction::Copy);
-                    ui.close();
-                }
-                if ui.add_enabled(!sel.is_empty(), Button::new("Cut")).clicked() {
-                    menu_action = Some(MenuAction::Cut);
-                    ui.close();
-                }
-                if ui.button("Paste").clicked() {
-                    menu_action = Some(MenuAction::Paste);
-                    ui.close();
-                }
-                ui.separator();
-                if ui.button("Select all").clicked() {
-                    menu_action = Some(MenuAction::SelectAll);
-                    ui.close();
-                }
-            });
+            Popup::context_menu(&response)
+                .frame(crate::ui::dropdown::popup_frame(theme))
+                .style(crate::ui::dropdown::dropdown_popup_style(theme))
+                .show(|ui| {
+                    if ui
+                        .add_enabled(!sel.is_empty(), Button::new("Copy"))
+                        .clicked()
+                    {
+                        menu_action = Some(MenuAction::Copy);
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(!sel.is_empty(), Button::new("Cut"))
+                        .clicked()
+                    {
+                        menu_action = Some(MenuAction::Cut);
+                        ui.close();
+                    }
+                    if ui.button("Paste").clicked() {
+                        menu_action = Some(MenuAction::Paste);
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Select all").clicked() {
+                        menu_action = Some(MenuAction::SelectAll);
+                        ui.close();
+                    }
+                });
 
             let mut scroll_to_caret = false;
 
@@ -1017,7 +1066,13 @@ pub fn draw_editable_text(
                                     } else {
                                         let c = sel.head;
                                         if c.col > 0 {
-                                            Some((Caret { row: c.row, col: c.col - 1 }, c))
+                                            Some((
+                                                Caret {
+                                                    row: c.row,
+                                                    col: c.col - 1,
+                                                },
+                                                c,
+                                            ))
                                         } else if c.row > 0 {
                                             Some((
                                                 Caret {
@@ -1045,9 +1100,21 @@ pub fn draw_editable_text(
                                     } else {
                                         let c = sel.head;
                                         if c.col < index.char_counts[c.row] {
-                                            Some((c, Caret { row: c.row, col: c.col + 1 }))
+                                            Some((
+                                                c,
+                                                Caret {
+                                                    row: c.row,
+                                                    col: c.col + 1,
+                                                },
+                                            ))
                                         } else if c.row + 1 < index.len() {
-                                            Some((c, Caret { row: c.row + 1, col: 0 }))
+                                            Some((
+                                                c,
+                                                Caret {
+                                                    row: c.row + 1,
+                                                    col: 0,
+                                                },
+                                            ))
                                         } else {
                                             None
                                         }
@@ -1093,7 +1160,10 @@ pub fn draw_editable_text(
                                     } else {
                                         let c = sel.head;
                                         if c.col > 0 {
-                                            Caret { row: c.row, col: c.col - 1 }
+                                            Caret {
+                                                row: c.row,
+                                                col: c.col - 1,
+                                            }
                                         } else if c.row > 0 {
                                             Caret {
                                                 row: c.row - 1,
@@ -1116,9 +1186,15 @@ pub fn draw_editable_text(
                                     } else {
                                         let c = sel.head;
                                         if c.col < index.char_counts[c.row] {
-                                            Caret { row: c.row, col: c.col + 1 }
+                                            Caret {
+                                                row: c.row,
+                                                col: c.col + 1,
+                                            }
                                         } else if c.row + 1 < index.len() {
-                                            Caret { row: c.row + 1, col: 0 }
+                                            Caret {
+                                                row: c.row + 1,
+                                                col: 0,
+                                            }
                                         } else {
                                             c
                                         }
@@ -1144,7 +1220,8 @@ pub fn draw_editable_text(
                                     let goal = c.col % chars_per_row;
                                     let nc = Caret {
                                         row: line,
-                                        col: (s2 * chars_per_row + goal).min(index.char_counts[line]),
+                                        col: (s2 * chars_per_row + goal)
+                                            .min(index.char_counts[line]),
                                     };
                                     sel.head = nc;
                                     if !modifiers.shift {
@@ -1156,7 +1233,10 @@ pub fn draw_editable_text(
                                 Key::Home => {
                                     let c = sel.head;
                                     let sub = c.col / chars_per_row;
-                                    let nc = Caret { row: c.row, col: sub * chars_per_row };
+                                    let nc = Caret {
+                                        row: c.row,
+                                        col: sub * chars_per_row,
+                                    };
                                     sel.head = nc;
                                     if !modifiers.shift {
                                         sel.anchor = nc;
@@ -1169,7 +1249,8 @@ pub fn draw_editable_text(
                                     let sub = c.col / chars_per_row;
                                     let nc = Caret {
                                         row: c.row,
-                                        col: index.char_counts[c.row].min((sub + 1) * chars_per_row),
+                                        col: index.char_counts[c.row]
+                                            .min((sub + 1) * chars_per_row),
                                     };
                                     sel.head = nc;
                                     if !modifiers.shift {
@@ -1234,8 +1315,20 @@ pub fn draw_editable_text(
                 chars_per_row,
             };
             paint_rows(
-                ui, &painter, &geom, text, &index, &visual_start, sel, &font_id, text_color,
-                gutter_color, selection_fill, first, last, &hl,
+                ui,
+                &painter,
+                &geom,
+                text,
+                &index,
+                &visual_start,
+                sel,
+                &font_id,
+                text_color,
+                gutter_color,
+                selection_fill,
+                first,
+                last,
+                &hl,
             );
 
             // caret

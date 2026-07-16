@@ -286,7 +286,9 @@ fn match_http(
                     key.eq_ignore_ascii_case(&condition.key)
                         && (condition.value.is_empty() || value.contains(&condition.value))
                 }),
-                ConditionKind::QueryString => query_contains(query, &condition.key, &condition.value),
+                ConditionKind::QueryString => {
+                    query_contains(query, &condition.key, &condition.value)
+                }
                 ConditionKind::Body => body.contains(&condition.body),
             };
             if hit {
@@ -452,13 +454,25 @@ mod tests {
         let client = reqwest::Client::new();
 
         // GET /users -> group backup (no conditions) = get_users
-        let r = client.get(format!("http://127.0.0.1:{port}/users")).send().await.unwrap();
+        let r = client
+            .get(format!("http://127.0.0.1:{port}/users"))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.text().await.unwrap(), "GET-USERS");
         // POST /users -> method mismatch -> global fallback
-        let r = client.post(format!("http://127.0.0.1:{port}/users")).send().await.unwrap();
+        let r = client
+            .post(format!("http://127.0.0.1:{port}/users"))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.text().await.unwrap(), "GLOBAL");
         // GET /other -> no route -> global fallback
-        let r = client.get(format!("http://127.0.0.1:{port}/other")).send().await.unwrap();
+        let r = client
+            .get(format!("http://127.0.0.1:{port}/other"))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(r.text().await.unwrap(), "GLOBAL");
 
         worker.stop();

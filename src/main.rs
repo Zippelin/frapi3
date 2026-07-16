@@ -45,10 +45,7 @@ impl Frapi {
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.syne_extrabold().into()),
             // Syne has no Cyrillic — fall back to Noto Sans for those glyphs.
-            vec![
-                "Syne-ExtraBold".to_owned(),
-                "NotoSans-Regular".to_owned(),
-            ],
+            vec!["Syne-ExtraBold".to_owned(), "NotoSans-Regular".to_owned()],
         );
 
         fonts.font_data.insert(
@@ -60,10 +57,7 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.syne_bold().into()),
-            vec![
-                "Syne-Bold".to_owned(),
-                "NotoSans-Regular".to_owned(),
-            ],
+            vec!["Syne-Bold".to_owned(), "NotoSans-Regular".to_owned()],
         );
 
         fonts.font_data.insert(
@@ -76,10 +70,7 @@ impl Frapi {
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.dm_sans_extrabold().into()),
             // DM Sans (bundled) has no Cyrillic — fall back to Noto Sans.
-            vec![
-                "DMSans-ExtraBold".to_owned(),
-                "NotoSans-Regular".to_owned(),
-            ],
+            vec!["DMSans-ExtraBold".to_owned(), "NotoSans-Regular".to_owned()],
         );
 
         fonts.font_data.insert(
@@ -91,10 +82,7 @@ impl Frapi {
 
         fonts.families.insert(
             FontFamily::Name(frapi_fonts.dm_sans_regular().into()),
-            vec![
-                "DMSans-Regular".to_owned(),
-                "NotoSans-Regular".to_owned(),
-            ],
+            vec!["DMSans-Regular".to_owned(), "NotoSans-Regular".to_owned()],
         );
 
         fonts.font_data.insert(

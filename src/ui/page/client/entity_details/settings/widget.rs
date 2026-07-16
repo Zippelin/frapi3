@@ -1,9 +1,9 @@
+use egui::ScrollArea;
 use egui::{
     Align, Button, CentralPanel, Color32, ComboBox, CornerRadius, CursorIcon, FontFamily, FontId,
     FontSelection, Frame, Grid, Layout, Margin, Panel, Pos2, Rect, Response, RichText, Sense,
     Separator, Shape, Stroke, TextEdit, Ui, UiBuilder, vec2,
 };
-use egui::ScrollArea;
 
 use crate::state::client::settings::HttpVersion;
 use crate::state::client::websocket::WebsocketEntityData;
@@ -25,15 +25,14 @@ use crate::{
     },
     ui::{
         page::client::entity_details::responses::widget::text_view::draw_editable_text,
-        syntax::Language,
         page::client::entity_details::settings::{
             build_textedit,
             widget::{
                 builder::{
                     build_breadcrumb_item, build_formatter, build_header_label,
                     build_header_row_add, build_header_row_delete, build_header_textedit,
-                    build_ws_add_button,
                     build_settings_selector_body_button, build_settings_selector_button,
+                    build_ws_add_button,
                 },
                 style::{
                     setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
@@ -42,6 +41,7 @@ use crate::{
                 },
             },
         },
+        syntax::Language,
         theme::FrapiTheme,
     },
 };
@@ -766,16 +766,44 @@ pub fn draw_body_settings(
             });
         }
         SelectedRequestEntitySettingsBody::Json => {
-            edit_request_body(ui, "req-body-json", &mut entity.body.json, Language::Json, theme, actions);
+            edit_request_body(
+                ui,
+                "req-body-json",
+                &mut entity.body.json,
+                Language::Json,
+                theme,
+                actions,
+            );
         }
         SelectedRequestEntitySettingsBody::Xml => {
-            edit_request_body(ui, "req-body-xml", &mut entity.body.xml, Language::Xml, theme, actions);
+            edit_request_body(
+                ui,
+                "req-body-xml",
+                &mut entity.body.xml,
+                Language::Xml,
+                theme,
+                actions,
+            );
         }
         SelectedRequestEntitySettingsBody::Raw => {
-            edit_request_body(ui, "req-body-raw", &mut entity.body.raw, Language::None, theme, actions);
+            edit_request_body(
+                ui,
+                "req-body-raw",
+                &mut entity.body.raw,
+                Language::None,
+                theme,
+                actions,
+            );
         }
         SelectedRequestEntitySettingsBody::Html => {
-            edit_request_body(ui, "req-body-html", &mut entity.body.html, Language::Html, theme, actions);
+            edit_request_body(
+                ui,
+                "req-body-html",
+                &mut entity.body.html,
+                Language::Html,
+                theme,
+                actions,
+            );
         }
     }
 }
@@ -807,7 +835,13 @@ pub fn draw_request_settings(
         .show(ui, |ui| {
             let settings = &mut entity.settings;
             draw_settings_toggle_row("Use cookies", &mut settings.use_cookies, ui, theme, actions);
-            draw_settings_combo_row("HTTP version", &mut settings.http_version, ui, theme, actions);
+            draw_settings_combo_row(
+                "HTTP version",
+                &mut settings.http_version,
+                ui,
+                theme,
+                actions,
+            );
             draw_settings_number_row(
                 "Reconnect attempts",
                 &mut settings.reconnect_attempts,
@@ -944,7 +978,10 @@ fn draw_settings_toggle_row(
     actions: &mut Vec<FrapiAction>,
 ) {
     settings_row(ui, theme, label, |ui| {
-        if ui.add(build_settings_toggle_button(*value, theme)).clicked() {
+        if ui
+            .add(build_settings_toggle_button(*value, theme))
+            .clicked()
+        {
             *value = !*value;
             mark_settings_changed(actions);
         }

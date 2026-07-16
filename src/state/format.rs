@@ -241,10 +241,7 @@ mod tests {
     fn html_void_elements_do_not_nest() {
         let src = "<div><br><img src=\"x\"><p>hi</p></div>";
         let out = format_html(src).unwrap();
-        assert_eq!(
-            out,
-            "<div>\n  <br>\n  <img src=\"x\">\n  <p>hi</p>\n</div>"
-        );
+        assert_eq!(out, "<div>\n  <br>\n  <img src=\"x\">\n  <p>hi</p>\n</div>");
     }
 
     #[test]

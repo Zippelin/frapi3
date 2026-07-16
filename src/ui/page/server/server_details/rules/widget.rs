@@ -175,7 +175,13 @@ fn draw_url_group(
                 ui.add_space(6.);
 
                 // Method dropdown: requests are split by method + uri.
-                method_combo(ui, &mut group.method, ("group-method", id, g), theme, actions);
+                method_combo(
+                    ui,
+                    &mut group.method,
+                    ("group-method", id, g),
+                    theme,
+                    actions,
+                );
                 ui.add_space(6.);
 
                 let uri_w = (ui.available_width() - 22. - 28. - 6. - 28.).max(80.);
@@ -192,7 +198,10 @@ fn draw_url_group(
                 // Push the buttons to the right edge with a comfortable gap.
                 ui.add_space((ui.available_width() - 22. - 6. - 28.).max(0.));
 
-                if ui.add_sized(vec2(22., 30.), build_add_button(theme)).clicked() {
+                if ui
+                    .add_sized(vec2(22., 30.), build_add_button(theme))
+                    .clicked()
+                {
                     // Adding a condition expands the plate.
                     group.expanded = true;
                     actions.push(FrapiAction::AddCondition(g));
@@ -263,7 +272,13 @@ fn draw_condition_http(
             // Row: kind dropdown + delete.
             ui.horizontal(|ui| {
                 setup_inputs(ui, theme);
-                condition_kind_combo(ui, &mut cond.match_kind, ("cond-kind", id, g, c), theme, actions);
+                condition_kind_combo(
+                    ui,
+                    &mut cond.match_kind,
+                    ("cond-kind", id, g, c),
+                    theme,
+                    actions,
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     setup_add_button(ui, theme);
                     if ui
@@ -421,7 +436,14 @@ fn draw_backup_condition(
                 .selectable(false),
             );
             ui.add_space(6.);
-            response_row(ui, &mut cond.response_name, response_names, salt, theme, actions);
+            response_row(
+                ui,
+                &mut cond.response_name,
+                response_names,
+                salt,
+                theme,
+                actions,
+            );
         });
 }
 

@@ -90,7 +90,10 @@ pub(crate) fn draw_config_header(
         ui.add_space(8.);
 
         if running {
-            if ui.add(build_power_button("Disable", false, theme)).clicked() {
+            if ui
+                .add(build_power_button("Disable", false, theme))
+                .clicked()
+            {
                 actions.push(FrapiAction::StopServer);
             }
         } else if ui.add(build_power_button("Enable", true, theme)).clicked() {

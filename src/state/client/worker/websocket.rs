@@ -89,62 +89,62 @@ async fn request_executor(
     let received_data = initial_command_receiver.recv().await;
 
     // println!("received command");
-    if let Some(command) = received_data { match command {
-        RequestThreadCommand::Stop => {
-        }
-        RequestThreadCommand::Request(finalized_request, context) => {
-            let settings = &finalized_request.settings;
-            let connect_timeout = if settings.request_timeout_ms > 0 {
-                Duration::from_millis(settings.request_timeout_ms as u64)
-            } else {
-                Duration::from_secs(2)
-            };
-            let total_attempts = settings.reconnect_attempts.saturating_add(1);
-
-            // Connect, retrying on timeout/error up to `reconnect_attempts` times.
-            let mut connected = None;
-            for attempt in 0..total_attempts {
-                let request = match finalized_request.url.clone().into_client_request() {
-                    Ok(request) => request,
-                    Err(err) => {
-                        let _ = response_sender
-                            .send(EntityResponse::Info(format!("Invalid URL: {err}")));
-                        context.request_repaint();
-                        return;
-                    }
+    if let Some(command) = received_data {
+        match command {
+            RequestThreadCommand::Stop => {}
+            RequestThreadCommand::Request(finalized_request, context) => {
+                let settings = &finalized_request.settings;
+                let connect_timeout = if settings.request_timeout_ms > 0 {
+                    Duration::from_millis(settings.request_timeout_ms as u64)
+                } else {
+                    Duration::from_secs(2)
                 };
+                let total_attempts = settings.reconnect_attempts.saturating_add(1);
 
-                match timeout(connect_timeout, connect_async(request)).await {
-                    Ok(Ok((stream, _))) => {
-                        connected = Some(stream);
-                        break;
-                    }
-                    Ok(Err(err)) => {
-                        if attempt + 1 >= total_attempts {
-                            let _ = response_sender.send(EntityResponse::Info(err.to_string()));
-                            context.request_repaint();
-                            return;
-                        }
-                    }
-                    Err(_) => {
-                        if attempt + 1 >= total_attempts {
+                // Connect, retrying on timeout/error up to `reconnect_attempts` times.
+                let mut connected = None;
+                for attempt in 0..total_attempts {
+                    let request = match finalized_request.url.clone().into_client_request() {
+                        Ok(request) => request,
+                        Err(err) => {
                             let _ = response_sender
-                                .send(EntityResponse::Info("Connection timeout".to_string()));
+                                .send(EntityResponse::Info(format!("Invalid URL: {err}")));
                             context.request_repaint();
                             return;
                         }
+                    };
+
+                    match timeout(connect_timeout, connect_async(request)).await {
+                        Ok(Ok((stream, _))) => {
+                            connected = Some(stream);
+                            break;
+                        }
+                        Ok(Err(err)) => {
+                            if attempt + 1 >= total_attempts {
+                                let _ = response_sender.send(EntityResponse::Info(err.to_string()));
+                                context.request_repaint();
+                                return;
+                            }
+                        }
+                        Err(_) => {
+                            if attempt + 1 >= total_attempts {
+                                let _ = response_sender
+                                    .send(EntityResponse::Info("Connection timeout".to_string()));
+                                context.request_repaint();
+                                return;
+                            }
+                        }
                     }
+
+                    tokio::time::sleep(Duration::from_millis(settings.reconnect_timeout_ms as u64))
+                        .await;
                 }
 
-                tokio::time::sleep(Duration::from_millis(settings.reconnect_timeout_ms as u64))
-                    .await;
-            }
+                let Some(ws_stream) = connected else {
+                    return;
+                };
 
-            let Some(ws_stream) = connected else {
-                return;
-            };
-
-            {
+                {
                     let (mut sender, mut receiver) = ws_stream.split();
 
                     let start_time = Arc::new(Mutex::new(Local::now()));
@@ -203,10 +203,8 @@ async fn request_executor(
 
                                             let data =
                                                 EntityResponse::Data(ResponseEntityData::new(
-                                                    start_time[0..start_time.len() - 6]
-                                                        .to_string(),
-                                                    end_time[0..end_time.len() - 6]
-                                                        .to_string(),
+                                                    start_time[0..start_time.len() - 6].to_string(),
+                                                    end_time[0..end_time.len() - 6].to_string(),
                                                     time_spend.num_milliseconds(),
                                                     utf8_bytes.to_string(),
                                                     200,
@@ -252,7 +250,8 @@ async fn request_executor(
                             }
                         };
                     }
+                }
             }
         }
-    } }
+    }
 }

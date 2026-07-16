@@ -5,7 +5,10 @@ use egui::{FontFamily, FontId, FontSelection, Margin, TextEdit};
 
 use crate::ui::theme::FrapiTheme;
 
-pub(crate) fn build_body_multiline<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
+pub(crate) fn build_body_multiline<'a>(
+    text: &'a mut String,
+    theme: &'a FrapiTheme,
+) -> TextEdit<'a> {
     TextEdit::multiline(text)
         .margin(Margin::same(8))
         .code_editor()

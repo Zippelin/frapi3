@@ -39,7 +39,10 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme, kind: Serve
     setup_search(ui, theme);
     ui.add_sized(
         vec2(ui.available_width(), 26.),
-        search_textedit(&mut state.data_mut().server_mut().filter_mut(kind).search, theme),
+        search_textedit(
+            &mut state.data_mut().server_mut().filter_mut(kind).search,
+            theme,
+        ),
     );
     ui.add_space(6.);
 
@@ -50,14 +53,24 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme, kind: Serve
     };
     ui.horizontal(|ui| {
         if ui
-            .add(filter_toggle("Enabled", show_enabled, theme.style().color().accents().green(), theme))
+            .add(filter_toggle(
+                "Enabled",
+                show_enabled,
+                theme.style().color().accents().green(),
+                theme,
+            ))
             .clicked()
         {
             state.push_actions(vec![FrapiAction::ToggleServerFilterEnabled(kind)]);
         }
         ui.add_space(6.);
         if ui
-            .add(filter_toggle("Disabled", show_disabled, theme.style().color().accents().red(), theme))
+            .add(filter_toggle(
+                "Disabled",
+                show_disabled,
+                theme.style().color().accents().red(),
+                theme,
+            ))
             .clicked()
         {
             state.push_actions(vec![FrapiAction::ToggleServerFilterDisabled(kind)]);
@@ -255,7 +268,11 @@ fn filter_toggle<'a>(
         "\u{25CF} ",
         0.,
         egui::TextFormat {
-            color: if active { dot } else { theme.style().color().text().muted() },
+            color: if active {
+                dot
+            } else {
+                theme.style().color().text().muted()
+            },
             font_id: FontId::new(8., FontFamily::Monospace),
             valign: Align::Center,
             ..Default::default()

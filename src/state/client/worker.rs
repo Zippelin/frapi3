@@ -41,10 +41,14 @@ impl EntityWorker {
     }
 
     pub fn send_request(&mut self, request: FinalizedRequest, ctx: &Context) {
-        if let EntityWorker::Request(request_worker) = self { request_worker.send(request, ctx) }
+        if let EntityWorker::Request(request_worker) = self {
+            request_worker.send(request, ctx)
+        }
     }
     pub fn send_websocket(&mut self, request: FinalizedRequest, ctx: &Context) {
-        if let EntityWorker::Websocket(websocket_worker) = self { websocket_worker.send(request, ctx) }
+        if let EntityWorker::Websocket(websocket_worker) = self {
+            websocket_worker.send(request, ctx)
+        }
     }
 
     /// Receiving data from Entity worker

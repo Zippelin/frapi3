@@ -1,8 +1,7 @@
 use egui::{
-    Align, Button, Color32, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Frame, Id,
-    InnerResponse, LayerId, Layout, Margin, Order, Popup, Rect, Response, Sense, Stroke,
-    StrokeKind, TextFormat, Ui, UiBuilder, collapsing_header::CollapsingState, text::LayoutJob,
-    vec2,
+    Align, Button, Color32, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Id,
+    InnerResponse, LayerId, Layout, Order, Popup, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
+    TextFormat, Ui, UiBuilder, collapsing_header::CollapsingState, pos2, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -13,12 +12,12 @@ use crate::{
     ui::{
         page::client::entity_list::widget::{
             builder::{
-                build_add_menu_button, build_delete_button, build_entity_generic,
-                build_fold_button, build_header_label, build_search_textedit,
+                build_delete_button, build_entity_generic, build_fold_button, build_header_label,
+                build_search_textedit,
             },
             style::{
-                setup_button_style, setup_fold_buttons, setup_request_add_popup_style,
-                setup_request_add_style, setup_textedit_search_style,
+                setup_button_style, setup_fold_buttons, setup_request_add_style,
+                setup_textedit_search_style,
             },
         },
         theme::FrapiTheme,
@@ -419,6 +418,7 @@ fn draw_entity_item(
                 editable_entity.original().name.clone(),
                 editable_entity.original().method.clone(),
                 selected_key == Some(id),
+                entity.is_changed(),
                 theme,
                 ui,
             );
@@ -444,6 +444,7 @@ fn draw_entity_item(
                 &mut collapsing_state,
                 editable_entity.original().name.clone(),
                 selected_key == Some(id),
+                entity.is_changed(),
                 theme,
                 ui,
             );
@@ -491,6 +492,7 @@ fn draw_entity_item(
             let (select_response, delete_response, rect) = draw_entity_websocket(
                 editable_entity.original().name.clone(),
                 *state.data().client().selected_entity_key() == Some(id),
+                entity.is_changed(),
                 theme,
                 ui,
             );
@@ -513,6 +515,7 @@ fn draw_entity_folder_header(
     collapsing_state: &mut CollapsingState,
     label: String,
     is_selected: bool,
+    is_changed: bool,
     theme: &FrapiTheme,
     ui: &mut Ui,
 ) -> (InnerResponse<Response>, Option<Response>, Rect) {
@@ -573,6 +576,20 @@ fn draw_entity_folder_header(
         )
     });
 
+    // Unsaved-change dot at the top-right corner of the folder icon.
+    if is_changed {
+        let pad_x = ui.spacing().button_padding.x;
+        let icon_galley = ui.painter().layout_no_wrap(
+            theme.icon().folder(),
+            FontId::new(13., FontFamily::Monospace),
+            theme.style().color().accents().blue(),
+        );
+        let glyph_left = header.inner.rect.left() + pad_x;
+        let icon_right = glyph_left + icon_galley.size().x;
+        let icon_top = header.inner.rect.center().y - icon_galley.size().y / 2.0;
+        draw_change_dot(ui, pos2(icon_right, icon_top), theme);
+    }
+
     let delete_response = if is_hovered {
         Some(child_ui.add_sized(
             vec2(20., 20.),
@@ -585,11 +602,21 @@ fn draw_entity_folder_header(
     (header, delete_response, row_rect)
 }
 
+/// A small "burning" dot marking an entity that has unsaved changes.
+fn draw_change_dot(ui: &Ui, center: Pos2, theme: &FrapiTheme) {
+    let orange = theme.style().color().accents().orange();
+    let painter = ui.painter();
+    // Soft outer glow + solid core.
+    painter.circle_filled(center, 5.0, orange.gamma_multiply(0.28));
+    painter.circle_filled(center, 3.0, orange);
+}
+
 /// Draw request entity
 fn draw_entity_request(
     label: String,
     method: Method,
     is_selected: bool,
+    is_changed: bool,
     theme: &FrapiTheme,
     ui: &mut Ui,
 ) -> (Response, Option<Response>, Rect) {
@@ -655,6 +682,25 @@ fn draw_entity_request(
 
     let selection_response = child_ui.add_sized(vec2(selection_btn_width, 30.), select_button);
 
+    // Unsaved-change dot at the top-right corner of the method badge.
+    if is_changed {
+        let pad_x = ui.spacing().button_padding.x;
+        let badge_galley = ui.painter().layout_no_wrap(
+            method_string_with_offset.clone(),
+            FontId::new(
+                9.,
+                FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+            ),
+            method_color,
+        );
+        // Badge glyphs start after the button padding and the 5px leading space;
+        // the background is expanded 3px (expand_bg) on every side.
+        let glyph_left = selection_response.rect.left() + pad_x + 5.0;
+        let badge_right = glyph_left + badge_galley.size().x + 3.0;
+        let badge_top = selection_response.rect.center().y - badge_galley.size().y / 2.0 - 3.0;
+        draw_change_dot(ui, pos2(badge_right, badge_top), theme);
+    }
+
     let delete_response = if show_extras {
         Some(child_ui.add_sized(
             vec2(20., 20.),
@@ -707,6 +753,7 @@ fn draw_entity_frame(
 fn draw_entity_websocket(
     label: String,
     is_selected: bool,
+    is_changed: bool,
     theme: &FrapiTheme,
     ui: &mut Ui,
 ) -> (Response, Option<Response>, Rect) {
@@ -758,6 +805,23 @@ fn draw_entity_websocket(
 
     let selection_response = child_ui.add_sized(vec2(selection_btn_width, 30.), select_button);
 
+    // Unsaved-change dot at the top-right corner of the WS badge.
+    if is_changed {
+        let pad_x = ui.spacing().button_padding.x;
+        let badge_galley = ui.painter().layout_no_wrap(
+            " WS ".to_string(),
+            FontId::new(
+                9.,
+                FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+            ),
+            theme.style().color().method().ws(),
+        );
+        let glyph_left = selection_response.rect.left() + pad_x + 5.0;
+        let badge_right = glyph_left + badge_galley.size().x + 3.0;
+        let badge_top = selection_response.rect.center().y - badge_galley.size().y / 2.0 - 3.0;
+        draw_change_dot(ui, pos2(badge_right, badge_top), theme);
+    }
+
     let delete_response = if show_extras {
         Some(child_ui.add_sized(
             vec2(20., 20.),
@@ -777,43 +841,32 @@ pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiThe
 
     let popup_id = ui.make_persistent_id("add-entity");
 
+    // Same look as the text-editor / ComboBox dropdowns (elevated bordered
+    // panel, overlay hover), with a slightly larger font for these word labels.
     Popup::from_toggle_button_response(&add_button_response)
         .id(popup_id)
-        .frame(
-            Frame::default()
-                .inner_margin(Margin::same(10))
-                .fill(theme.style().color().panel().elevated())
-                .stroke(Stroke::new(1., theme.style().color().border().default()))
-                .corner_radius(CornerRadius::same(6)),
-        )
+        .frame(crate::ui::dropdown::popup_frame(theme))
+        .style(crate::ui::dropdown::menu_popup_style(theme))
         .show(|ui| {
-            setup_request_add_popup_style(ui, theme);
-            if ui
-                .add_sized(
-                    vec2(ui.available_width(), 20.),
-                    build_add_menu_button("Request", theme),
-                )
-                .clicked()
-            {
-                state.action_add_client_request();
-            };
-            if ui
-                .add_sized(
-                    vec2(ui.available_width(), 20.),
-                    build_add_menu_button("Websocket", theme),
-                )
-                .clicked()
-            {
-                state.action_add_client_websocket();
-            };
-            if ui
-                .add_sized(
-                    vec2(ui.available_width(), 20.),
-                    build_add_menu_button("Folder", theme),
-                )
-                .clicked()
-            {
-                state.action_add_client_folder();
-            };
+            ui.set_min_width(140.);
+            // Full-width, left-aligned items (justified layout left-aligns the
+            // button text).
+            ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
+                if add_menu_item(ui, "Request").clicked() {
+                    state.action_add_client_request();
+                }
+                if add_menu_item(ui, "Websocket").clicked() {
+                    state.action_add_client_websocket();
+                }
+                if add_menu_item(ui, "Folder").clicked() {
+                    state.action_add_client_folder();
+                }
+            });
         });
+}
+
+/// A menu item that inherits the ambient popup style (font, hover). Text is
+/// left-aligned by the surrounding justified layout.
+fn add_menu_item(ui: &mut Ui, label: &str) -> Response {
+    ui.add(Button::new(label).corner_radius(CornerRadius::same(4)))
 }

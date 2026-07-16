@@ -11,7 +11,11 @@ use egui::{
 use crate::{
     state::{
         actions::FrapiAction,
-        server::{entity::{ServerData, ServerKind}, list::ServerId, response::ResponseDataset},
+        server::{
+            entity::{ServerData, ServerKind},
+            list::ServerId,
+            response::ResponseDataset,
+        },
     },
     ui::theme::FrapiTheme,
 };
@@ -359,7 +363,10 @@ fn draw_response_headers(
                     theme,
                 );
                 setup_add_button(ui, theme);
-                if ui.add_sized(vec2(26., 26.), build_add_button(theme)).clicked() {
+                if ui
+                    .add_sized(vec2(26., 26.), build_add_button(theme))
+                    .clicked()
+                {
                     actions.push(FrapiAction::AddResponseHeader);
                 }
             });

@@ -47,19 +47,3 @@ pub fn setup_request_add_style(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.active.fg_stroke =
         Stroke::new(1., theme.style().color().accents().blue());
 }
-
-/// Setup header delete button
-pub fn setup_request_add_popup_style(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = theme.style().color().panel().selection();
-    ui.style_mut().visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-    ui.style_mut().visuals.widgets.inactive.fg_stroke =
-        Stroke::new(1., theme.style().color().text().primary());
-    ui.style_mut().visuals.widgets.hovered.fg_stroke =
-        Stroke::new(1., theme.style().color().text().primary());
-
-    ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
-    ui.style_mut().visuals.widgets.active.weak_bg_fill = theme.style().color().panel().selection();
-    ui.style_mut().visuals.widgets.active.fg_stroke =
-        Stroke::new(1., theme.style().color().text().primary());
-}

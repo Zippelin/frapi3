@@ -4,7 +4,7 @@ use egui::{
 };
 
 use crate::{
-    state::{ImportTarget, FrapiState, persistence::ImportStrategy},
+    state::{FrapiState, ImportTarget, persistence::ImportStrategy},
     ui::{
         page::settings::widget::{builder::build_ghost_button, style::setup_buttons_style},
         theme::FrapiTheme,
