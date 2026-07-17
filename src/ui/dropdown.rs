@@ -76,6 +76,7 @@ fn popup_style_with_font(theme: &FrapiTheme, font_size: f32) -> StyleModifier {
     let border = theme.style().color().border().default();
     let hover = theme.style().color().panel().overlay();
     let selected = theme.style().color().accents().blue_bg();
+    let selected_text = theme.style().color().accents().blue();
     let item_radius = CornerRadius::same(4);
 
     StyleModifier::new(move |style| {
@@ -86,17 +87,31 @@ fn popup_style_with_font(theme: &FrapiTheme, font_size: f32) -> StyleModifier {
         style.visuals.window_stroke = Stroke::new(1., border);
         style.visuals.window_corner_radius = CornerRadius::same(RADIUS);
 
-        // Items.
+        // Items. Clear the frame stroke in every state a popup item can be in,
+        // so the highlight reads as a fill rather than an outlined box.
+        for widget in [
+            &mut style.visuals.widgets.inactive,
+            &mut style.visuals.widgets.hovered,
+            &mut style.visuals.widgets.active,
+            &mut style.visuals.widgets.open,
+        ] {
+            widget.bg_stroke = Stroke::NONE;
+            widget.corner_radius = item_radius;
+            widget.expansion = 0.;
+        }
         style.visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-        style.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-        style.visuals.widgets.inactive.corner_radius = item_radius;
         style.visuals.widgets.hovered.bg_fill = hover;
         style.visuals.widgets.hovered.weak_bg_fill = hover;
-        style.visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-        style.visuals.widgets.hovered.corner_radius = item_radius;
+        style.visuals.widgets.active.bg_fill = hover;
+        style.visuals.widgets.active.weak_bg_fill = hover;
 
-        // Selected item highlight.
+        // Selected item: blue-tinted fill, blue text.
+        //
+        // `selection.stroke` is not an outline here — egui's `button_style` uses
+        // its *color* as the selected item's text color. Leaving it `NONE` makes
+        // that text transparent, which reads as the label vanishing into the
+        // highlight.
         style.visuals.selection.bg_fill = selected;
-        style.visuals.selection.stroke = Stroke::NONE;
+        style.visuals.selection.stroke = Stroke::new(1., selected_text);
     })
 }

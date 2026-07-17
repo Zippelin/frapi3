@@ -36,13 +36,10 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
             // General: the language selector.
             ui.add(build_subsection_label(&t("settings.general"), theme));
             ui.add_space(12.);
-            ui.horizontal(|ui| {
-                ui.add_space(16.);
-                ui.add_sized(
-                    vec2(160., 20.),
-                    build_row_title(&t("settings.language"), theme),
-                );
+            settings_rows(ui, "settings-general-grid", |ui| {
+                ui.add(build_row_title(&t("settings.language"), theme));
                 draw_language_combo(ui, state, theme);
+                ui.end_row();
             });
             ui.add_space(22.);
 
@@ -50,54 +47,76 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
             ui.add(build_subsection_label(&t("settings.export_import"), theme));
             ui.add_space(12.);
 
-            // Indent the rows under the sub-section label.
-            ui.horizontal(|ui| {
-                ui.add_space(16.);
-                egui::Grid::new("settings-options-grid")
-                    .num_columns(2)
-                    .spacing(vec2(24., 16.))
-                    .min_col_width(160.)
-                    .show(ui, |ui| {
-                        // Requests row.
-                        ui.add(build_row_title(&t("common.requests"), theme));
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add(build_ghost_button(&t("common.export"), theme))
-                                .clicked()
-                            {
-                                export_requests(state);
-                            }
-                            ui.add_space(8.);
-                            if ui
-                                .add(build_ghost_button(&t("common.import"), theme))
-                                .clicked()
-                            {
-                                import_requests(state);
-                            }
-                        });
-                        ui.end_row();
+            settings_rows(ui, "settings-options-grid", |ui| {
+                // Requests row.
+                ui.add(build_row_title(&t("common.requests"), theme));
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(build_ghost_button(&t("common.export"), theme))
+                        .clicked()
+                    {
+                        export_requests(state);
+                    }
+                    ui.add_space(8.);
+                    if ui
+                        .add(build_ghost_button(&t("common.import"), theme))
+                        .clicked()
+                    {
+                        import_requests(state);
+                    }
+                });
+                ui.end_row();
 
-                        // Servers row.
-                        ui.add(build_row_title(&t("common.servers"), theme));
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add(build_ghost_button(&t("common.export"), theme))
-                                .clicked()
-                            {
-                                export_servers(state);
-                            }
-                            ui.add_space(8.);
-                            if ui
-                                .add(build_ghost_button(&t("common.import"), theme))
-                                .clicked()
-                            {
-                                import_servers(state);
-                            }
-                        });
-                        ui.end_row();
-                    });
+                // Servers row.
+                ui.add(build_row_title(&t("common.servers"), theme));
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(build_ghost_button(&t("common.export"), theme))
+                        .clicked()
+                    {
+                        export_servers(state);
+                    }
+                    ui.add_space(8.);
+                    if ui
+                        .add(build_ghost_button(&t("common.import"), theme))
+                        .clicked()
+                    {
+                        import_servers(state);
+                    }
+                });
+                ui.end_row();
             });
         });
+}
+
+/// Left indent of a section's rows, under its sub-heading.
+const ROW_INDENT: f32 = 16.;
+/// Width of the label column; every section reserves the same, so the controls
+/// line up down the page.
+const LABEL_COL_WIDTH: f32 = 160.;
+/// Gap between the label and control columns.
+const COL_GAP: f32 = 24.;
+/// Gap between rows.
+const ROW_GAP: f32 = 16.;
+
+/// Lay out one settings section's rows: label in column 1, control in column 2.
+///
+/// Every section goes through here, so the indent and column widths are
+/// identical across sections — building a row by hand would drift out of
+/// alignment with the rest.
+///
+/// # Arguments
+/// * `id` - unique per section (grids track their column widths by id).
+/// * `add_rows` - emits `label, control, ui.end_row()` per row.
+fn settings_rows(ui: &mut Ui, id: &str, add_rows: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.add_space(ROW_INDENT);
+        egui::Grid::new(id)
+            .num_columns(2)
+            .spacing(vec2(COL_GAP, ROW_GAP))
+            .min_col_width(LABEL_COL_WIDTH)
+            .show(ui, add_rows);
+    });
 }
 
 /// Language dropdown. Styled through the shared `ui::dropdown` helpers so it
@@ -105,6 +124,10 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
 /// combo's style tweaks don't leak into the buttons drawn afterwards.
 fn draw_language_combo(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     ui.scope(|ui| {
+        // Match the padding/height the other dropdowns use; the shared style
+        // helper deliberately leaves sizing to the call site.
+        ui.style_mut().spacing.button_padding = vec2(6., 6.);
+        ui.style_mut().spacing.interact_size.y = 30.;
         setup_dropdown_button(ui, theme);
         let current = state.selected_locale;
         ComboBox::from_id_salt("settings-language")
