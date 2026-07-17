@@ -40,9 +40,9 @@ use crate::{
                     build_ws_add_button,
                 },
                 style::{
-                    setup_breadcrumbs_separator, setup_drop_down, setup_drop_down_popup,
-                    setup_formatter, setup_headers_delete, setup_headers_textedit,
-                    setup_name_text_edit, setup_settings_body_selector, setup_settings_selector,
+                    setup_breadcrumbs, setup_drop_down, setup_drop_down_popup, setup_formatter,
+                    setup_headers_delete, setup_headers_textedit, setup_name_text_edit,
+                    setup_settings_body_selector, setup_settings_selector,
                 },
             },
         },
@@ -63,7 +63,7 @@ pub fn draw_breadcrumbs(
     theme: &FrapiTheme,
 ) {
     ui.horizontal(|ui| {
-        setup_breadcrumbs_separator(ui, theme);
+        setup_breadcrumbs(ui, theme);
 
         for i in 0..parents_chain.len() {
             let (id, entity) = &parents_chain[i];
@@ -73,8 +73,16 @@ pub fn draw_breadcrumbs(
                 EntityKind::Folder(editable_entity) => &editable_entity.original().name,
             };
 
-            let is_last = i < parents_chain.len() - 1;
-            let breadcrumb = ui.add(build_breadcrumb_item(name.clone(), is_last, theme));
+            // Every crumb but the trailing one is an ancestor.
+            let is_parent = i < parents_chain.len() - 1;
+            let (icon, icon_color) = breadcrumb_icon(entity, theme);
+            let breadcrumb = ui.add(build_breadcrumb_item(
+                name.clone(),
+                icon,
+                icon_color,
+                is_parent,
+                theme,
+            ));
 
             if breadcrumb.hovered() {
                 let rect = [
@@ -93,7 +101,8 @@ pub fn draw_breadcrumbs(
 
                 ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             }
-            if is_last {
+            // Separator only between crumbs, not after the trailing one.
+            if is_parent {
                 ui.add_sized(vec2(1., 7.), Separator::default().vertical());
             }
 
@@ -102,6 +111,36 @@ pub fn draw_breadcrumbs(
             }
         }
     });
+}
+
+/// The icon marking a crumb's entity kind, and its color.
+///
+/// Deliberately reuses the entity list's colors — blue folder, per-method
+/// request, WS accent — so a crumb reads as the same thing as its row in the
+/// list.
+///
+/// # Returns
+/// `(glyph, color)`. The glyph only renders under `FontFamily::Monospace`; see
+/// [`crate::state::icon`].
+fn breadcrumb_icon(entity: &Entity, theme: &FrapiTheme) -> (String, Color32) {
+    match &entity.kind {
+        EntityKind::Folder(_) => (
+            theme.icon().folder(),
+            theme.style().color().accents().blue(),
+        ),
+        EntityKind::Request(editable_entity) => {
+            let (color, _) = theme
+                .style()
+                .color()
+                .method()
+                .by_method(&editable_entity.original().method);
+            (theme.icon().request(), color)
+        }
+        EntityKind::Websocket(_) => (
+            theme.icon().websocket(),
+            theme.style().color().method().ws(),
+        ),
+    }
 }
 
 /// The editable entity name.

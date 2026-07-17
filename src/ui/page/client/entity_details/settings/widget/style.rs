@@ -5,11 +5,27 @@ use egui::{Color32, CornerRadius, Stroke, Ui, style::StyleModifier, vec2};
 use crate::ui::page::client::widget::{for_interactive_states, setup_text_selection};
 use crate::ui::theme::FrapiTheme;
 
-/// Style the breadcrumb trail's separator line.
-pub fn setup_breadcrumbs_separator(ui: &mut Ui, theme: &FrapiTheme) {
+/// Style the breadcrumb trail: the separator line, and crumbs that don't move
+/// when hovered.
+///
+/// The crumbs must clear `bg_stroke` *here* rather than via `Button::stroke`.
+/// egui keeps a bordered button the same size as an unbordered one by computing
+/// `inner_margin = button_padding - bg_stroke.width` and then painting a stroke
+/// of that width. Its default `bg_stroke` is 0px wide when inactive but 1px when
+/// hovered/active, so overriding the stroke on the button — which only replaces
+/// what is *painted*, after the margin was already shrunk — leaves the crumb 1px
+/// smaller on hover and shifts the whole trail. Zeroing the width in the style
+/// keeps the margin identical across states.
+pub fn setup_breadcrumbs(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
+    // The separator between crumbs.
     ui.style_mut().visuals.widgets.noninteractive.bg_stroke =
-        (2., theme.style().color().border().subtle()).into()
+        (2., theme.style().color().border().subtle()).into();
+    // The crumbs themselves.
+    for_interactive_states(ui, |w| {
+        w.bg_stroke = Stroke::NONE;
+        w.expansion = 0.;
+    });
 }
 
 /// Style the entity-name field: borderless until focused, then blue-outlined.

@@ -1,4 +1,22 @@
-//! The icon glyphs used across the UI, rendered from the bundled symbol font.
+//! The icon glyphs used across the UI.
+//!
+//! Icons are plain Unicode characters, so a glyph only appears if the family it
+//! is drawn with actually carries it — otherwise it renders as tofu. Two
+//! families cover the set between them, and each icon must be drawn with one
+//! that has it:
+//!
+//! * `FontFamily::Monospace` — egui backs it with
+//!   `Hack → Ubuntu-Light → NotoEmoji → emoji-icon-font`. Source of the arrows
+//!   ([`request`](FrapiIcon::request), [`websocket`](FrapiIcon::websocket),
+//!   [`play`](FrapiIcon::play)) and the pictographs
+//!   ([`folder`](FrapiIcon::folder)).
+//! * `FontFamily::Name(font().noto_sans_regular())` — Noto Sans Symbols. Source
+//!   of [`home`](FrapiIcon::home), [`diamond`](FrapiIcon::diamond),
+//!   [`sun`](FrapiIcon::sun) and [`moon`](FrapiIcon::moon), which the Monospace
+//!   stack does *not* have.
+//!
+//! The app's other named families (`jb_mono_*`, `dm_sans_*`, `syne_*`) hold one
+//! text font each with no fallback, so no icon may be drawn with those.
 
 #[derive(Clone)]
 pub struct FrapiIcon {
@@ -9,6 +27,8 @@ pub struct FrapiIcon {
     moon: String,
     gear: String,
     folder: String,
+    request: String,
+    websocket: String,
     right_triangle: String,
     right_bottom_triangle: String,
     play: String,
@@ -32,6 +52,9 @@ impl FrapiIcon {
             moon: "☽".to_string(),
             gear: "⚙".to_string(),
             folder: "📁".to_string(),
+            // Request/response exchange (U+21C4) and a duplex link (U+21CC).
+            request: "⇄".to_string(),
+            websocket: "⇌".to_string(),
             right_triangle: "▶".to_string(),
             right_bottom_triangle: "◢".to_string(),
             play: "▶".to_string(),
@@ -60,6 +83,14 @@ impl FrapiIcon {
     }
     pub fn folder(&self) -> String {
         self.folder.clone()
+    }
+    /// Marks an HTTP request entity.
+    pub fn request(&self) -> String {
+        self.request.clone()
+    }
+    /// Marks a WebSocket entity.
+    pub fn websocket(&self) -> String {
+        self.websocket.clone()
     }
     pub fn play(&self) -> String {
         self.play.clone()

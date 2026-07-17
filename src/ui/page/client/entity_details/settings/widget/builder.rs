@@ -3,7 +3,7 @@
 
 use egui::{
     Align, Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label,
-    Margin, Pos2, Rect, RichText, Stroke, TextEdit, Ui, vec2,
+    Margin, Pos2, Rect, RichText, Stroke, TextEdit, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -44,22 +44,60 @@ pub fn build_parents_chain(entity_id: NodeId, state: &FrapiState) -> Vec<(NodeId
     chain
 }
 
-/// One breadcrumb segment; the last one is muted (it's the current entity).
-pub fn build_breadcrumb_item<'a>(label: String, is_last: bool, theme: &FrapiTheme) -> Button<'a> {
-    Button::new(
-        RichText::new(label)
-            .font(FontId::new(
+/// One breadcrumb segment: the entity's kind icon, then its name. Ancestors are
+/// muted; the trailing crumb (the open entity) is brighter.
+///
+/// Deliberately does not override the stroke — that would break egui's
+/// border/margin compensation and make the crumb jump on hover. The frame is
+/// cleared in `setup_breadcrumbs` instead, which explains it in full.
+///
+/// # Arguments
+/// * `icon` / `icon_color` - from [`breadcrumb_icon`](super::breadcrumb_icon),
+///   which keeps the glyph and color in step with the entity list.
+/// * `is_parent` - this crumb is an ancestor, not the open entity.
+pub fn build_breadcrumb_item<'a>(
+    label: String,
+    icon: String,
+    icon_color: Color32,
+    is_parent: bool,
+    theme: &FrapiTheme,
+) -> Button<'a> {
+    let text_color = if is_parent {
+        theme.style().color().text().muted()
+    } else {
+        theme.style().color().text().secondary()
+    };
+
+    let mut job = LayoutJob::default();
+    job.append(
+        &icon,
+        0.,
+        TextFormat {
+            color: icon_color,
+            // Monospace, not a named family: only it carries the icon glyphs.
+            font_id: FontId::new(11., FontFamily::Monospace),
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
+    job.append(
+        &label,
+        5.,
+        TextFormat {
+            color: text_color,
+            font_id: FontId::new(
                 11.,
                 FontFamily::Name(theme.style().font().jb_mono_regular().into()),
-            ))
-            .color(if is_last {
-                theme.style().color().text().muted()
-            } else {
-                theme.style().color().text().secondary()
-            }),
-    )
-    .fill(Color32::TRANSPARENT)
-    .stroke(Stroke::NONE)
+            ),
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
+
+    Button::new(job)
+        .fill(Color32::TRANSPARENT)
+        // `Button::stroke` used to imply this; keep the padding it gave us.
+        .frame(true)
 }
 
 /// Standard single-line input.
