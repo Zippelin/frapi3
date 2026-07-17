@@ -1,3 +1,6 @@
+//! The HTTP request worker: runs one request on a background task and reports the
+//! response back over a channel.
+
 use std::time::Duration;
 
 use chrono::Local;
@@ -8,6 +11,8 @@ use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
 };
 
+use reqwest::RequestBuilder;
+
 use crate::state::client::{
     request::Authentication,
     response::{EntityResponse, FinalizedRequest, FinalizedRequestBody, ResponseEntityData},
@@ -15,13 +20,60 @@ use crate::state::client::{
     worker::RequestThreadCommand,
 };
 
+/// Attach the request body and its `Content-Type`.
+///
+/// Each variant maps to the content type documented on [`FinalizedRequestBody`].
+/// Two reqwest details drive the implementation:
+///
+/// * `RequestBuilder::header` **appends** — setting `Content-Type` here when
+///   reqwest already set one would send two of them, so we only set it for the
+///   variants reqwest leaves alone.
+/// * `multipart()` sets `Content-Type` itself, including the generated
+///   `boundary` (mandatory for multipart), so we must not set it by hand.
+///
+/// Bodies are sent verbatim: the user types the payload, so `json`/`xml`/`html`
+/// go out as raw text rather than through `RequestBuilder::json`, which would
+/// re-encode the text as a JSON string literal.
+fn apply_body(requester: RequestBuilder, body: &FinalizedRequestBody) -> RequestBuilder {
+    match body {
+        FinalizedRequestBody::Raw(raw) => requester
+            .body(raw.clone())
+            .header(CONTENT_TYPE, "text/plain"),
+        FinalizedRequestBody::Json(json) => requester
+            .body(json.clone())
+            .header(CONTENT_TYPE, "application/json"),
+        FinalizedRequestBody::Xml(xml) => {
+            requester.body(xml.clone()).header(CONTENT_TYPE, "text/xml")
+        }
+        FinalizedRequestBody::Html(html) => requester
+            .body(html.clone())
+            .header(CONTENT_TYPE, "text/html"),
+        FinalizedRequestBody::FormData(items) => {
+            let mut form = Form::new();
+            for (key, value) in items {
+                form = form.text(key.clone(), value.clone());
+            }
+            // Sets `multipart/form-data; boundary=...` on our behalf.
+            requester.multipart(form)
+        }
+    }
+}
+
+/// Runs one HTTP request on a background task.
+///
+/// Single-shot by design: the task serves one request and exits, and
+/// [`recv`](Self::recv) stops the worker as soon as the response arrives. Each
+/// new send therefore goes through [`start`](Self::start) again.
 #[derive(Debug)]
 pub struct RequestWorker {
+    /// Command channel to the task; `None` while stopped.
     send_to_thread: Option<UnboundedSender<RequestThreadCommand>>,
+    /// Response channel from the task; `None` while stopped.
     worker_receiver: Option<UnboundedReceiver<EntityResponse>>,
 }
 
 impl RequestWorker {
+    /// Create a stopped worker. The task starts on [`start`](Self::start).
     pub fn new() -> Self {
         Self {
             send_to_thread: None,
@@ -29,8 +81,14 @@ impl RequestWorker {
         }
     }
 
+    /// Poll for the request's result.
+    ///
+    /// Receiving a response (or finding the channel closed) stops the worker —
+    /// the request is done, so the entity reads as idle again.
+    ///
+    /// # Returns
+    /// The response, or `None` while still in flight (non-blocking).
     pub fn recv(&mut self) -> Option<EntityResponse> {
-        // println!("recv");
         match &mut self.worker_receiver {
             Some(worker_receiver) => match worker_receiver.try_recv() {
                 Ok(data) => {
@@ -49,6 +107,7 @@ impl RequestWorker {
         }
     }
 
+    /// Spawn the request task and wire up the channels. No-op if already running.
     pub fn start(&mut self) {
         let (send_to_thread, thread_receiver) = unbounded_channel::<RequestThreadCommand>();
         let (send_to_worker, worker_receiver) = unbounded_channel::<EntityResponse>();
@@ -63,12 +122,18 @@ impl RequestWorker {
         spawn(request_executor(thread_receiver, send_to_worker));
     }
 
+    /// Hand the request to the task. Dropped silently if the worker isn't
+    /// running.
+    ///
+    /// # Arguments
+    /// * `ctx` - egui context, so the task can request a repaint when done.
     pub fn send(&mut self, request: FinalizedRequest, ctx: &Context) {
         if let Some(send_to_thread) = &mut self.send_to_thread {
             let _ = send_to_thread.send(RequestThreadCommand::request(request, ctx.clone()));
         }
     }
 
+    /// Ask the task to stop and drop both channels.
     pub fn stop(&mut self) {
         if let Some(sender) = &mut self.send_to_thread {
             let _ = sender.send(RequestThreadCommand::Stop);
@@ -77,13 +142,23 @@ impl RequestWorker {
         self.worker_receiver = None
     }
 
+    /// Whether the worker is idle (no task, no channels).
     pub fn is_stopped(&self) -> bool {
         self.send_to_thread.is_none() & self.worker_receiver.is_none()
     }
 }
 
-// Thread with Http Request
-// When it start to work ANY second command will lead to cancellation of prev execution.
+/// The request task: wait for one command, perform the request, report the
+/// result, exit.
+///
+/// The client is rebuilt per request so the entity's settings (cookie store,
+/// HTTP version, timeout) apply. The call is retried up to `reconnect_attempts`
+/// extra times. Failures are reported as [`EntityResponse::Info`] rather than
+/// returned, since the UI only sees this task through the response channel.
+///
+/// # Arguments
+/// * `command_receiver` - the single command to serve.
+/// * `response_sender` - channel the UI polls with [`RequestWorker::recv`].
 async fn request_executor(
     mut command_receiver: UnboundedReceiver<RequestThreadCommand>,
     response_sender: UnboundedSender<EntityResponse>,
@@ -141,36 +216,7 @@ async fn request_executor(
                             }
                         };
 
-                        match &request_entity_data.body {
-                            FinalizedRequestBody::Raw(raw) => {
-                                requester = requester
-                                    .body(raw.clone())
-                                    .header(CONTENT_TYPE, "text/plain");
-                            }
-                            FinalizedRequestBody::Json(json) => {
-                                requester = requester
-                                    .json(&json)
-                                    .header(CONTENT_TYPE, "application/json");
-                            }
-                            FinalizedRequestBody::Xml(xml) => {
-                                requester =
-                                    requester.body(xml.clone()).header(CONTENT_TYPE, "text/xml");
-                            }
-                            FinalizedRequestBody::FormData(items) => {
-                                requester = requester.header(CONTENT_TYPE, "multipart/form-data");
-                                let mut form = Form::new();
-
-                                for (key, value) in items {
-                                    form = form.text(key.clone(), value.clone());
-                                }
-                                requester = requester.multipart(form);
-                            }
-                            FinalizedRequestBody::Html(html) => {
-                                requester = requester
-                                    .body(html.clone())
-                                    .header(CONTENT_TYPE, "text/html");
-                            }
-                        }
+                        requester = apply_body(requester, &request_entity_data.body);
 
                         for (key, value) in &request_entity_data.headers {
                             requester = requester.header(key.clone(), value.clone());
@@ -262,5 +308,101 @@ async fn request_executor(
                 ctx.request_repaint();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::Method as HttpMethod;
+
+    /// Build a request with `body` attached and return its content-type header
+    /// values plus the serialized body bytes (`None` for streamed bodies).
+    fn build(body: FinalizedRequestBody) -> (Vec<String>, Option<Vec<u8>>) {
+        let requester = Client::new().request(HttpMethod::POST, "http://localhost/");
+        let request = apply_body(requester, &body).build().unwrap();
+        let content_types = request
+            .headers()
+            .get_all(CONTENT_TYPE)
+            .iter()
+            .map(|value| value.to_str().unwrap().to_string())
+            .collect();
+        let bytes = request
+            .body()
+            .and_then(|b| b.as_bytes())
+            .map(|b| b.to_vec());
+        (content_types, bytes)
+    }
+
+    // Regression: `Content-Type` must appear exactly once. `RequestBuilder::header`
+    // appends, so a hand-set header on top of one reqwest already added (via
+    // `.json()` / `.multipart()`) used to produce two.
+    #[tokio::test]
+    async fn every_body_sets_exactly_one_content_type() {
+        for body in [
+            FinalizedRequestBody::Raw("x".into()),
+            FinalizedRequestBody::Json("{}".into()),
+            FinalizedRequestBody::Xml("<a/>".into()),
+            FinalizedRequestBody::Html("<p/>".into()),
+            FinalizedRequestBody::FormData(vec![("k".into(), "v".into())]),
+        ] {
+            let (content_types, _) = build(body.clone());
+            assert_eq!(
+                content_types.len(),
+                1,
+                "expected one Content-Type for {body:?}, got {content_types:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn text_bodies_are_sent_verbatim_with_their_type() {
+        let cases = [
+            (FinalizedRequestBody::Raw("hi".into()), "text/plain", "hi"),
+            (
+                // Must not be re-encoded to "\"{\\\"a\\\":1}\"".
+                FinalizedRequestBody::Json(r#"{"a":1}"#.into()),
+                "application/json",
+                r#"{"a":1}"#,
+            ),
+            (
+                FinalizedRequestBody::Xml("<root/>".into()),
+                "text/xml",
+                "<root/>",
+            ),
+            (
+                FinalizedRequestBody::Html("<p>hi</p>".into()),
+                "text/html",
+                "<p>hi</p>",
+            ),
+        ];
+        for (body, expected_type, expected_body) in cases {
+            let (content_types, bytes) = build(body.clone());
+            assert_eq!(
+                content_types,
+                vec![expected_type.to_string()],
+                "for {body:?}"
+            );
+            assert_eq!(
+                String::from_utf8(bytes.expect("body should be in memory")).unwrap(),
+                expected_body,
+                "for {body:?}"
+            );
+        }
+    }
+
+    // Regression: multipart is unparseable without the boundary parameter, and
+    // reqwest is the only thing that knows the generated boundary.
+    #[tokio::test]
+    async fn form_data_content_type_carries_a_boundary() {
+        let (content_types, _) = build(FinalizedRequestBody::FormData(vec![(
+            "k".into(),
+            "v".into(),
+        )]));
+        let content_type = &content_types[0];
+        assert!(
+            content_type.starts_with("multipart/form-data; boundary="),
+            "expected a generated boundary, got {content_type:?}"
+        );
     }
 }

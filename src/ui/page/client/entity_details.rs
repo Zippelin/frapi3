@@ -1,3 +1,6 @@
+//! Details of the selected entity: its settings (URL, auth, headers, body) above
+//! the list of responses it has received.
+
 use egui::Ui;
 
 use crate::{

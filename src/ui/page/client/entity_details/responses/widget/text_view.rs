@@ -25,9 +25,12 @@ use egui::{
 };
 use lru::LruCache;
 
-use crate::ui::{
-    syntax::{Language, TokenKind, token_color, tokenize},
-    theme::FrapiTheme,
+use crate::{
+    i18n::t,
+    ui::{
+        syntax::{Language, TokenKind, token_color, tokenize},
+        theme::FrapiTheme,
+    },
 };
 
 /// Tab key inserts this (soft tab); a literal `\t` would break the monospace
@@ -58,6 +61,7 @@ impl Default for HlCache {
     }
 }
 
+/// Hash a line's text to key its cached highlight spans.
 fn hash_str(s: &str) -> u64 {
     let mut h = DefaultHasher::new();
     s.hash(&mut h);
@@ -165,6 +169,7 @@ struct Caret {
 }
 
 impl Caret {
+    /// `(row, col)`, for ordering two carets by document position.
     fn key(self) -> (usize, usize) {
         (self.row, self.col)
     }
@@ -180,6 +185,8 @@ struct Selection {
 }
 
 impl Selection {
+    /// The selection's two ends in document order (start, end), regardless of
+    /// which way it was dragged.
     fn ordered(self) -> (Caret, Caret) {
         if self.anchor.key() <= self.head.key() {
             (self.anchor, self.head)
@@ -188,6 +195,7 @@ impl Selection {
         }
     }
 
+    /// Whether nothing is selected (inactive, or both ends coincide).
     fn is_empty(self) -> bool {
         !self.active || self.anchor == self.head
     }
@@ -203,6 +211,7 @@ struct LineIndex {
 }
 
 impl LineIndex {
+    /// Number of logical lines.
     fn len(&self) -> usize {
         self.ranges.len()
     }
@@ -219,6 +228,10 @@ impl LineIndex {
     }
 }
 
+/// Index every logical line's byte range, character count and ASCII-ness.
+///
+/// Recording ASCII-ness per line is what keeps column→byte conversion O(1) on
+/// long ASCII lines instead of scanning `char_indices`.
 fn build_line_index(text: &str) -> LineIndex {
     let bytes = text.as_bytes();
     let mut ranges = Vec::new();
@@ -252,6 +265,10 @@ fn build_line_index(text: &str) -> LineIndex {
     }
 }
 
+/// The line index for `text`, rebuilt only when the text changes.
+///
+/// Cached in egui memory keyed by widget id plus a hash of the text, so scrolling
+/// and caret movement don't re-index the document.
 fn cached_line_index(ui: &mut Ui, id: egui::Id, text: &str) -> Arc<LineIndex> {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -283,6 +300,7 @@ fn wrap_starts(index: &LineIndex, chars_per_row: usize) -> Vec<usize> {
     visual_start
 }
 
+/// The wrapped (visual) rows for a logical line, memoized per (line, width).
 fn cached_wrap(
     ui: &mut Ui,
     id: egui::Id,
@@ -309,11 +327,16 @@ fn locate(visual_start: &[usize], vr: usize) -> (usize, usize) {
     (line, vr - visual_start[line])
 }
 
+/// Slice a line by character columns rather than bytes.
 fn char_slice(line: &str, start_col: usize, end_col: usize) -> &str {
     let byte_of = |col: usize| line.char_indices().nth(col).map_or(line.len(), |(b, _)| b);
     &line[byte_of(start_col)..byte_of(end_col)]
 }
 
+/// The selected text, joining across lines with `\n`.
+///
+/// # Returns
+/// An empty string when the selection is empty.
 fn selection_to_string(text: &str, index: &LineIndex, sel: Selection) -> String {
     let (a, b) = sel.ordered();
     let mut out = String::new();
@@ -474,17 +497,17 @@ pub fn draw_response_text(
                 .style(crate::ui::dropdown::dropdown_popup_style(theme))
                 .show(|ui| {
                     if ui
-                        .add_enabled(!sel.is_empty(), Button::new("Copy"))
+                        .add_enabled(!sel.is_empty(), Button::new(t("text_menu.copy")))
                         .clicked()
                     {
                         ui.ctx().copy_text(selection_to_string(text, &index, sel));
                         ui.close();
                     }
-                    if ui.button("Copy all").clicked() {
+                    if ui.button(t("text_menu.copy_all")).clicked() {
                         ui.ctx().copy_text(text.to_owned());
                         ui.close();
                     }
-                    if ui.button("Select all").clicked() {
+                    if ui.button(t("text_menu.select_all")).clicked() {
                         sel = select_all(&index);
                         ui.close();
                     }
@@ -630,6 +653,7 @@ fn paint_rows(
     }
 }
 
+/// A selection spanning the whole document.
 fn select_all(index: &LineIndex) -> Selection {
     let last = index.len().saturating_sub(1);
     Selection {
@@ -642,6 +666,7 @@ fn select_all(index: &LineIndex) -> Selection {
     }
 }
 
+/// An empty selection sitting at `caret`.
 fn collapse(caret: Caret) -> Selection {
     Selection {
         anchor: caret,
@@ -695,6 +720,7 @@ fn replace_range_chars(
     advance_caret(a, insert)
 }
 
+/// Pull a selection back inside the document, for after an edit shortened it.
 fn clamp_selection(sel: Selection, index: &LineIndex) -> Selection {
     let clamp = |c: Caret| {
         let row = c.row.min(index.len().saturating_sub(1));
@@ -747,6 +773,10 @@ fn history_break_typing(ui: &mut Ui, id: egui::Id) {
     ui.data_mut(|d| d.get_temp_mut_or_default::<History>(id).typing = false);
 }
 
+/// Restore the previous snapshot, pushing the current one onto the redo stack.
+///
+/// # Returns
+/// The selection to restore, or `None` when there is nothing to undo.
 fn history_undo(ui: &mut Ui, id: egui::Id, text: &mut String, sel: Selection) -> Option<Selection> {
     ui.data_mut(|d| {
         let h = d.get_temp_mut_or_default::<History>(id);
@@ -758,6 +788,10 @@ fn history_undo(ui: &mut Ui, id: egui::Id, text: &mut String, sel: Selection) ->
     })
 }
 
+/// Re-apply an undone snapshot.
+///
+/// # Returns
+/// The selection to restore, or `None` when there is nothing to redo.
 fn history_redo(ui: &mut Ui, id: egui::Id, text: &mut String, sel: Selection) -> Option<Selection> {
     ui.data_mut(|d| {
         let h = d.get_temp_mut_or_default::<History>(id);
@@ -946,25 +980,25 @@ pub fn draw_editable_text(
                 .style(crate::ui::dropdown::dropdown_popup_style(theme))
                 .show(|ui| {
                     if ui
-                        .add_enabled(!sel.is_empty(), Button::new("Copy"))
+                        .add_enabled(!sel.is_empty(), Button::new(t("text_menu.copy")))
                         .clicked()
                     {
                         menu_action = Some(MenuAction::Copy);
                         ui.close();
                     }
                     if ui
-                        .add_enabled(!sel.is_empty(), Button::new("Cut"))
+                        .add_enabled(!sel.is_empty(), Button::new(t("text_menu.cut")))
                         .clicked()
                     {
                         menu_action = Some(MenuAction::Cut);
                         ui.close();
                     }
-                    if ui.button("Paste").clicked() {
+                    if ui.button(t("text_menu.paste")).clicked() {
                         menu_action = Some(MenuAction::Paste);
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Select all").clicked() {
+                    if ui.button(t("text_menu.select_all")).clicked() {
                         menu_action = Some(MenuAction::SelectAll);
                         ui.close();
                     }

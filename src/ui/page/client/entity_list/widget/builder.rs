@@ -1,3 +1,6 @@
+//! Widget builders for the request list (entity rows, fold/delete buttons,
+//! search box).
+
 use egui::{
     Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin, Pos2, Rect,
     RichText, Sense, TextEdit, Ui, text::LayoutJob,
@@ -57,6 +60,7 @@ pub fn build_delete_button<'a>(
     .corner_radius(CornerRadius::same(4))
 }
 
+/// The list's search box, bound to the entity filter.
 pub fn build_search_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
     TextEdit::singleline(text)
         .margin(Margin::same(5))
@@ -66,9 +70,10 @@ pub fn build_search_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) ->
             FontFamily::Name(theme.style().font().jb_mono_regular().into()),
         )))
         .background_color(theme.style().color().panel().overlay())
-        .hint_text("Requests search...")
+        .hint_text(crate::i18n::t("entity_list.search_hint"))
 }
 
+/// The muted "REQUESTS" heading above the list.
 pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)

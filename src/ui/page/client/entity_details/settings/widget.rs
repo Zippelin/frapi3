@@ -1,3 +1,7 @@
+//! Drawing for the entity settings panel — the method/URL bar plus every
+//! sub-tab (authentication, headers, body formats, connection settings) for both
+//! requests and websockets.
+
 use egui::ScrollArea;
 use egui::{
     Align, Button, CentralPanel, Color32, ComboBox, CornerRadius, CursorIcon, FontFamily, FontId,
@@ -15,6 +19,7 @@ use crate::ui::page::client::entity_details::settings::widget::style::{
     setup_bool_switch, setup_message_item_button_style, setup_ws_add_button,
 };
 use crate::{
+    i18n::t,
     state::{
         actions::FrapiAction,
         client::{
@@ -50,6 +55,7 @@ pub(super) mod builder;
 pub(super) mod style;
 
 // Draw all breadcrumbs with click events
+/// The folder trail above the entity name; each segment selects that folder.
 pub fn draw_breadcrumbs(
     parents_chain: Vec<(NodeId, Entity)>,
     ui: &mut Ui,
@@ -98,6 +104,7 @@ pub fn draw_breadcrumbs(
     });
 }
 
+/// The editable entity name.
 pub fn draw_entity_name(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) -> Response {
     let name = match &mut entity.kind {
         EntityKind::Request(editable_entity) => &mut editable_entity.draft_mut().unwrap().name,
@@ -120,6 +127,7 @@ pub fn draw_entity_name(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) ->
     )
 }
 
+/// The HTTP method dropdown, colored per method.
 pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     setup_drop_down(ui, theme);
 
@@ -179,7 +187,7 @@ pub fn draw_request_settings_selector(
         let auth_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Authentication",
+                &t("rs.authentication"),
                 *current_selected == SelectedRequestEntitySettings::Authentication,
                 theme,
             ),
@@ -191,7 +199,7 @@ pub fn draw_request_settings_selector(
         let headers_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Headers",
+                &t("common.headers"),
                 *current_selected == SelectedRequestEntitySettings::Headers,
                 theme,
             ),
@@ -203,7 +211,7 @@ pub fn draw_request_settings_selector(
         let body_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Body",
+                &t("common.body"),
                 *current_selected == SelectedRequestEntitySettings::Body,
                 theme,
             ),
@@ -214,7 +222,7 @@ pub fn draw_request_settings_selector(
         let settings_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Settings",
+                &t("rs.settings"),
                 *current_selected == SelectedRequestEntitySettings::Settings,
                 theme,
             ),
@@ -248,16 +256,14 @@ pub fn draw_request_settings_selector(
     click_result
 }
 
+/// The Authentication tab: the scheme dropdown plus the fields it needs.
 pub fn draw_authentication_settings(
     entity: &mut RequestEntityData,
     ui: &mut Ui,
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    ui.add(build_header_label(
-        "Authentication type".to_uppercase(),
-        theme,
-    ));
+    ui.add(build_header_label(t("rs.auth_type").to_uppercase(), theme));
 
     ui.add_space(10.);
 
@@ -314,6 +320,7 @@ pub fn draw_authentication_settings(
     });
 }
 
+/// Basic auth fields (login + password).
 pub fn draw_authentication_basic(
     login: &mut String,
     password: &mut String,
@@ -327,7 +334,7 @@ pub fn draw_authentication_basic(
         if ui
             .add_sized(
                 vec2((ui.available_width() / 2.) - 10., 36.),
-                build_textedit(login, theme, Some("Login")),
+                build_textedit(login, theme, Some(&t("rs.login"))),
             )
             .changed()
             && !actions.contains(&FrapiAction::SelectedAsChanged)
@@ -337,7 +344,7 @@ pub fn draw_authentication_basic(
         if ui
             .add_sized(
                 vec2(ui.available_width(), 36.),
-                build_textedit(password, theme, Some("Password")),
+                build_textedit(password, theme, Some(&t("rs.password"))),
             )
             .changed()
             && !actions.contains(&FrapiAction::SelectedAsChanged)
@@ -347,6 +354,7 @@ pub fn draw_authentication_basic(
     });
 }
 
+/// Bearer auth field (token).
 pub fn draw_authentication_bearer(
     token: &mut String,
     ui: &mut Ui,
@@ -358,7 +366,7 @@ pub fn draw_authentication_bearer(
     if ui
         .add_sized(
             vec2(ui.available_width(), 36.),
-            build_textedit(token, theme, Some("Token")),
+            build_textedit(token, theme, Some(&t("rs.token"))),
         )
         .changed()
         && !actions.contains(&FrapiAction::SelectedAsChanged)
@@ -367,6 +375,8 @@ pub fn draw_authentication_bearer(
     };
 }
 
+/// The Headers tab for a request: the existing rows plus the draft row that
+/// appends a new one.
 pub fn draw_request_header_settings(
     entity: &mut RequestEntityData,
     ui: &mut Ui,
@@ -400,7 +410,7 @@ pub fn draw_request_header_settings(
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     vec2(first_column_width, 26.),
-                                    build_header_label("Header".into(), theme),
+                                    build_header_label(t("common.header"), theme),
                                 );
                             });
 
@@ -409,7 +419,7 @@ pub fn draw_request_header_settings(
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     vec2(second_column_width, 26.),
-                                    build_header_label("Key".into(), theme),
+                                    build_header_label(t("common.key"), theme),
                                 );
                             });
 
@@ -495,6 +505,7 @@ pub fn draw_request_header_settings(
     });
 }
 
+/// The Headers tab for a websocket — the handshake headers.
 pub fn draw_websocket_header_settings(
     entity: &mut WebsocketEntityData,
     ui: &mut Ui,
@@ -528,7 +539,7 @@ pub fn draw_websocket_header_settings(
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     vec2(first_column_width, 26.),
-                                    build_header_label("Header".into(), theme),
+                                    build_header_label(t("common.header"), theme),
                                 );
                             });
 
@@ -537,7 +548,7 @@ pub fn draw_websocket_header_settings(
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     vec2(second_column_width, 26.),
-                                    build_header_label("Key".into(), theme),
+                                    build_header_label(t("common.key"), theme),
                                 );
                             });
 
@@ -623,6 +634,8 @@ pub fn draw_websocket_header_settings(
     });
 }
 
+/// The Body tab: the format selector (Raw/JSON/XML/HTML/Form), the editor for
+/// the chosen format, and the Format button.
 pub fn draw_body_settings(
     entity: &mut RequestEntityData,
     selected_body_part: SelectedRequestEntitySettingsBody,
@@ -631,7 +644,10 @@ pub fn draw_body_settings(
     actions: &mut Vec<FrapiAction>,
 ) {
     ui.add_space(12.);
-    ui.add(build_header_label("Request body".to_uppercase(), theme));
+    ui.add(build_header_label(
+        t("rs.request_body").to_uppercase(),
+        theme,
+    ));
 
     let mut corner = CornerRadius::default();
     corner.ne = 6;
@@ -824,6 +840,7 @@ fn edit_request_body(
     }
 }
 
+/// The Settings tab for a request: cookies, HTTP version, timeouts and retries.
 pub fn draw_request_settings(
     entity: &mut RequestEntityData,
     ui: &mut Ui,
@@ -834,16 +851,22 @@ pub fn draw_request_settings(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let settings = &mut entity.settings;
-            draw_settings_toggle_row("Use cookies", &mut settings.use_cookies, ui, theme, actions);
+            draw_settings_toggle_row(
+                &t("rs.use_cookies"),
+                &mut settings.use_cookies,
+                ui,
+                theme,
+                actions,
+            );
             draw_settings_combo_row(
-                "HTTP version",
+                &t("rs.http_version"),
                 &mut settings.http_version,
                 ui,
                 theme,
                 actions,
             );
             draw_settings_number_row(
-                "Reconnect attempts",
+                &t("rs.reconnect_attempts"),
                 &mut settings.reconnect_attempts,
                 0..=100,
                 ui,
@@ -851,7 +874,7 @@ pub fn draw_request_settings(
                 actions,
             );
             draw_settings_number_row(
-                "Reconnect timeout, ms",
+                &t("rs.reconnect_timeout"),
                 &mut settings.reconnect_timeout_ms,
                 0..=600_000,
                 ui,
@@ -859,7 +882,7 @@ pub fn draw_request_settings(
                 actions,
             );
             draw_settings_number_row(
-                "Request timeout, ms",
+                &t("rs.request_timeout"),
                 &mut settings.request_timeout_ms,
                 0..=600_000,
                 ui,
@@ -869,6 +892,7 @@ pub fn draw_request_settings(
         });
 }
 
+/// The Settings tab for a websocket: timeouts and reconnect behavior.
 pub fn draw_websocket_settings(
     entity: &mut WebsocketEntityData,
     ui: &mut Ui,
@@ -880,7 +904,7 @@ pub fn draw_websocket_settings(
         .show(ui, |ui| {
             let settings = &mut entity.settings;
             draw_settings_number_row(
-                "Reconnect attempts",
+                &t("rs.reconnect_attempts"),
                 &mut settings.reconnect_attempts,
                 0..=100,
                 ui,
@@ -888,7 +912,7 @@ pub fn draw_websocket_settings(
                 actions,
             );
             draw_settings_number_row(
-                "Reconnect timeout, ms",
+                &t("rs.reconnect_timeout"),
                 &mut settings.reconnect_timeout_ms,
                 0..=600_000,
                 ui,
@@ -896,7 +920,7 @@ pub fn draw_websocket_settings(
                 actions,
             );
             draw_settings_number_row(
-                "Request timeout, ms",
+                &t("rs.request_timeout"),
                 &mut settings.request_timeout_ms,
                 0..=600_000,
                 ui,
@@ -1027,6 +1051,7 @@ fn draw_http_version_combo(value: &mut HttpVersion, ui: &mut Ui, theme: &FrapiTh
     before != value.to_string()
 }
 
+/// The Form Data body editor: key/value rows plus the draft row.
 pub fn draw_form_data_settings_body(
     form_data: &mut Vec<(String, String)>,
     form_data_new_value: &mut (String, String),
@@ -1057,7 +1082,7 @@ pub fn draw_form_data_settings_body(
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     vec2(first_column_width, 26.),
-                                    build_header_label("Key".into(), theme),
+                                    build_header_label(t("common.key"), theme),
                                 );
                             });
 
@@ -1066,7 +1091,7 @@ pub fn draw_form_data_settings_body(
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     vec2(second_column_width, 26.),
-                                    build_header_label("Value".into(), theme),
+                                    build_header_label(t("common.value"), theme),
                                 );
                             });
 
@@ -1152,7 +1177,7 @@ pub fn draw_websocket_settings_selector(
         let body_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Message",
+                &t("rs.message"),
                 *current_selected == SelectedRequestEntitySettings::Body,
                 theme,
             ),
@@ -1163,7 +1188,7 @@ pub fn draw_websocket_settings_selector(
         let headers_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Headers",
+                &t("common.headers"),
                 *current_selected == SelectedRequestEntitySettings::Headers,
                 theme,
             ),
@@ -1175,7 +1200,7 @@ pub fn draw_websocket_settings_selector(
         let settings_response = ui.add_sized(
             vec2(75., 36.),
             build_settings_selector_button(
-                "Settings",
+                &t("rs.settings"),
                 *current_selected == SelectedRequestEntitySettings::Settings,
                 theme,
             ),
@@ -1209,6 +1234,8 @@ pub fn draw_websocket_settings_selector(
     click_result
 }
 
+/// The Message tab for a websocket: the message list and the editor for the
+/// selected one.
 pub fn draw_ws_body(
     entity: &mut WebsocketEntityData,
     selected_message: usize,
@@ -1255,7 +1282,7 @@ pub fn draw_ws_body(
                         ui.set_height(30.);
                         ui.add_sized(
                             vec2(50., 30.),
-                            build_header_label("Variants:".to_uppercase(), theme),
+                            build_header_label(t("rs.variants").to_uppercase(), theme),
                         );
 
                         // Push the add button to the right edge of the row.
@@ -1292,6 +1319,7 @@ pub fn draw_ws_body(
         });
 }
 
+/// One row in the websocket message list; highlighted while selected.
 fn draw_message_item(
     ui: &mut Ui,
     message: &String,
@@ -1367,6 +1395,7 @@ fn draw_entity_frame(ui: &mut Ui, is_selected: bool, theme: &FrapiTheme) -> (Ui,
 }
 
 // Draw Message TextEdit area for Websocket Entity
+/// The selected websocket message: its name, body editor and Send button.
 fn draw_ws_message(
     entity: &mut WebsocketEntityData,
     selected_message: usize,
@@ -1390,7 +1419,7 @@ fn draw_ws_message(
                 ui.set_height(30.);
                 ui.add_sized(
                     vec2(50., 30.),
-                    build_header_label("Message:".to_uppercase(), theme),
+                    build_header_label(t("resp.message").to_uppercase(), theme),
                 );
                 let space = if is_connected { 170. } else { 90. };
                 let left_space = ui.available_width() - space;
@@ -1403,7 +1432,7 @@ fn draw_ws_message(
                         build_textedit_medium(
                             entity.messages[selected_message].name_mut(),
                             theme,
-                            Some("Message name"),
+                            Some(&t("rs.message_name")),
                         ),
                     )
                     .changed()

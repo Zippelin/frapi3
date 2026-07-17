@@ -5,6 +5,7 @@
 use egui::{Align, CentralPanel, FontFamily, Layout, Pos2, RichText, Stroke, Ui, vec2};
 
 use crate::{
+    i18n::t,
     state::{FrapiState, actions::FrapiAction, server::ServerTab},
     ui::theme::FrapiTheme,
 };
@@ -46,7 +47,7 @@ impl ServerDetails {
             ui.centered_and_justified(|ui| {
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Select a server")
+                        RichText::new(t("server.select_prompt"))
                             .color(theme.style().color().text().muted())
                             .family(FontFamily::Name(
                                 theme.style().font().dm_sans_regular().into(),
@@ -78,7 +79,7 @@ impl ServerDetails {
 
             let rules_resp = ui.add_sized(
                 vec2(90., 34.),
-                build_tab_button("Rules", selected_tab == ServerTab::Rules, theme),
+                build_tab_button(&t("server.rules"), selected_tab == ServerTab::Rules, theme),
             );
             if rules_resp.clicked() {
                 actions.push(FrapiAction::SwitchServerTab(ServerTab::Rules));
@@ -86,7 +87,11 @@ impl ServerDetails {
 
             let responses_resp = ui.add_sized(
                 vec2(90., 34.),
-                build_tab_button("Responses", selected_tab == ServerTab::Responses, theme),
+                build_tab_button(
+                    &t("common.responses"),
+                    selected_tab == ServerTab::Responses,
+                    theme,
+                ),
             );
             if responses_resp.clicked() {
                 actions.push(FrapiAction::SwitchServerTab(ServerTab::Responses));

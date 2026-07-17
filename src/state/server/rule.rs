@@ -1,3 +1,14 @@
+//! The routing rules a mock server matches incoming traffic against.
+//!
+//! HTTP is two levels: requests are routed to a [`UrlGroup`] by method + uri,
+//! then the group's [`Condition`]s are tried in order; the group's `backup`
+//! catches the rest. WebSocket servers skip the URL level and match message
+//! bodies with a flat condition list.
+//!
+//! A matching condition names a
+//! [`ResponseDataset`](crate::state::server::response::ResponseDataset) to
+//! return.
+
 use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};

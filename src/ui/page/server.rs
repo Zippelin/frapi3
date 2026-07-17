@@ -1,3 +1,6 @@
+//! The Server page: the two server lists (HTTP and WebSocket) on the left, the
+//! selected server's configuration and rules on the right.
+
 use egui::{CentralPanel, Frame, Margin, Panel, Ui, vec2};
 
 use crate::{
@@ -103,16 +106,19 @@ impl ServerPage {
     }
 }
 
+/// Frame for the Server page's side panel.
 fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new()
         .fill(theme.style().color().panel().surface())
         .inner_margin(Margin::same(10))
 }
 
+/// Frame for the Server page's center panel.
 fn panel_center_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new().fill(theme.style().color().panel().elevated())
 }
 
+/// Frame for the lower list section (WebSocket servers).
 fn section_frame_bottom() -> Frame {
     Frame::new().inner_margin(Margin {
         left: 0,
@@ -122,6 +128,7 @@ fn section_frame_bottom() -> Frame {
     })
 }
 
+/// Frame for the upper list section (HTTP servers).
 fn section_frame_top() -> Frame {
     Frame::new().inner_margin(Margin {
         left: 0,

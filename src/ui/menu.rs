@@ -1,3 +1,6 @@
+//! The top menu bar: logo, page switcher, the unsaved-changes controls for the
+//! open entity, and the theme toggle.
+
 use egui::{Align, Layout, Panel, Separator, Ui, vec2};
 
 use crate::{
@@ -15,13 +18,20 @@ use crate::{
 
 mod widget;
 
+/// The top menu bar. Stateless — everything it shows comes from
+/// [`FrapiState`].
 pub struct PagesMenu {}
 
 impl PagesMenu {
+    /// Create the menu.
     pub fn new() -> Self {
         Self {}
     }
 
+    /// Draw the bar.
+    ///
+    /// The Save/Cancel controls only appear when the *open* entity has unsaved
+    /// changes, so they act on the selection rather than the whole document.
     pub fn update(&mut self, ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
         setup_panel_separator(ui, theme);
         Panel::top("menu-bar")

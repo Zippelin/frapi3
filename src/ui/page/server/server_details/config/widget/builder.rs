@@ -6,8 +6,9 @@ use egui::{
     vec2,
 };
 
-use crate::{state::server::entity::BindMode, ui::theme::FrapiTheme};
+use crate::{i18n::t, state::server::entity::BindMode, ui::theme::FrapiTheme};
 
+/// The server-name input.
 pub(crate) fn build_name_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
     TextEdit::singleline(text)
         .margin(Margin::same(8))
@@ -18,9 +19,10 @@ pub(crate) fn build_name_textedit<'a>(text: &'a mut String, theme: &'a FrapiThem
             FontFamily::Name(theme.style().font().dm_sans_extrabold().into()),
         )))
         .background_color(theme.style().color().panel().overlay())
-        .hint_text("Server name")
+        .hint_text(t("server.name"))
 }
 
+/// The port input; the caller keeps it numeric.
 pub(crate) fn build_port_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
     TextEdit::singleline(text)
         .margin(Margin::same(8))

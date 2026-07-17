@@ -1,9 +1,13 @@
+//! Widget builders for the entity settings panel (inputs, labels, toggles,
+//! selector buttons).
+
 use egui::{
     Align, Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label,
     Margin, Pos2, Rect, RichText, Stroke, TextEdit, Ui, vec2,
 };
 
 use crate::{
+    i18n::t,
     state::{
         FrapiState,
         client::{Entity, NodeId},
@@ -12,6 +16,11 @@ use crate::{
 };
 
 // Build parent chain for breadcrumb
+/// The entity's ancestors, root-first, for the breadcrumb trail.
+///
+/// # Returns
+/// `(id, entity)` from the outermost folder down to `entity_id` itself; empty if
+/// the id is stale.
 pub fn build_parents_chain(entity_id: NodeId, state: &FrapiState) -> Vec<(NodeId, Entity)> {
     let mut chain = vec![];
     let mut current_id = entity_id;
@@ -35,6 +44,7 @@ pub fn build_parents_chain(entity_id: NodeId, state: &FrapiState) -> Vec<(NodeId
     chain
 }
 
+/// One breadcrumb segment; the last one is muted (it's the current entity).
 pub fn build_breadcrumb_item<'a>(label: String, is_last: bool, theme: &FrapiTheme) -> Button<'a> {
     Button::new(
         RichText::new(label)
@@ -52,6 +62,7 @@ pub fn build_breadcrumb_item<'a>(label: String, is_last: bool, theme: &FrapiThem
     .stroke(Stroke::NONE)
 }
 
+/// Standard single-line input.
 pub fn build_textedit<'a>(
     text: &'a mut String,
     theme: &'a FrapiTheme,
@@ -73,6 +84,7 @@ pub fn build_textedit<'a>(
     textedit
 }
 
+/// Single-line input with tighter padding, for dense rows.
 pub fn build_textedit_medium<'a>(
     text: &'a mut String,
     theme: &'a FrapiTheme,
@@ -94,6 +106,7 @@ pub fn build_textedit_medium<'a>(
     textedit
 }
 
+/// Multi-line input.
 pub fn build_textedit_multiline<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
     TextEdit::multiline(text)
         .margin(Margin::same(12))
@@ -105,6 +118,8 @@ pub fn build_textedit_multiline<'a>(text: &'a mut String, theme: &'a FrapiTheme)
         .background_color(theme.style().color().panel().overlay())
 }
 
+/// Send/stop button: shows a stop icon (and muted fill) while the worker is
+/// busy, a play icon otherwise.
 pub fn build_play_button(theme: &'_ FrapiTheme, is_busy: bool) -> Button<'_> {
     let fill = if is_busy {
         theme.style().color().accents().blue_bg()
@@ -170,6 +185,7 @@ pub fn build_settings_selector_body_button<'a>(
     button
 }
 
+/// A muted section heading.
 pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)
@@ -182,6 +198,7 @@ pub fn build_header_label(text: String, theme: &FrapiTheme) -> Label {
     .selectable(false)
 }
 
+/// A cell in the headers grid.
 pub fn build_header_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
     TextEdit::singleline(text)
         .margin(Margin::same(5))
@@ -193,20 +210,25 @@ pub fn build_header_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) ->
         .background_color(theme.style().color().panel().elevated())
 }
 
+/// The "x" that removes a header row.
 pub fn build_header_row_delete(theme: &'_ FrapiTheme) -> Button<'_> {
     let _ = theme;
     Button::new(RichText::new("x")).corner_radius(CornerRadius::ZERO)
 }
 
+/// The "Format" button that pretty-prints the current body.
 pub fn build_formatter(theme: &'_ FrapiTheme) -> Button<'_> {
     let _ = theme;
-    Button::new(RichText::new("Format").size(12.))
+    Button::new(RichText::new(t("common.format")).size(12.))
 }
 
+/// The "Send" button for a websocket message.
 pub fn build_sender(theme: &'_ FrapiTheme) -> Button<'_> {
-    Button::new(RichText::new("Send").size(12.)).fill(theme.style().color().panel().elevated())
+    Button::new(RichText::new(t("common.send")).size(12.))
+        .fill(theme.style().color().panel().elevated())
 }
 
+/// The "+" that commits the draft header row.
 pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(RichText::new("+").color(theme.style().color().accents().blue()))
         .corner_radius(CornerRadius::ZERO)
@@ -223,6 +245,7 @@ pub fn build_ws_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
     .corner_radius(CornerRadius::same(6))
 }
 
+/// The on/off checkbox bound to `state`.
 pub fn build_bool_switch<'a>(state: &'a mut bool, theme: &'a FrapiTheme) -> Checkbox<'a> {
     let _ = theme;
     Checkbox::without_text(state)
@@ -275,13 +298,13 @@ pub fn build_settings_label(text: &str, theme: &FrapiTheme) -> Label {
 pub fn build_settings_toggle_button<'a>(value: bool, theme: &'a FrapiTheme) -> Button<'a> {
     let (label, fill, color) = if value {
         (
-            "On",
+            t("common.on"),
             theme.style().color().accents().blue_bg(),
             theme.style().color().accents().blue(),
         )
     } else {
         (
-            "Off",
+            t("common.off"),
             theme.style().color().panel().overlay(),
             theme.style().color().text().muted(),
         )

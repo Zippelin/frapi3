@@ -94,6 +94,8 @@ fn first_char_len(s: &str) -> usize {
     s.chars().next().map_or(1, |c| c.len_utf8())
 }
 
+/// Whether a byte can start a JSON token (string, structure, number or one of
+/// `true`/`false`/`null`). Everything else is skipped as whitespace.
 fn is_json_significant(b: u8) -> bool {
     matches!(
         b,
@@ -101,6 +103,14 @@ fn is_json_significant(b: u8) -> bool {
     )
 }
 
+/// Tokenize JSON for highlighting.
+///
+/// Lenient by design: this colors text as it's typed, so malformed input is
+/// never an error — unrecognized bytes just fall through untyped. A string
+/// followed by `:` is reported as a key rather than a value.
+///
+/// # Returns
+/// Contiguous byte ranges covering `text`, each tagged with its kind.
 fn tokenize_json(text: &str) -> Vec<(Range<usize>, TokenKind)> {
     let bytes = text.as_bytes();
     let n = bytes.len();
@@ -176,10 +186,19 @@ fn tokenize_json(text: &str) -> Vec<(Range<usize>, TokenKind)> {
     out
 }
 
+/// Whether a byte can appear in a tag or attribute name.
 fn is_name_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.')
 }
 
+/// Tokenize XML/HTML for highlighting: tags, attribute names and values,
+/// comments and the text between them.
+///
+/// Lenient like [`tokenize_json`] — unterminated tags simply run to the end of
+/// the input rather than erroring.
+///
+/// # Returns
+/// Contiguous byte ranges covering `text`, each tagged with its kind.
 fn tokenize_markup(text: &str) -> Vec<(Range<usize>, TokenKind)> {
     let bytes = text.as_bytes();
     let n = bytes.len();

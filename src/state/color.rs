@@ -1,7 +1,14 @@
+//! The app's color palette, split into semantic groups (panels, text, accents,
+//! borders, HTTP method colors, response-code colors). Each group has a `dark()`
+//! and `light()` constructor; the getters return the individual roles by name.
+//! Colors are fixed hex values, not user-configurable.
+
 use egui::Color32;
 
 use crate::state::client::request::Method;
 
+/// The full palette for one theme. Groups the semantic sub-palettes and exposes
+/// each via an accessor (`panel()`, `text()`, `accents()`, …).
 #[derive(Clone)]
 pub struct Color {
     accents: AccentsColor,
@@ -13,6 +20,7 @@ pub struct Color {
 }
 
 impl Color {
+    /// Build the dark-theme palette.
     pub fn dark() -> Self {
         Self {
             accents: AccentsColor::dark(),
@@ -24,6 +32,7 @@ impl Color {
         }
     }
 
+    /// Build the light-theme palette.
     pub fn light() -> Self {
         Self {
             accents: AccentsColor::light(),
@@ -55,6 +64,8 @@ impl Color {
     }
 }
 
+/// Surface/background colors ordered by elevation (base → surface → elevated →
+/// overlay), plus selection and hover fills.
 #[derive(Clone)]
 pub struct PanelColor {
     base: Color32,
@@ -107,6 +118,8 @@ impl PanelColor {
     }
 }
 
+/// Foreground text colors ordered by emphasis (primary → secondary → muted →
+/// disabled).
 #[derive(Clone)]
 pub struct TextColor {
     primary: Color32,
@@ -147,6 +160,8 @@ impl TextColor {
     }
 }
 
+/// Accent hues (blue, green, orange, red, purple, cyan), each paired with a
+/// tinted `*_bg` background used behind the accent.
 #[derive(Clone)]
 pub struct AccentsColor {
     blue: Color32,
@@ -229,6 +244,7 @@ impl AccentsColor {
     }
 }
 
+/// Border and divider stroke colors (default, subtle, and the selection outline).
 #[derive(Clone)]
 pub struct BorderColor {
     subtle: Color32,
@@ -270,6 +286,7 @@ impl BorderColor {
     }
 }
 
+/// Per-HTTP-method badge colors (GET/POST/PUT/PATCH/DELETE plus WebSocket).
 #[derive(Clone)]
 pub struct MethodColor {
     get: Color32,
@@ -321,6 +338,10 @@ impl MethodColor {
     pub fn ws(&self) -> Color32 {
         self.ws
     }
+    /// Foreground and background colors for a method badge.
+    ///
+    /// # Returns
+    /// `(fg, bg)` where `bg` is the foreground tinted to 12% for the badge fill.
     pub fn by_method(&self, method: &Method) -> (Color32, Color32) {
         match method {
             Method::Get => (self.get(), self.get().gamma_multiply(0.12)),
@@ -332,6 +353,7 @@ impl MethodColor {
     }
 }
 
+/// Colors for HTTP status-code classes (1xx–5xx), used to tint response codes.
 #[derive(Clone)]
 pub struct ResponseCodeColor {
     code_1xx: Color32,
@@ -376,6 +398,13 @@ impl ResponseCodeColor {
     pub fn code_5xx(&self) -> Color32 {
         self.code_5xx
     }
+    /// Foreground and background colors for a status code, by its class.
+    ///
+    /// # Arguments
+    /// * `code` - the HTTP status code; anything ≥ 500 (or 0) maps to the 5xx class.
+    ///
+    /// # Returns
+    /// `(fg, bg)` where `bg` is the foreground tinted to 12%.
     pub fn by_code(&self, code: u32) -> (Color32, Color32) {
         if 0 < code && code < 200 {
             (self.code_1xx(), self.code_1xx().gamma_multiply(0.12))

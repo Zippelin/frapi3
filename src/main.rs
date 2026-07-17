@@ -1,3 +1,9 @@
+//! FrAPI — a desktop HTTP/WebSocket client with built-in mock servers.
+//!
+//! This entry point loads the persisted config, registers the bundled fonts,
+//! restores the window geometry and starts the eframe event loop. Everything
+//! else lives in [`state`] (data and the action pipeline) and [`ui`] (drawing).
+
 use std::sync::Arc;
 
 use eframe::{App, CreationContext, Frame, NativeOptions, run_native};
@@ -8,6 +14,7 @@ use crate::{
     ui::{FrapiUI, theme::FrapiFont},
 };
 
+pub mod i18n;
 pub mod state;
 pub mod ui;
 
@@ -137,6 +144,8 @@ impl Frapi {
 
     pub fn run() {
         let config = persistence::load();
+        // Activate the persisted UI language before any widget is built.
+        crate::i18n::init(config.locale);
         let window = config.window.clone();
         let frapi_app = Self::new(&config);
         let mut viewport = ViewportBuilder::default()

@@ -1,9 +1,18 @@
+//! What crosses the wire between a worker thread and the UI.
+//!
+//! [`FinalizedRequest`] is an immutable snapshot of a request, built on the UI
+//! thread and handed to the worker so the worker never touches live state.
+//! [`EntityResponse`] is what comes back: either a completed
+//! [`ResponseEntityData`] or a plain info/status line.
+
 use crate::state::client::{
     request::{Authentication, Method, RequestEntityData},
     settings::{HttpVersion, RequestSettings},
     websocket::WebsocketEntityData,
 };
 
+/// One message from a worker thread: a full response, or a status line (socket
+/// opened/closed, error text, …).
 #[derive(Clone, Debug)]
 pub enum EntityResponse {
     Info(String),
@@ -11,14 +20,17 @@ pub enum EntityResponse {
 }
 
 impl EntityResponse {
+    /// Wrap a status line.
     pub fn info(msg: String) -> Self {
         Self::Info(msg)
     }
 
+    /// Wrap a completed response.
     pub fn data(data: ResponseEntityData) -> Self {
         Self::Data(data)
     }
 
+    /// Whether this is a status line.
     pub fn is_info(&self) -> bool {
         match &self {
             EntityResponse::Info(_) => true,
@@ -26,6 +38,7 @@ impl EntityResponse {
         }
     }
 
+    /// Whether this is a completed response.
     pub fn is_data(&self) -> bool {
         match &self {
             EntityResponse::Info(_) => false,
@@ -33,6 +46,7 @@ impl EntityResponse {
         }
     }
 
+    /// The response payload, or `None` if this is a status line.
     pub fn as_data(&self) -> Option<&ResponseEntityData> {
         match &self {
             EntityResponse::Info(_) => None,
@@ -40,6 +54,7 @@ impl EntityResponse {
         }
     }
 
+    /// The status text, or `None` if this is a response payload.
     pub fn as_info(&self) -> Option<&String> {
         match &self {
             EntityResponse::Info(value) => Some(value),
@@ -48,23 +63,32 @@ impl EntityResponse {
     }
 }
 
-/// Response data stored for each request entity response.
-/// This is finalized copy of response data and is used for UI visualization and storage in state.
+/// A completed response, kept in the entity's history and rendered by the
+/// responses panel. Holds the request that produced it, so the panel can show
+/// what was actually sent.
 #[derive(Clone, Debug)]
 pub struct ResponseEntityData {
     start_time: String,
     end_time: String,
+    /// Round-trip duration in milliseconds.
     time_delta: i64,
+    /// Response body.
     text: String,
+    /// HTTP status code.
     code: u32,
     headers: Vec<(String, String)>,
+    /// Snapshot of the request that produced this response.
     request: FinalizedRequest,
-    // For UI visualization panel of response
+    /// Which sub-tab of this response the UI is showing.
     section: ResponseSection,
 }
 
 impl ResponseEntityData {
-    // All response text is preprocessed to add new lines for better visualization in raw view.
+    /// Build a response record.
+    ///
+    /// The body is preprocessed on the way in: `><` is split across lines so
+    /// single-line markup is readable in the raw view. This means `text` is not
+    /// a byte-exact copy of the wire response.
     pub fn new(
         start_time: String,
         end_time: String,
@@ -87,36 +111,54 @@ impl ResponseEntityData {
         }
     }
 
+    /// When the request was sent.
     pub fn start_time(&self) -> &String {
         &self.start_time
     }
+
+    /// When the response completed.
     pub fn end_time(&self) -> &String {
         &self.end_time
     }
+
+    /// The response body (with `><` line-split applied — see
+    /// [`ResponseEntityData::new`]).
     pub fn text(&self) -> &String {
         &self.text
     }
+
+    /// The HTTP status code.
     pub fn code(&self) -> &u32 {
         &self.code
     }
+
+    /// The response headers.
     pub fn headers(&self) -> &Vec<(String, String)> {
         &self.headers
     }
+
+    /// The request that produced this response.
     pub fn request(&self) -> &FinalizedRequest {
         &self.request
     }
+
+    /// Round-trip duration, in milliseconds.
     pub fn time_delta(&self) -> &i64 {
         &self.time_delta
     }
+
+    /// Switch which sub-tab of this response is shown.
     pub fn set_section(&mut self, val: ResponseSection) {
         self.section = val
     }
+
+    /// The sub-tab currently shown for this response.
     pub fn section(&mut self) -> &ResponseSection {
         &self.section
     }
 }
 
-/// Selected Request Entity Response tab to view
+/// Which sub-tab of a response the panel is showing.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ResponseSection {
     Body,
@@ -124,48 +166,72 @@ pub enum ResponseSection {
     Request,
 }
 
-/// This is stored and finalized copy on client request.
-/// Added to avoid ambiguities of headers and body type.
+/// An immutable snapshot of a request, handed to a worker thread.
+///
+/// Unlike [`RequestEntityData`] — which carries every body format at once and is
+/// still being edited — this has one resolved [`FinalizedRequestBody`] and a flat
+/// header list, so the worker has no ambiguity about what to send.
 #[derive(Clone, Debug)]
 pub struct FinalizedRequest {
     pub url: String,
     pub method: Method,
     pub authentication: Authentication,
+    /// Only the enabled headers, flattened to `(key, value)`.
     pub headers: Vec<(String, String)>,
+    /// The single body actually being sent.
     pub body: FinalizedRequestBody,
     pub settings: RequestSettings,
 }
 
 impl FinalizedRequest {
+    /// Snapshot sending `body.raw` as `text/plain`.
     pub fn from_body_raw(value: RequestEntityData) -> Self {
-        FinalizedRequest::from(value)
+        let raw_body = value.body.raw.clone();
+        let mut request = FinalizedRequest::from(value);
+        request.body = FinalizedRequestBody::Raw(raw_body);
+        request
     }
+
+    /// Snapshot sending `body.json` as `application/json`.
     pub fn from_body_json(value: RequestEntityData) -> Self {
         let json_body = value.body.json.clone();
         let mut request = FinalizedRequest::from(value);
         request.body = FinalizedRequestBody::Json(json_body);
         request
     }
+
+    /// Snapshot sending `body.xml` as `text/xml`.
     pub fn from_body_xml(value: RequestEntityData) -> Self {
         let xml_body = value.body.xml.clone();
         let mut request = FinalizedRequest::from(value);
-        request.body = FinalizedRequestBody::Json(xml_body);
+        request.body = FinalizedRequestBody::Xml(xml_body);
         request
     }
+
+    /// Snapshot sending `body.html` as `text/html`.
     pub fn from_body_html(value: RequestEntityData) -> Self {
-        let xml_body = value.body.html.clone();
+        let html_body = value.body.html.clone();
         let mut request = FinalizedRequest::from(value);
-        request.body = FinalizedRequestBody::Html(xml_body);
+        request.body = FinalizedRequestBody::Html(html_body);
         request
     }
+
+    /// Snapshot sending `body.form_data` as `multipart/form-data`.
     pub fn from_body_form_data(value: RequestEntityData) -> Self {
         let data_body = value.body.form_data.clone();
         let mut request = FinalizedRequest::from(value);
         request.body = FinalizedRequestBody::FormData(data_body);
         request
     }
-    /// Converting from WS data repr to Request Data repr.
-    /// for Body takes '0' index from messages
+
+    /// Snapshot of a WebSocket entity, reusing the request carrier.
+    ///
+    /// The message at `message_idx` becomes the raw body; the method/auth fields
+    /// are unused for sockets and get neutral defaults. Only the
+    /// reconnect/timeout settings carry over.
+    ///
+    /// # Panics
+    /// If `message_idx` is out of range for `value.messages`.
     pub fn from_websocket(value: WebsocketEntityData, message_idx: usize) -> Self {
         Self {
             url: value.url.clone(),
@@ -191,6 +257,12 @@ impl FinalizedRequest {
     }
 }
 
+/// Copies everything except the body, keeping only the enabled headers.
+///
+/// The body is left as an empty placeholder: this conversion can't know which
+/// format the user is sending, so every caller must be one of the
+/// `FinalizedRequest::from_body_*` constructors, which overwrite it. Using this
+/// directly would silently send an empty body.
 impl From<RequestEntityData> for FinalizedRequest {
     fn from(value: RequestEntityData) -> Self {
         Self {
@@ -209,22 +281,90 @@ impl From<RequestEntityData> for FinalizedRequest {
     }
 }
 
+/// The one body being sent, already resolved to a single format. The variant
+/// picks both the payload encoding and the `Content-Type` the worker sets — see
+/// the match in `worker::request`.
 #[derive(Clone, Debug)]
 pub enum FinalizedRequestBody {
-    // Raw data used for WS message storing
+    /// Sent verbatim as `text/plain`. Also carries WebSocket message payloads.
     Raw(String),
+    /// Sent as `application/json`.
     Json(String),
+    /// Sent verbatim as `text/xml`.
     Xml(String),
+    /// Sent verbatim as `text/html`.
     Html(String),
+    /// Sent as `multipart/form-data`.
     FormData(Vec<(String, String)>),
 }
 
 impl FinalizedRequestBody {
+    /// The payload of a [`FinalizedRequestBody::Raw`] body.
+    ///
+    /// # Returns
+    /// The text, or an empty string for any other variant.
     pub fn as_raw(&self) -> String {
         if let Self::Raw(text) = self {
             text.clone()
         } else {
             "".to_string()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Body content for every format, so each constructor can be checked to pick
+    /// the right field.
+    fn data() -> RequestEntityData {
+        let mut data = RequestEntityData::default();
+        data.body.raw = "raw-text".into();
+        data.body.json = r#"{"a":1}"#.into();
+        data.body.xml = "<root/>".into();
+        data.body.html = "<p>hi</p>".into();
+        data.body.form_data = vec![("k".into(), "v".into())];
+        data
+    }
+
+    // Regression: each constructor must carry its own format's content through.
+    // `from_body_raw` used to drop the body entirely, and `from_body_xml` used to
+    // wrap XML in the Json variant (sending it JSON-encoded as application/json).
+    #[test]
+    fn each_constructor_picks_its_own_body_and_variant() {
+        match FinalizedRequest::from_body_raw(data()).body {
+            FinalizedRequestBody::Raw(text) => assert_eq!(text, "raw-text"),
+            other => panic!("expected Raw, got {other:?}"),
+        }
+        match FinalizedRequest::from_body_json(data()).body {
+            FinalizedRequestBody::Json(text) => assert_eq!(text, r#"{"a":1}"#),
+            other => panic!("expected Json, got {other:?}"),
+        }
+        match FinalizedRequest::from_body_xml(data()).body {
+            FinalizedRequestBody::Xml(text) => assert_eq!(text, "<root/>"),
+            other => panic!("expected Xml, got {other:?}"),
+        }
+        match FinalizedRequest::from_body_html(data()).body {
+            FinalizedRequestBody::Html(text) => assert_eq!(text, "<p>hi</p>"),
+            other => panic!("expected Html, got {other:?}"),
+        }
+        match FinalizedRequest::from_body_form_data(data()).body {
+            FinalizedRequestBody::FormData(items) => {
+                assert_eq!(items, vec![("k".to_string(), "v".to_string())])
+            }
+            other => panic!("expected FormData, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn only_enabled_headers_are_carried_over() {
+        let mut source = data();
+        source.headers = vec![
+            (true, "On".into(), "1".into()),
+            (false, "Off".into(), "2".into()),
+        ];
+        let request = FinalizedRequest::from_body_raw(source);
+        assert_eq!(request.headers, vec![("On".to_string(), "1".to_string())]);
     }
 }

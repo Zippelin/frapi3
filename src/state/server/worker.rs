@@ -1,3 +1,14 @@
+//! The running side of a mock server.
+//!
+//! [`ServerWorker`] owns a background task serving either HTTP (axum) or
+//! WebSocket (tungstenite) traffic, matching each request against the rules in
+//! its [`ServerData`] snapshot and replying with the named
+//! [`ResponseDataset`]. It reports activity to the UI as [`ServerEvent`]s.
+//!
+//! The config is captured when the worker starts, so edits made afterwards don't
+//! affect the running server until it is restarted — which is what the
+//! "restart to apply" note in the UI refers to.
+
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::Arc,
@@ -27,14 +38,18 @@ use crate::state::server::{entity::ServerData, response::ResponseDataset, rule::
 /// Events emitted by a running server worker back to the UI thread.
 #[derive(Clone, Debug)]
 pub enum ServerEvent {
+    /// The listener bound successfully and is accepting traffic.
     Started,
+    /// The server failed to bind or serve; it is no longer running.
     Error(String),
     /// A request/message was handled; `matched` is the response dataset name.
     Request {
         info: String,
         matched: Option<String>,
     },
+    /// A websocket client connected (`address:port`).
     ClientConnected(String),
+    /// A websocket client disconnected (`address:port`).
     ClientDisconnected(String),
 }
 
@@ -45,6 +60,14 @@ pub struct ServerWorker {
 }
 
 impl ServerWorker {
+    /// Spawn an HTTP server task bound to `host:port`.
+    ///
+    /// Returns immediately — binding happens on the task, so a port conflict
+    /// surfaces later as [`ServerEvent::Error`], not as a failure here.
+    ///
+    /// # Arguments
+    /// * `config` - snapshot of the rules to serve; later edits are not seen.
+    /// * `ctx` - egui context, repainted when events arrive.
     pub fn start_http(config: ServerData, host: &str, port: u16, ctx: Context) -> Self {
         let (events_tx, events_rx) = mpsc::unbounded_channel();
         let (stop_tx, stop_rx) = watch::channel(false);
@@ -56,6 +79,8 @@ impl ServerWorker {
         }
     }
 
+    /// Spawn a WebSocket server task bound to `host:port`. Same semantics as
+    /// [`start_http`](Self::start_http).
     pub fn start_ws(config: ServerData, host: &str, port: u16, ctx: Context) -> Self {
         let (events_tx, events_rx) = mpsc::unbounded_channel();
         let (stop_tx, stop_rx) = watch::channel(false);
@@ -67,15 +92,24 @@ impl ServerWorker {
         }
     }
 
+    /// Signal the task to shut down. Returns without waiting; the listener stops
+    /// accepting once the task observes the flag.
     pub fn stop(&self) {
         let _ = self.stop.send(true);
     }
 
+    /// Poll for one pending event.
+    ///
+    /// # Returns
+    /// The next event, or `None` when nothing is pending or the task has ended
+    /// (non-blocking).
     pub fn try_recv(&mut self) -> Option<ServerEvent> {
         self.events.try_recv().ok()
     }
 }
 
+/// Resolve `host:port` to a socket address, falling back to loopback when
+/// `host` isn't a valid IP.
 fn socket_addr(host: &str, port: u16) -> SocketAddr {
     let ip: IpAddr = host.parse().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
     SocketAddr::new(ip, port)
@@ -83,12 +117,19 @@ fn socket_addr(host: &str, port: u16) -> SocketAddr {
 
 // --- HTTP (axum) ---
 
+/// Shared by every request handler: the rules to match and the channel to
+/// report activity on.
 struct HttpState {
     config: ServerData,
     events: mpsc::UnboundedSender<ServerEvent>,
     ctx: Context,
 }
 
+/// Bind and serve HTTP until `stop_rx` flips.
+///
+/// A single catch-all route handles every method and path, since routing is
+/// decided by our own rules rather than axum's router. A bind failure is
+/// reported as [`ServerEvent::Error`] and ends the task.
 async fn run_http(
     config: ServerData,
     addr: SocketAddr,
@@ -123,6 +164,13 @@ async fn run_http(
         .await;
 }
 
+/// Serve one request: match it against the rules, report it, and reply with the
+/// matched dataset.
+///
+/// Bodies are read fully and lossily decoded as UTF-8, since rules match on
+/// text. With no matching rule (and no fallback configured) the reply is a plain
+/// 404. Dataset headers that aren't valid HTTP headers are skipped rather than
+/// failing the response.
 async fn http_handler(State(state): State<Arc<HttpState>>, req: Request) -> Response {
     let (parts, body) = req.into_parts();
     let method = parts.method.to_string();
@@ -173,6 +221,13 @@ async fn http_handler(State(state): State<Arc<HttpState>>, req: Request) -> Resp
 
 // --- WebSocket (tokio + tungstenite) ---
 
+/// Bind and accept websocket clients until `stop_rx` flips, giving each its own
+/// task.
+///
+/// The stop signal is cloned to every client task, so stopping the server also
+/// closes the open connections. A bind failure is reported as
+/// [`ServerEvent::Error`] and ends the task; failed handshakes are dropped
+/// silently.
 async fn run_ws(
     config: ServerData,
     addr: SocketAddr,
@@ -214,6 +269,11 @@ async fn run_ws(
     }
 }
 
+/// Serve one websocket client: handshake, then reply to each text message with
+/// the dataset its body matches, until the peer closes or the server stops.
+///
+/// Emits [`ServerEvent::ClientConnected`] / [`ServerEvent::ClientDisconnected`]
+/// around its lifetime, which is what drives the connected-clients list.
 async fn handle_ws_client(
     stream: TcpStream,
     peer: SocketAddr,
@@ -268,6 +328,17 @@ async fn handle_ws_client(
 /// Find the response dataset for an HTTP request: the first matching condition
 /// of the URL group whose method + path match, else that group's backup, else
 /// the server's global fallback.
+///
+/// Only the *first* group matching method + path is considered — once a route is
+/// found, matching never falls through to a later group, only to that group's
+/// backup. Paths compare exactly (no wildcards); methods compare
+/// case-insensitively. Header/query conditions with an empty `value` match on
+/// key presence alone; body conditions are substring tests.
+///
+/// # Returns
+/// `(dataset, name)` — the resolved dataset and the name the rule asked for.
+/// The dataset is `None` if no rule matched or the named dataset is missing;
+/// `name` is still returned so the log can show what was attempted.
 fn match_http(
     config: &ServerData,
     method: &str,
@@ -312,6 +383,12 @@ fn match_http(
 
 /// Find the response dataset for a WebSocket message: the first body condition
 /// that the message contains, else the websocket backup.
+///
+/// Conditions are substring tests, so an empty condition body matches every
+/// message and shadows the ones after it.
+///
+/// # Returns
+/// `(dataset, name)`, as in [`match_http`].
 fn match_ws(config: &ServerData, message: &str) -> (Option<ResponseDataset>, Option<String>) {
     for condition in &config.ws_conditions {
         if message.contains(&condition.body) {
@@ -327,6 +404,11 @@ fn match_ws(config: &ServerData, message: &str) -> (Option<ResponseDataset>, Opt
     )
 }
 
+/// Look a response dataset up by name.
+///
+/// # Returns
+/// The dataset, or `None` when the rule names none or the name no longer exists
+/// (datasets are referenced by name, so renaming one orphans its rules).
 fn resolve(config: &ServerData, name: &Option<String>) -> Option<ResponseDataset> {
     let name = name.as_ref()?;
     config
@@ -336,6 +418,11 @@ fn resolve(config: &ServerData, name: &Option<String>) -> Option<ResponseDataset
         .cloned()
 }
 
+/// Whether the raw query string has a `key` whose value contains `value`.
+///
+/// # Arguments
+/// * `query` - raw `a=1&b=2` string, not percent-decoded.
+/// * `value` - empty matches on key presence alone.
 fn query_contains(query: &str, key: &str, value: &str) -> bool {
     query.split('&').any(|pair| {
         let mut parts = pair.splitn(2, '=');

@@ -1,3 +1,6 @@
+//! The request list: the tree of requests, folders and websockets on the left of
+//! the Client page.
+
 use egui::{ScrollArea, Ui};
 
 use crate::{

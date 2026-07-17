@@ -1,3 +1,6 @@
+//! The log panel on the right of the Client page: timestamped messages from the
+//! workers, filterable by level.
+
 use egui::{ScrollArea, Ui};
 
 use crate::{

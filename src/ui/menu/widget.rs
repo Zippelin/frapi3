@@ -1,16 +1,20 @@
+//! Widget builders and styles for the top menu bar.
+
 use egui::{
     Align, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Label, Margin, RichText,
     Stroke, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
-use crate::ui::theme::FrapiTheme;
+use crate::{i18n::t, ui::theme::FrapiTheme};
 
+/// Frame for the menu bar: surface fill with a bottom border.
 pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new()
         .fill(theme.style().color().panel().surface())
         .inner_margin(Margin::same(10))
 }
 
+/// The "FRAPI" wordmark.
 pub fn logo(theme: &FrapiTheme) -> Label {
     let mut job = LayoutJob::default();
     let font_family = FontFamily::Name(theme.style().font().syne_extrabold().into());
@@ -40,6 +44,7 @@ pub fn logo(theme: &FrapiTheme) -> Label {
     Label::new(job).selectable(false)
 }
 
+/// Color the panel's separator line (the bar's bottom border).
 pub fn setup_panel_separator(ui: &mut Ui, theme: &FrapiTheme) {
     ui.global_style_mut(|style| {
         style.visuals.widgets.noninteractive.bg_stroke =
@@ -47,11 +52,14 @@ pub fn setup_panel_separator(ui: &mut Ui, theme: &FrapiTheme) {
     });
 }
 
+/// Color the thin divider between menu sections.
 pub fn setup_element_separator(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.noninteractive.bg_stroke =
         (1., theme.style().color().border().default()).into();
 }
 
+/// A page-switcher button. Icon-only — `label` carries the icon glyph — and
+/// tinted blue while its page is open.
 pub fn menu_button(label: String, is_selected: bool, theme: &'_ FrapiTheme) -> Button<'_> {
     let mut text = RichText::new(label).font(FontId::new(
         12.,
@@ -74,6 +82,8 @@ pub fn menu_button(label: String, is_selected: bool, theme: &'_ FrapiTheme) -> B
     button
 }
 
+/// The light/dark toggle: shows the icon and name of the theme it switches
+/// *to*, not the current one.
 pub fn theme_button(theme: &'_ FrapiTheme) -> Button<'_> {
     let mut job = LayoutJob::default();
 
@@ -83,7 +93,11 @@ pub fn theme_button(theme: &'_ FrapiTheme) -> Button<'_> {
         theme.icon().sun()
     };
 
-    let text = if theme.is_light() { "dark" } else { "light" };
+    let text = if theme.is_light() {
+        t("menu.theme_dark")
+    } else {
+        t("menu.theme_light")
+    };
 
     job.append(
         &icon,
@@ -99,7 +113,7 @@ pub fn theme_button(theme: &'_ FrapiTheme) -> Button<'_> {
     );
 
     job.append(
-        text,
+        &text,
         5.,
         TextFormat {
             color: theme.style().color().text().secondary(),
@@ -120,9 +134,10 @@ pub fn theme_button(theme: &'_ FrapiTheme) -> Button<'_> {
         .fill(theme.style().color().panel().overlay())
 }
 
+/// "Cancel" for the open entity's unsaved changes: outlined, low emphasis.
 pub fn menu_button_cancel_changes(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
-        RichText::new("Cancel").font(FontId::new(
+        RichText::new(t("common.cancel")).font(FontId::new(
             12.,
             FontFamily::Name(theme.style().font().dm_sans_regular().into()),
         )), // .color(theme.style().color().text().secondary().clone()),
@@ -131,9 +146,10 @@ pub fn menu_button_cancel_changes(theme: &'_ FrapiTheme) -> Button<'_> {
     .corner_radius(CornerRadius::same(6))
 }
 
+/// "Save" for the open entity's unsaved changes: solid blue, high emphasis.
 pub fn menu_button_save_changes(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
-        RichText::new("Save")
+        RichText::new(t("common.save"))
             .font(FontId::new(
                 12.,
                 FontFamily::Name(theme.style().font().dm_sans_regular().into()),
@@ -144,6 +160,7 @@ pub fn menu_button_save_changes(theme: &'_ FrapiTheme) -> Button<'_> {
     .fill(theme.style().color().accents().blue())
 }
 
+/// The orange "Unsaved changes" marker, matching the entity-list dot.
 pub fn unsaved_mark_title(theme: &'_ FrapiTheme) -> Label {
     let mut job = LayoutJob::default();
 
@@ -159,7 +176,7 @@ pub fn unsaved_mark_title(theme: &'_ FrapiTheme) -> Label {
     );
 
     job.append(
-        "Unsaved changes",
+        &t("close.title"),
         5.,
         TextFormat {
             color: theme.style().color().accents().orange(),
@@ -175,6 +192,7 @@ pub fn unsaved_mark_title(theme: &'_ FrapiTheme) -> Label {
     Label::new(job).selectable(false)
 }
 
+/// Flatten egui's default button chrome so the menu's custom fills read cleanly.
 pub fn setup_buttons_style(ui: &mut Ui, theme: &'_ FrapiTheme) {
     // Hovered bg stroke
     ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;

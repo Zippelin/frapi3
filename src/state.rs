@@ -1,9 +1,22 @@
+//! Application state and the action pipeline.
+//!
+//! [`FrapiState`] is the single owner of everything the UI reads and writes: the
+//! client entity tree and mock servers (via [`PageData`]), the current
+//! selection, theme/locale, debug log, window geometry and dirty flags.
+//!
+//! Mutation is deferred. Widgets never mutate state while drawing; they queue a
+//! [`FrapiAction`] (via the `action_*` helpers), and
+//! [`FrapiState::process_actions`] drains and applies them once per frame after
+//! the draw pass. This keeps immediate-mode drawing free of borrow conflicts and
+//! gives every change one place to persist and log from.
+
 use std::collections::HashSet;
 
 use egui::Context;
 use serde_json::Value;
 
 use crate::{
+    i18n::SelectedLocale,
     state::{
         actions::{DebugLevel, DebugMessage, FrapiAction},
         client::{
@@ -39,7 +52,8 @@ pub fn new_id() -> String {
 /// added child inside it becomes visible.
 fn expand_folder(ctx: &Context, folder_id: NodeId) {
     let id = client::folder_collapsing_id(folder_id);
-    let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ctx, id, false);
+    let mut state =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ctx, id, false);
     state.set_open(true);
     state.store(ctx);
 }
@@ -51,13 +65,25 @@ pub mod persistence;
 pub mod server;
 pub mod theme;
 
+/// Root application state. Owns the domain data plus all UI-level state, and is
+/// the only thing `process_actions` mutates. See the module docs for the
+/// queue-then-apply action flow.
 pub struct FrapiState {
+    /// The visible top-level page.
     pub selected_page: FrapiPages,
+    /// Active color theme; persisted.
     pub selected_theme: SelectedTheme,
+    /// Active UI language; persisted, mirrored into the `i18n` registry.
+    pub selected_locale: SelectedLocale,
+    /// Client tree + mock servers.
     data: PageData,
+    /// Actions queued this frame, drained by `process_actions`.
     actions: Vec<FrapiAction>,
+    /// Debug log entries, oldest first.
     log: Vec<(DebugLevel, DebugMessage)>,
+    /// Search text filtering the request list.
     entity_filter: String,
+    /// Log levels currently shown in the log panel.
     log_filter: HashSet<DebugLevel>,
     /// Last known window size, persisted to disk on save/close.
     window: WindowConfig,
@@ -78,6 +104,9 @@ impl Default for FrapiState {
 }
 
 impl FrapiState {
+    /// Create empty default state: Client page, dark theme, all log levels
+    /// shown, nothing selected or dirty. See [`FrapiState::from_config`] to load
+    /// from disk.
     pub fn new() -> Self {
         let mut log_filter = HashSet::new();
         log_filter.insert(DebugLevel::Info);
@@ -87,6 +116,7 @@ impl FrapiState {
         Self {
             selected_page: FrapiPages::Client,
             selected_theme: SelectedTheme::Dark,
+            selected_locale: SelectedLocale::default(),
             data: PageData::new(),
             actions: vec![],
             log: vec![],
@@ -114,13 +144,16 @@ impl FrapiState {
         );
         state.window = config.window.clone();
         state.selected_theme = config.theme;
+        state.selected_locale = config.locale;
         state
     }
 
+    /// Switch the active top-level page (Client/Server/Settings).
     pub fn select_page(&mut self, value: FrapiPages) {
         self.selected_page = value
     }
 
+    /// Flip between the dark and light theme.
     pub fn toggle_theme(&mut self) {
         match &mut self.selected_theme {
             SelectedTheme::Dark => self.selected_theme = SelectedTheme::Light,
@@ -128,29 +161,40 @@ impl FrapiState {
         }
     }
 
+    /// Mutable access to the per-page data (client + server state).
     pub fn data_mut(&mut self) -> &mut PageData {
         &mut self.data
     }
 
+    /// Shared access to the per-page data (client + server state).
     pub fn data(&self) -> &PageData {
         &self.data
     }
 
+    // The `action_*` helpers each queue one [`FrapiAction`] to be applied after
+    // the frame by [`FrapiState::process_actions`]; see that enum for details.
+
+    /// Queue a log message.
     pub fn action_throw_debug(&mut self, level: DebugLevel, msg: DebugMessage) {
         self.actions.push(FrapiAction::ThrowDebug((level, msg)));
     }
 
+    /// Queue deletion of the entity `id`.
     pub fn action_delete(&mut self, id: NodeId) {
         self.actions.push(FrapiAction::Delete(id));
     }
 
+    /// Queue selection of the entity `id`.
     pub fn action_select(&mut self, id: NodeId) {
         self.actions.push(FrapiAction::Select(id));
     }
+
+    /// Queue clearing of the current selection.
     pub fn action_unselect(&mut self) {
         self.actions.push(FrapiAction::Unselect);
     }
 
+    /// Queue a move of `id` under `new_parent`, before `before` (or appended).
     pub fn action_move(&mut self, id: NodeId, new_parent: NodeId, before: Option<NodeId>) {
         self.actions.push(FrapiAction::Move {
             id,
@@ -159,52 +203,68 @@ impl FrapiState {
         });
     }
 
+    /// Queue saving of the currently open entity.
     pub fn action_save_selected(&mut self) {
         self.actions.push(FrapiAction::SaveSelected);
     }
 
+    /// Queue saving of everything.
     pub fn action_save_all(&mut self) {
         self.actions.push(FrapiAction::SaveAll);
     }
 
+    /// Queue a UI language switch.
+    pub fn action_set_locale(&mut self, locale: SelectedLocale) {
+        self.actions.push(FrapiAction::SetLocale(locale));
+    }
+
+    /// Queue discarding of the selected entity's draft.
     pub fn action_cancel_selected(&mut self) {
         self.actions.push(FrapiAction::CancelSelected);
     }
 
+    /// Queue discarding of all drafts.
     pub fn action_cancel_all(&mut self) {
         self.actions.push(FrapiAction::CancelAll);
     }
 
+    /// Queue marking the selected entity as changed.
     pub fn action_selected_as_changed(&mut self) {
         self.actions.push(FrapiAction::SelectedAsChanged);
     }
 
+    /// Queue creating a request under the current selection.
     pub fn action_add_client_request(&mut self) {
         self.actions.push(FrapiAction::AddClientRequest);
     }
 
+    /// Queue creating a folder under the current selection.
     pub fn action_add_client_folder(&mut self) {
         self.actions.push(FrapiAction::AddClientFolder);
     }
 
+    /// Queue creating a WebSocket entity under the current selection.
     pub fn action_add_client_websocket(&mut self) {
         self.actions.push(FrapiAction::AddClientWebsocket);
     }
 
+    /// Queue removal of the log entry at `id`.
     pub fn action_remove_log(&mut self, id: usize) {
         self.actions.push(FrapiAction::RemoveLog(id));
     }
 
+    /// Queue toggling the right-hand log panel.
     pub fn action_toggle_right_panel(&mut self) {
         self.actions.push(FrapiAction::ToggleRightPanel);
     }
 
-    /// Switching panel for request settings
+    /// Queue switching the request-details sub-tab.
     pub fn action_switch_request_settings(&mut self, new_value: SelectedRequestEntitySettings) {
         self.actions
             .push(FrapiAction::SwitchRequestSettings(new_value));
     }
 
+    /// Queue several actions at once (used when a widget emits a batch).
     pub fn push_actions(&mut self, actions: Vec<FrapiAction>) {
         self.actions.extend(actions);
     }
@@ -321,6 +381,7 @@ impl FrapiState {
             self.data().client().tree(),
             self.window.clone(),
             self.selected_theme,
+            self.selected_locale,
         );
         let (http, ws) = self.data().server().export();
         config.servers = PersistedServers { http, ws };
@@ -407,6 +468,7 @@ impl FrapiState {
         self.import.as_ref()
     }
 
+    /// Discard the pending import without applying it.
     pub fn cancel_import(&mut self) {
         self.import = None;
     }
@@ -449,18 +511,23 @@ impl FrapiState {
         let _ = persistence::save(&config);
     }
 
+    /// Whether the unsaved-changes prompt is currently shown.
     pub fn is_close_dialog_open(&self) -> bool {
         self.close_dialog_open
     }
 
+    /// Show the unsaved-changes prompt.
     pub fn open_close_dialog(&mut self) {
         self.close_dialog_open = true;
     }
 
+    /// Dismiss the unsaved-changes prompt without closing.
     pub fn cancel_close_dialog(&mut self) {
         self.close_dialog_open = false;
     }
 
+    /// Whether the user already confirmed closing (so the next OS close request
+    /// should pass through).
     pub fn is_close_confirmed(&self) -> bool {
         self.close_confirmed
     }
@@ -471,31 +538,42 @@ impl FrapiState {
         self.close_confirmed = true;
     }
 
+    /// All log entries, oldest first.
     pub fn log(&self) -> &Vec<(DebugLevel, DebugMessage)> {
         &self.log
     }
 
+    /// Remove every log entry.
     pub fn log_clear(&mut self) {
         self.log.clear();
     }
 
+    /// The set of log levels currently shown.
     pub fn log_filter(&self) -> &HashSet<DebugLevel> {
         &self.log_filter
     }
 
+    /// Whether `level` passes the active log filter (i.e. should be shown).
     pub fn log_if_filtered(&self, level: &DebugLevel) -> bool {
         self.log_filter.contains(level)
     }
 
+    /// The current request-list search text.
     pub fn entity_filter(&self) -> &String {
         &self.entity_filter
     }
 
+    /// Mutable access to the request-list search text (bound to the search box).
     pub fn entity_filter_mut(&mut self) -> &mut String {
         &mut self.entity_filter
     }
 
-    // Process all actions stored
+    /// Drain and apply every queued [`FrapiAction`] in order. Called once per
+    /// frame after drawing, so all state mutation happens outside the draw pass.
+    ///
+    /// # Arguments
+    /// * `ctx` - the egui context, needed by actions that touch UI memory
+    ///   (e.g. auto-expanding a folder or starting a worker).
     pub fn process_actions(&mut self, ctx: &Context) {
         while !self.actions.is_empty() {
             let action = self.actions.remove(0);
@@ -579,6 +657,13 @@ impl FrapiState {
                     }
                     FrapiPages::Settings => {}
                 },
+                // Switch the UI language: update the global registry so the
+                // next frame renders in the new language, and persist the choice.
+                FrapiAction::SetLocale(locale) => {
+                    self.selected_locale = locale;
+                    crate::i18n::set_locale(locale);
+                    self.save_to_file();
+                }
                 // Save everything: commit all client and server drafts, clear
                 // their changed flags, then persist.
                 FrapiAction::SaveAll => {
@@ -1197,6 +1282,9 @@ impl FrapiState {
     }
 }
 
+/// The domain data behind the pages: the client entity tree and the mock
+/// servers. Held by [`FrapiState`], which owns everything else (selection,
+/// queued actions, logs, window geometry).
 pub struct PageData {
     client: ClientState,
     server: ServerState,
@@ -1209,6 +1297,7 @@ impl Default for PageData {
 }
 
 impl PageData {
+    /// Create empty client and server state.
     pub fn new() -> Self {
         Self {
             client: ClientState::new(),
@@ -1216,22 +1305,28 @@ impl PageData {
         }
     }
 
+    /// Mutable access to the client (requests/folders/websockets) state.
     pub fn client_mut(&mut self) -> &mut ClientState {
         &mut self.client
     }
 
+    /// Mutable access to the mock-server state.
     pub fn server_mut(&mut self) -> &mut ServerState {
         &mut self.server
     }
 
+    /// Shared access to the client (requests/folders/websockets) state.
     pub fn client(&self) -> &ClientState {
         &self.client
     }
 
+    /// Shared access to the mock-server state.
     pub fn server(&self) -> &ServerState {
         &self.server
     }
 
+    /// Drop the selected client entity's uncommitted draft, reverting it to the
+    /// last saved data. No-op when nothing is selected.
     pub fn cancel_client_selected_changes(&mut self) {
         if let Some((_, entity)) = &mut self.client_mut().get_selected_entity_mut() {
             entity.kind.cancel();
@@ -1239,6 +1334,8 @@ impl PageData {
         }
     }
 
+    /// Drop the selected server's uncommitted draft, reverting it to the last
+    /// saved data. No-op when nothing is selected.
     pub fn cancel_server_selected_changes(&mut self) {
         if let Some(entity) = self.server_mut().get_selected_mut() {
             entity.cancel();

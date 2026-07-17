@@ -1,3 +1,6 @@
+//! The Client page: the request list on the left, the details of the selected
+//! entity in the middle, and the collapsible log panel on the right.
+
 use egui::{CentralPanel, Panel, Ui, vec2};
 
 use crate::{

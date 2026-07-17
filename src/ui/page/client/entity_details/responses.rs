@@ -1,6 +1,10 @@
+//! The responses panel: every response the selected entity has received, newest
+//! last, each expandable into body / headers / the request that produced it.
+
 use egui::{Align, CentralPanel, Color32, Frame, Layout, Margin, Ui};
 
 use crate::{
+    i18n::t,
     state::FrapiState,
     ui::{
         page::client::entity_details::responses::widget::{
@@ -29,7 +33,10 @@ impl EntityDetailsResponses {
                     .inner_margin(Margin::same(10))
                     .show(ui, |ui| {
                         ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
-                            ui.add(build_header_label("Responses".to_uppercase(), theme));
+                            ui.add(build_header_label(
+                                t("common.responses").to_uppercase(),
+                                theme,
+                            ));
                             ui.add_space(ui.available_width());
                         })
                     });

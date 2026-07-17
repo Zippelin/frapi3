@@ -8,6 +8,7 @@ use egui::{
 
 use crate::ui::theme::FrapiTheme;
 
+/// A square "+" for adding a rule/condition/dataset.
 pub(crate) fn build_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
         RichText::new("+")
@@ -20,6 +21,7 @@ pub(crate) fn build_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
     .corner_radius(CornerRadius::same(6))
 }
 
+/// A square "x" for removing a row; turns red on hover.
 pub(crate) fn build_delete_button(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
         RichText::new("x")
@@ -32,6 +34,7 @@ pub(crate) fn build_delete_button(theme: &'_ FrapiTheme) -> Button<'_> {
     .corner_radius(CornerRadius::same(6))
 }
 
+/// A standard bordered input used across the server details panels.
 pub(crate) fn build_value_textedit<'a>(
     text: &'a mut String,
     hint: &str,
@@ -49,6 +52,7 @@ pub(crate) fn build_value_textedit<'a>(
         .hint_text(hint.to_owned())
 }
 
+/// A muted field label.
 pub(crate) fn build_field_label(text: &str, theme: &FrapiTheme) -> egui::Label {
     egui::Label::new(
         RichText::new(text)

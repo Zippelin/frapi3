@@ -1,7 +1,10 @@
+//! Widget builders for the log panel (timestamps, messages, filter buttons).
+
 use egui::{Button, Color32, FontFamily, Label, RichText, Stroke};
 
 use crate::ui::theme::FrapiTheme;
 
+/// A log entry's timestamp, in muted monospace.
 pub fn build_log_time_title(text: &String, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)
@@ -14,6 +17,7 @@ pub fn build_log_time_title(text: &String, theme: &FrapiTheme) -> Label {
     .selectable(false)
 }
 
+/// A log entry's message, tinted by its level.
 pub fn build_log_error_message(text: &String, frame_color: Color32, theme: &FrapiTheme) -> Label {
     Label::new(
         RichText::new(text)
@@ -25,6 +29,7 @@ pub fn build_log_error_message(text: &String, frame_color: Color32, theme: &Frap
     )
 }
 
+/// A log level filter chip; tinted while its level is shown.
 pub fn build_log_title_filter_button<'a>(
     text: &'a str,
     is_selected: bool,

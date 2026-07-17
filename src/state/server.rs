@@ -1,3 +1,9 @@
+//! Mock-server state: two lists of servers (HTTP and WebSocket), the selection
+//! and list filters, and the workers of whichever servers are running.
+//!
+//! Servers are addressed by `(kind, id)` throughout: each list has its own
+//! slotmap, so an id alone is ambiguous.
+
 use std::collections::HashMap;
 
 use egui::Context;
@@ -25,8 +31,11 @@ pub enum ServerTab {
 /// Search + on/off filtering applied to one server list.
 #[derive(Clone, Debug)]
 pub struct ListFilter {
+    /// Case-insensitive needle matched against name and address.
     pub search: String,
+    /// Show running servers.
     pub show_enabled: bool,
+    /// Show stopped servers.
     pub show_disabled: bool,
 }
 
@@ -58,13 +67,18 @@ impl ListFilter {
     }
 }
 
+/// The Server page's state: both server lists, what's selected, the per-list
+/// filters, and the live workers.
 pub struct ServerState {
     http: ServerList,
     ws: ServerList,
+    /// Currently open server, or `None`.
     selected: Option<(ServerKind, ServerId)>,
     http_filter: ListFilter,
     ws_filter: ListFilter,
+    /// Active details tab for the selection.
     selected_tab: ServerTab,
+    /// Index into the selected server's `responses`.
     selected_response_idx: usize,
     /// Running server workers, keyed by kind + id (ids can collide across the
     /// two slotmaps, so the kind is part of the key).
@@ -78,6 +92,7 @@ impl Default for ServerState {
 }
 
 impl ServerState {
+    /// Create empty state: no servers, nothing selected or running.
     pub fn new() -> Self {
         Self {
             http: ServerList::new(),
@@ -185,6 +200,8 @@ impl ServerState {
         }
     }
 
+    /// Forget a server's worker, dropping its handle. Call after the worker has
+    /// stopped, or when deleting the server.
     pub fn remove_worker(&mut self, kind: ServerKind, id: ServerId) {
         self.workers.remove(&(kind, id));
     }
@@ -200,14 +217,17 @@ impl ServerState {
         events
     }
 
+    /// The HTTP server list.
     pub fn http(&self) -> &ServerList {
         &self.http
     }
 
+    /// The WebSocket server list.
     pub fn ws(&self) -> &ServerList {
         &self.ws
     }
 
+    /// The list for `kind`.
     pub fn list(&self, kind: ServerKind) -> &ServerList {
         match kind {
             ServerKind::Http => &self.http,
@@ -215,6 +235,7 @@ impl ServerState {
         }
     }
 
+    /// The list for `kind`, for mutation.
     pub fn list_mut(&mut self, kind: ServerKind) -> &mut ServerList {
         match kind {
             ServerKind::Http => &mut self.http,
@@ -222,6 +243,7 @@ impl ServerState {
         }
     }
 
+    /// The search/on-off filter for `kind`'s list.
     pub fn filter(&self, kind: ServerKind) -> &ListFilter {
         match kind {
             ServerKind::Http => &self.http_filter,
@@ -229,6 +251,8 @@ impl ServerState {
         }
     }
 
+    /// The filter for `kind`'s list, for mutation (bound to the search box and
+    /// the on/off toggles).
     pub fn filter_mut(&mut self, kind: ServerKind) -> &mut ListFilter {
         match kind {
             ServerKind::Http => &mut self.http_filter,
@@ -236,40 +260,56 @@ impl ServerState {
         }
     }
 
+    /// The open server's `(kind, id)`, if any.
     pub fn selected(&self) -> Option<(ServerKind, ServerId)> {
         self.selected
     }
 
+    /// Open the server `(kind, id)`.
     pub fn select(&mut self, kind: ServerKind, id: ServerId) {
         self.selected = Some((kind, id));
     }
 
+    /// Clear the selection.
     pub fn unselect(&mut self) {
         self.selected = None;
     }
 
+    /// The open server.
+    ///
+    /// # Returns
+    /// `None` when nothing is selected or the id is stale (e.g. just deleted).
     pub fn get_selected(&self) -> Option<&ServerEntity> {
         let (kind, id) = self.selected?;
         self.list(kind).get(id)
     }
 
+    /// The open server, for mutation.
+    ///
+    /// # Returns
+    /// `None` when nothing is selected or the id is stale.
     pub fn get_selected_mut(&mut self) -> Option<&mut ServerEntity> {
         let (kind, id) = self.selected?;
         self.list_mut(kind).get_mut(id)
     }
 
+    /// The active details tab.
     pub fn selected_tab(&self) -> ServerTab {
         self.selected_tab
     }
 
+    /// Switch the active details tab.
     pub fn select_tab(&mut self, tab: ServerTab) {
         self.selected_tab = tab;
     }
 
+    /// Index of the response dataset being edited.
     pub fn selected_response_idx(&self) -> usize {
         self.selected_response_idx
     }
 
+    /// Select which response dataset is being edited. Not bounds-checked here;
+    /// the drawing code clamps against the current list.
     pub fn select_response_idx(&mut self, idx: usize) {
         self.selected_response_idx = idx;
     }
@@ -284,6 +324,7 @@ impl ServerState {
         id
     }
 
+    /// Whether any server, of either kind, has unsaved changes.
     pub fn any_changed(&self) -> bool {
         self.http.any_changed() || self.ws.any_changed()
     }

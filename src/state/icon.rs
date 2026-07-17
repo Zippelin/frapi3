@@ -1,3 +1,5 @@
+//! The icon glyphs used across the UI, rendered from the bundled symbol font.
+
 #[derive(Clone)]
 pub struct FrapiIcon {
     circle: String,

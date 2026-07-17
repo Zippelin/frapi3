@@ -1,3 +1,6 @@
+//! The WebSocket worker: owns an open connection on a background task, pumping
+//! messages both ways until stopped.
+
 use std::{sync::Arc, time::Duration};
 
 use chrono::Local;
@@ -18,13 +21,22 @@ use crate::state::client::{
 };
 use futures_util::{SinkExt, StreamExt};
 
+/// Owns a WebSocket connection on a background task.
+///
+/// Unlike [`RequestWorker`](super::request::RequestWorker) — which runs one
+/// request and finishes — this stays alive across messages: the socket is opened
+/// on the first send and kept open, so [`recv`](Self::recv) can keep yielding
+/// server-pushed messages until [`stop`](Self::stop).
 #[derive(Debug)]
 pub struct WebsocketWorker {
+    /// Command channel to the task; `None` while stopped.
     send_to_thread: Option<UnboundedSender<RequestThreadCommand>>,
+    /// Inbound messages from the task; `None` while stopped.
     worker_receiver: Option<UnboundedReceiver<EntityResponse>>,
 }
 
 impl WebsocketWorker {
+    /// Create a stopped worker. The task starts on [`start`](Self::start).
     pub fn new() -> Self {
         Self {
             send_to_thread: None,
@@ -32,6 +44,13 @@ impl WebsocketWorker {
         }
     }
 
+    /// Poll for one message from the socket task.
+    ///
+    /// Unlike the request worker, a delivered message does *not* stop the
+    /// worker — the socket stays open. A disconnected channel does stop it.
+    ///
+    /// # Returns
+    /// The next message, or `None` when nothing is pending (non-blocking).
     pub fn recv(&mut self) -> Option<EntityResponse> {
         match &mut self.worker_receiver {
             Some(worker_receiver) => match worker_receiver.try_recv() {
@@ -48,6 +67,7 @@ impl WebsocketWorker {
         }
     }
 
+    /// Spawn the socket task and wire up the channels. No-op if already running.
     pub fn start(&mut self) {
         let (send_to_thread, thread_receiver) = unbounded_channel::<RequestThreadCommand>();
         let (send_to_worker, worker_receiver) = unbounded_channel::<EntityResponse>();
@@ -62,12 +82,18 @@ impl WebsocketWorker {
         spawn(request_executor(thread_receiver, send_to_worker));
     }
 
+    /// Queue a message for the socket task (connecting on the first one).
+    /// Dropped silently if the worker isn't running.
+    ///
+    /// # Arguments
+    /// * `ctx` - egui context, so the task can request a repaint on activity.
     pub fn send(&mut self, request: FinalizedRequest, ctx: &Context) {
         if let Some(send_to_thread) = &mut self.send_to_thread {
             let _ = send_to_thread.send(RequestThreadCommand::request(request, ctx.clone()));
         }
     }
 
+    /// Ask the task to close the socket and drop both channels.
     pub fn stop(&mut self) {
         if let Some(sender) = &mut self.send_to_thread {
             let _ = sender.send(RequestThreadCommand::Stop);
@@ -76,19 +102,30 @@ impl WebsocketWorker {
         self.worker_receiver = None
     }
 
+    /// Whether the worker is idle (no task, no channels).
     pub fn is_stopped(&self) -> bool {
         self.send_to_thread.is_none() & self.worker_receiver.is_none()
     }
 }
 
+/// The socket task: connect on the first command, then pump messages both ways
+/// until told to stop or the socket closes.
+///
+/// Connection is retried up to `reconnect_attempts` extra times on error or
+/// timeout; a connect timeout of 0 means "use the 2s default". Failures are
+/// reported as [`EntityResponse::Info`] rather than returned, since the UI only
+/// ever sees this task through the response channel.
+///
+/// # Arguments
+/// * `initial_command_receiver` - commands from the UI (first one carries the
+///   URL and opens the socket).
+/// * `response_sender` - channel the UI polls with [`WebsocketWorker::recv`].
 async fn request_executor(
     mut initial_command_receiver: UnboundedReceiver<RequestThreadCommand>,
     response_sender: UnboundedSender<EntityResponse>,
 ) {
-    // println!("staring thread...");
     let received_data = initial_command_receiver.recv().await;
 
-    // println!("received command");
     if let Some(command) = received_data {
         match command {
             RequestThreadCommand::Stop => {}
@@ -147,9 +184,12 @@ async fn request_executor(
                 {
                     let (mut sender, mut receiver) = ws_stream.split();
 
+                    // Stamped on send and on receive to time each round trip.
                     let start_time = Arc::new(Mutex::new(Local::now()));
                     let end_time = Arc::new(Mutex::new(Local::now()));
                     loop {
+                        // Outbound: a command from the UI. Yields `false` to end
+                        // the pump loop (stop requested, or channel closed).
                         let data_from_client = async {
                             let msg = initial_command_receiver.recv().await;
                             match msg {
@@ -163,7 +203,9 @@ async fn request_executor(
                                         false
                                     }
                                     RequestThreadCommand::Request(finalized_request, _) => {
-                                        // println!("request");
+                                        // An empty body means "connect only" —
+                                        // the socket is already open by now, so
+                                        // there is nothing to send.
                                         if finalized_request.body.as_raw().is_empty() {
                                             return true;
                                         }
@@ -175,7 +217,6 @@ async fn request_executor(
                                             ))
                                             .await;
 
-                                        // println!("sended to ws:{:?}", result);
                                         true
                                     }
                                 },
@@ -183,6 +224,10 @@ async fn request_executor(
                             }
                         };
 
+                        // Inbound: a frame from the peer. Text frames become
+                        // responses (synthetic status 200 — sockets have no
+                        // status codes); anything else is ignored. Yields
+                        // `false` to end the pump loop (closed or errored).
                         let data_from_ws = async {
                             let data = receiver.next().await;
 
@@ -237,6 +282,10 @@ async fn request_executor(
                             }
                         };
 
+                        // Wait on both directions at once; whichever fires
+                        // first is handled, and the loser is cancelled (both
+                        // sides are cancellation-safe channel/stream reads).
+                        // Either returning `false` ends the task.
                         select! {
                             request_proceed_from_client = data_from_client => {
                                 if !request_proceed_from_client {

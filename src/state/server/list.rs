@@ -1,7 +1,12 @@
+//! An ordered list of mock servers of one kind (HTTP or WebSocket).
+
 use slotmap::{DefaultKey, SlotMap};
 
 use crate::state::server::entity::ServerEntity;
 
+/// Stable key of a [`ServerEntity`] within one [`ServerList`]. Ids are only
+/// unique per list, so callers pair them with a
+/// [`ServerKind`](crate::state::server::entity::ServerKind).
 pub type ServerId = DefaultKey;
 
 /// An ordered collection of servers of one kind. Uses a slotmap for stable
@@ -14,6 +19,7 @@ pub struct ServerList {
 }
 
 impl ServerList {
+    /// Create an empty list.
     pub fn new() -> Self {
         Self {
             servers: SlotMap::new(),
@@ -21,21 +27,28 @@ impl ServerList {
         }
     }
 
+    /// Append a server to the end of the list.
+    ///
+    /// # Returns
+    /// Its new id.
     pub fn add(&mut self, entity: ServerEntity) -> ServerId {
         let id = self.servers.insert(entity);
         self.order.push(id);
         id
     }
 
+    /// Remove a server and drop it from the display order. No-op for a stale id.
     pub fn remove(&mut self, id: ServerId) {
         self.servers.remove(id);
         self.order.retain(|existing| *existing != id);
     }
 
+    /// Look up a server. `None` if the id is stale.
     pub fn get(&self, id: ServerId) -> Option<&ServerEntity> {
         self.servers.get(id)
     }
 
+    /// Look up a server for mutation. `None` if the id is stale.
     pub fn get_mut(&mut self, id: ServerId) -> Option<&mut ServerEntity> {
         self.servers.get_mut(id)
     }
@@ -52,6 +65,7 @@ impl ServerList {
             .filter_map(|id| self.servers.get(*id).map(|entity| (*id, entity)))
     }
 
+    /// Whether any server in this list has unsaved changes.
     pub fn any_changed(&self) -> bool {
         self.servers.values().any(|entity| entity.is_changed())
     }

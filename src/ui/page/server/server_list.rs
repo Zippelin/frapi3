@@ -1,9 +1,13 @@
+//! One server list section: header with the "+" button, search box, on/off
+//! filters, and the scrollable cards.
+
 use egui::{
     Align, Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Frame, Layout, Margin,
     RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, vec2,
 };
 
 use crate::{
+    i18n::{t, tf},
     state::{
         FrapiState,
         actions::FrapiAction,
@@ -54,7 +58,7 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme, kind: Serve
     ui.horizontal(|ui| {
         if ui
             .add(filter_toggle(
-                "Enabled",
+                &t("server.enabled"),
                 show_enabled,
                 theme.style().color().accents().green(),
                 theme,
@@ -66,7 +70,7 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme, kind: Serve
         ui.add_space(6.);
         if ui
             .add(filter_toggle(
-                "Disabled",
+                &t("server.disabled"),
                 show_disabled,
                 theme.style().color().accents().red(),
                 theme,
@@ -188,9 +192,16 @@ fn draw_card(
             ui.add_space(4.);
 
             // Counts: rules (+ clients for websocket).
-            let mut summary = format!("{} rules", entity.rules_count());
+            let mut summary = tf(
+                "server.rules_count",
+                &[("n", &entity.rules_count().to_string())],
+            );
             if entity.kind == ServerKind::Websocket {
-                summary = format!("{summary} · {} clients", entity.connected_clients().len());
+                let clients = tf(
+                    "server.clients_count",
+                    &[("n", &entity.connected_clients().len().to_string())],
+                );
+                summary = format!("{summary} · {clients}");
             }
             ui.add(
                 egui::Label::new(
@@ -212,6 +223,7 @@ fn draw_card(
     )
 }
 
+/// The muted section heading ("HTTP" / "WEBSOCKET").
 fn header_label(text: &str, theme: &FrapiTheme) -> egui::Label {
     egui::Label::new(
         RichText::new(text)
@@ -224,6 +236,7 @@ fn header_label(text: &str, theme: &FrapiTheme) -> egui::Label {
     .selectable(false)
 }
 
+/// The "+" that creates a server of this section's kind.
 fn add_button(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
         RichText::new("+")
@@ -233,6 +246,7 @@ fn add_button(theme: &'_ FrapiTheme) -> Button<'_> {
     .corner_radius(CornerRadius::same(6))
 }
 
+/// The section's search box, bound to that list's filter.
 fn search_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<'a> {
     TextEdit::singleline(text)
         .margin(Margin::same(5))
@@ -242,7 +256,7 @@ fn search_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> TextEdit<
             FontFamily::Name(theme.style().font().jb_mono_regular().into()),
         )))
         .background_color(theme.style().color().panel().overlay())
-        .hint_text("Search...")
+        .hint_text(t("server.search_hint"))
 }
 
 /// Toggle chip for the on/off filter: a colored dot + label, filled when active.
@@ -298,6 +312,7 @@ fn filter_toggle<'a>(
         .stroke(Stroke::new(1., theme.style().color().border().default()))
 }
 
+/// Style the "+" button: transparent until hovered.
 fn setup_add_button(ui: &mut Ui, theme: &FrapiTheme) {
     let hover_fill = theme.style().color().panel().overlay();
     let visuals = &mut ui.style_mut().visuals.widgets;
@@ -310,6 +325,7 @@ fn setup_add_button(ui: &mut Ui, theme: &FrapiTheme) {
     visuals.active.expansion = 0.;
 }
 
+/// Style the search box to match the client list's.
 fn setup_search(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.inactive.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;

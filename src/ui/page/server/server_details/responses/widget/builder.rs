@@ -5,6 +5,7 @@ use egui::{FontFamily, FontId, FontSelection, Margin, TextEdit};
 
 use crate::ui::theme::FrapiTheme;
 
+/// The dataset body editor.
 pub(crate) fn build_body_multiline<'a>(
     text: &'a mut String,
     theme: &'a FrapiTheme,

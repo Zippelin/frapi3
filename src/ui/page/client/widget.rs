@@ -1,3 +1,5 @@
+//! Widgets shared across the Client page's panels.
+
 use egui::{Color32, Frame, Margin, Stroke, Ui, style::WidgetVisuals};
 
 use crate::ui::theme::FrapiTheme;
@@ -37,16 +39,20 @@ pub fn setup_text_selection(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(0.0, theme.style().color().text().primary());
 }
 
+/// Frame for the Client page's side panels.
 pub fn panel_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new()
         .fill(theme.style().color().panel().surface())
         .inner_margin(Margin::same(10))
 }
 
+/// Frame for the Client page's center panel.
 pub fn panel_center_frame_surface(theme: &FrapiTheme) -> Frame {
     Frame::new().fill(theme.style().color().panel().elevated())
 }
 
+/// Allocate a hairline of empty space, keeping a panel's layout stable when it
+/// would otherwise collapse to nothing.
 pub fn invisible_spacer(ui: &mut Ui) {
     {
         ui.style_mut().visuals.widgets.noninteractive.bg_stroke =

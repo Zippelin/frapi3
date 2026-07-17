@@ -1,16 +1,18 @@
+//! Style setup for the entity settings panel.
+
 use egui::{Color32, CornerRadius, Stroke, Ui, style::StyleModifier, vec2};
 
 use crate::ui::page::client::widget::{for_interactive_states, setup_text_selection};
 use crate::ui::theme::FrapiTheme;
 
-// Setup style for Breadcrumbs line
+/// Style the breadcrumb trail's separator line.
 pub fn setup_breadcrumbs_separator(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
     ui.style_mut().visuals.widgets.noninteractive.bg_stroke =
         (2., theme.style().color().border().subtle()).into()
 }
 
-// Setup Entity Name textedit
+/// Style the entity-name field: borderless until focused, then blue-outlined.
 pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
     // Clear the border on every non-focused state (including `active`, so the
     // default light stroke doesn't flash white while clicking before focus).
@@ -27,7 +29,7 @@ pub fn setup_name_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1.0, theme.style().color().accents().blue());
 }
 
-// Setup Entity Name textedit
+/// Style the description field: borderless, matching the name field.
 pub fn setup_description_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
     // Clear the border on every interactive state — including `active`, so the
     // default frame stroke doesn't flash for a frame when the field is clicked.
@@ -39,7 +41,7 @@ pub fn setup_description_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
     setup_text_selection(ui, theme);
 }
 
-// Setup style for URL textedit
+/// Style the URL field: rounded and bordered, blue caret/selection.
 pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
 
@@ -54,14 +56,14 @@ pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1., theme.style().color().accents().blue());
 }
 
-// Setup style for combobox — shared app-wide dropdown visuals, keeping this
-// call site's taller padding.
+/// Style a ComboBox trigger with the shared app-wide dropdown visuals, keeping
+/// this panel's taller padding.
 pub fn setup_drop_down(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().spacing.button_padding = vec2(5., 11.);
     crate::ui::dropdown::setup_dropdown_button(ui, theme);
 }
 
-// Setup style for drop down menu (shared app-wide popup style).
+/// The shared app-wide dropdown popup style.
 pub fn setup_drop_down_popup(theme: &FrapiTheme) -> StyleModifier {
     crate::ui::dropdown::dropdown_popup_style(theme)
 }
@@ -140,6 +142,7 @@ pub fn setup_formatter(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1., theme.style().color().accents().blue());
 }
 
+/// Style the on/off checkbox in the settings rows.
 pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
     let fg = Stroke::new(1., theme.style().color().text().primary());
     ui.style_mut().spacing.item_spacing = vec2(0., 0.);
@@ -150,6 +153,8 @@ pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
     });
 }
 
+/// Style a websocket message row: transparent, so selection paints its own
+/// background.
 pub fn setup_message_item_button_style(ui: &mut Ui) {
     ui.style_mut().visuals.widgets.hovered.bg_stroke = Stroke::NONE;
     ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;

@@ -1,3 +1,7 @@
+//! Per-entity connection settings (timeouts, retries, HTTP version) for requests
+//! and WebSockets. All fields are persisted; `#[serde(default)]` lets older
+//! configs load with sensible defaults as fields are added.
+
 use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};
@@ -6,10 +10,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RequestSettings {
+    /// Keep and resend cookies across requests.
     pub use_cookies: bool,
+    /// Protocol version to negotiate.
     pub http_version: HttpVersion,
+    /// Retries after a failed attempt (0 = no retry).
     pub reconnect_attempts: u32,
+    /// Delay between retries, in milliseconds.
     pub reconnect_timeout_ms: u32,
+    /// Abort the request after this long, in milliseconds.
     pub request_timeout_ms: u32,
 }
 
@@ -48,8 +57,11 @@ impl Display for HttpVersion {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WebsocketSettings {
+    /// Reconnect attempts after the socket drops (0 = no retry).
     pub reconnect_attempts: u32,
+    /// Delay between reconnect attempts, in milliseconds.
     pub reconnect_timeout_ms: u32,
+    /// Handshake timeout, in milliseconds.
     pub request_timeout_ms: u32,
 }
 

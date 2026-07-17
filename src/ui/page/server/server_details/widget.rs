@@ -3,7 +3,7 @@
 
 use egui::{Align, FontFamily, Layout, Pos2, RichText, Sense, Stroke, Ui, vec2};
 
-use crate::ui::theme::FrapiTheme;
+use crate::{i18n::t, ui::theme::FrapiTheme};
 
 pub(crate) mod builder;
 pub(crate) mod style;
@@ -63,5 +63,5 @@ pub(crate) fn copyable_path(ui: &mut Ui, text: &str, theme: &FrapiTheme) {
         ui.ctx().copy_text(text.to_string());
     }
 
-    resp.on_hover_text("Double-click to copy");
+    resp.on_hover_text(t("server.double_click_copy"));
 }

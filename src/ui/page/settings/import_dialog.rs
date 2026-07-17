@@ -1,9 +1,15 @@
+//! The import merge-strategy prompt, shown once an import file has been parsed.
+//!
+//! Nothing is applied until a strategy is chosen here — the parsed data waits in
+//! the state as a pending import, which is also what keeps this dialog open.
+
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Layout, Margin, Modal, RichText,
     Stroke, Ui,
 };
 
 use crate::{
+    i18n::{t, tf},
     state::{FrapiState, ImportTarget, persistence::ImportStrategy},
     ui::{
         page::settings::widget::{builder::build_ghost_button, style::setup_buttons_style},
@@ -18,8 +24,8 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
         return;
     };
     let noun = match target {
-        ImportTarget::Clients(_) => "requests",
-        ImportTarget::Servers(_) => "servers",
+        ImportTarget::Clients(_) => t("common.requests"),
+        ImportTarget::Servers(_) => t("common.servers"),
     };
     let ctx = ui.ctx().clone();
 
@@ -30,17 +36,17 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
             ui.set_width(380.);
             setup_buttons_style(ui, theme);
 
-            ui.add(title(&format!("Import {noun}"), theme));
+            ui.add(title(&tf("import.title", &[("noun", &noun)]), theme));
             ui.add_space(4.);
-            ui.add(hint("Choose how the imported data is applied.", theme));
+            ui.add(hint(&t("import.subtitle"), theme));
             ui.add_space(16.);
 
             let mut chosen: Option<ImportStrategy> = None;
             if strategy_row(
                 ui,
                 theme,
-                "Replace all",
-                "Discard current data and use the imported file.",
+                &t("import.replace_all"),
+                &t("import.replace_all_desc"),
             ) {
                 chosen = Some(ImportStrategy::Replace);
             }
@@ -48,24 +54,22 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
             if strategy_row(
                 ui,
                 theme,
-                "Replace duplicates",
-                "Overwrite entries with matching ids; add the rest.",
+                &t("import.replace_dupes"),
+                &t("import.replace_dupes_desc"),
             ) {
                 chosen = Some(ImportStrategy::ReplaceDuplicates);
             }
             ui.add_space(8.);
-            if strategy_row(
-                ui,
-                theme,
-                "Merge",
-                "Add everything; on id clashes keep both (new id) and merge folders.",
-            ) {
+            if strategy_row(ui, theme, &t("import.merge"), &t("import.merge_desc")) {
                 chosen = Some(ImportStrategy::Merge);
             }
 
             ui.add_space(16.);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(build_ghost_button("Cancel", theme)).clicked() {
+                if ui
+                    .add(build_ghost_button(&t("common.cancel"), theme))
+                    .clicked()
+                {
                     state.cancel_import();
                 }
             });
@@ -132,6 +136,7 @@ fn strategy_row(ui: &mut Ui, theme: &FrapiTheme, name: &str, desc: &str) -> bool
     resp.clicked()
 }
 
+/// The modal's panel: elevated, bordered, rounded.
 fn dialog_frame(theme: &FrapiTheme) -> Frame {
     Frame::new()
         .fill(theme.style().color().panel().elevated())
@@ -140,6 +145,7 @@ fn dialog_frame(theme: &FrapiTheme) -> Frame {
         .inner_margin(Margin::same(20))
 }
 
+/// The dialog heading.
 fn title(text: &str, theme: &FrapiTheme) -> egui::Label {
     egui::Label::new(
         RichText::new(text)
@@ -152,6 +158,7 @@ fn title(text: &str, theme: &FrapiTheme) -> egui::Label {
     .selectable(false)
 }
 
+/// The muted line under the heading.
 fn hint(text: &str, theme: &FrapiTheme) -> egui::Label {
     egui::Label::new(
         RichText::new(text)

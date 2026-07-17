@@ -1,3 +1,6 @@
+//! The request/websocket settings panel: breadcrumbs, name, method + URL bar,
+//! and the Auth / Headers / Body / Settings tabs below.
+
 use egui::{Align, Color32, Frame, Layout, Margin, Panel, Ui, vec2};
 
 use crate::state::actions::{DebugLevel, DebugMessage};
@@ -12,6 +15,7 @@ use crate::ui::page::client::entity_details::settings::widget::{
     draw_websocket_settings, draw_websocket_settings_selector, draw_ws_body,
 };
 use crate::{
+    i18n::t,
     state::{FrapiState, actions::FrapiAction},
     ui::{
         page::client::entity_details::settings::widget::{
@@ -159,7 +163,7 @@ impl EntityDetailsSettings {
         };
 
         ui.add_space(20.);
-        ui.add(build_header_label("Description".into(), theme));
+        ui.add(build_header_label(t("rs.description"), theme));
 
         setup_description_text_edit(ui, theme);
 

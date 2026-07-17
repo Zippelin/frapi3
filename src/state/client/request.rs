@@ -1,22 +1,35 @@
+//! Persisted data for an HTTP request entity: target, method, auth, headers and
+//! the per-format bodies.
+
 use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};
 
 use crate::state::client::settings::RequestSettings;
 
+/// A request entity's saved data. Held inside an
+/// [`EditableEntity`](crate::state::client::EditableEntity), so drafts of this
+/// are what the details panel edits.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RequestEntityData {
     /// Stable unique identifier, persisted; used to match on import/merge.
     pub id: String,
+    /// Display name in the entity list.
     pub name: String,
+    /// Target URL.
     pub url: String,
+    /// HTTP verb.
     pub method: Method,
+    /// Auth scheme and its credentials.
     pub authentication: Authentication,
+    /// Request headers as `(enabled, key, value)`.
     pub headers: Vec<(bool, String, String)>,
+    /// Bodies, kept per format so switching tabs doesn't lose input.
     pub body: RequestBody,
+    /// Timeout/cookie/HTTP-version behavior.
     pub settings: RequestSettings,
-    /// Temp field, not for storing
+    /// Draft text of the not-yet-added header row. Not persisted.
     #[serde(skip)]
     pub headers_new_line: (String, String),
 }
@@ -37,6 +50,8 @@ impl Default for RequestEntityData {
     }
 }
 
+/// The HTTP verbs the client supports. `Display` renders the title-case name
+/// (`"Get"`); the UI uppercases it for badges.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub enum Method {
     #[default]
@@ -71,26 +86,30 @@ impl From<Method> for reqwest::Method {
     }
 }
 
+/// Auth scheme and its credentials. `Display` renders just the scheme name
+/// (`"None"`/`"Bearer"`/`"Basic"`), which is what the dropdown shows.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub enum Authentication {
     #[default]
     None,
+    /// Bearer token.
     Bearer(String),
-    Basic {
-        login: String,
-        password: String,
-    },
+    /// HTTP basic credentials.
+    Basic { login: String, password: String },
 }
 
 impl Authentication {
+    /// No authentication.
     pub fn none() -> Self {
         Self::None
     }
 
+    /// Bearer auth with an empty token, for when the user picks the scheme.
     pub fn default_bearer() -> Self {
         Self::Bearer("".into())
     }
 
+    /// Basic auth with empty credentials, for when the user picks the scheme.
     pub fn default_basic() -> Self {
         Self::Basic {
             login: "".into(),
@@ -112,6 +131,11 @@ impl Display for Authentication {
     }
 }
 
+/// The request body in every format at once.
+///
+/// Each format has its own field, so switching the Body tab (Raw/JSON/XML/…)
+/// preserves what was typed in the others. Which one is actually sent is decided
+/// by the selected body format at send time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RequestBody {
@@ -119,13 +143,15 @@ pub struct RequestBody {
     pub json: String,
     pub xml: String,
     pub html: String,
+    /// Form fields as `(key, value)`.
     pub form_data: Vec<(String, String)>,
-    /// Temp value for new data in FormData
+    /// Draft text of the not-yet-added form row. Not persisted.
     #[serde(skip)]
     pub form_data_new_value: (String, String),
 }
 
 impl RequestBody {
+    /// Create a body with each format's content set explicitly.
     pub fn new(
         raw: String,
         json: String,

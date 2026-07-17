@@ -27,19 +27,30 @@ const VOID_ELEMENTS: &[&str] = &[
     "track", "wbr",
 ];
 
+/// Whether `name` is an HTML void element (case-insensitive).
 fn is_void(name: &str) -> bool {
     VOID_ELEMENTS.iter().any(|v| v.eq_ignore_ascii_case(name))
 }
 
+/// One lexical token of the markup stream. Tuple fields hold the parsed tag
+/// `name` (where relevant) and the original `raw` slice, re-emitted verbatim.
 enum Tok<'a> {
+    /// Opening tag `<name ...>`: `(name, raw)`.
     Open(&'a str, &'a str),
+    /// Closing tag `</name>`: `(name, raw)`.
     Close(&'a str, &'a str),
+    /// Self-closing tag `<name/>`.
     SelfClose(&'a str),
+    /// Comment `<!-- ... -->`.
     Comment(&'a str),
+    /// Declaration/processing instruction (`<!DOCTYPE …>`, `<?xml …?>`).
     Decl(&'a str),
+    /// Character data between tags.
     Text(&'a str),
 }
 
+/// Extract the element name from a tag's inner text (without `<`/`>`), ignoring
+/// a leading `/` and any attributes.
 fn tag_name(inner: &str) -> &str {
     inner
         .trim_start_matches('/')
@@ -118,6 +129,16 @@ fn collapse_ws(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Re-indent a token stream by nesting depth (2 spaces/level), collapsing
+/// insignificant whitespace and inlining `<tag>text</tag>`.
+///
+/// # Arguments
+/// * `input` - the raw markup.
+/// * `is_html` - lenient mode: honor void elements and tolerate unmatched closes.
+///
+/// # Returns
+/// The formatted markup, or `Err(msg)` when `is_html` is `false` and a tag is
+/// mismatched or left unclosed.
 fn format_markup(input: &str, is_html: bool) -> Result<String, String> {
     let toks = scan(input);
     let mut lines: Vec<String> = Vec::new();

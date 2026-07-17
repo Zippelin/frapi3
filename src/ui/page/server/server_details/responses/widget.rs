@@ -9,6 +9,7 @@ use egui::{
 };
 
 use crate::{
+    i18n::t,
     state::{
         actions::FrapiAction,
         server::{
@@ -69,7 +70,7 @@ pub(crate) fn draw_responses(
                 ui.centered_and_justified(|ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new("No response selected")
+                            RichText::new(t("server.no_response_selected"))
                                 .color(theme.style().color().text().muted())
                                 .family(FontFamily::Name(
                                     theme.style().font().dm_sans_regular().into(),
@@ -83,6 +84,7 @@ pub(crate) fn draw_responses(
         });
 }
 
+/// The dataset list on the left of the Responses tab.
 fn draw_response_names(
     ui: &mut Ui,
     names: &[String],
@@ -90,7 +92,7 @@ fn draw_response_names(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    if rules_header(ui, "RESPONSES", theme) {
+    if rules_header(ui, &t("server.responses_header"), theme) {
         actions.push(FrapiAction::AddResponseDataset);
     }
     ui.add_space(8.);
@@ -107,6 +109,7 @@ fn draw_response_names(
         });
 }
 
+/// One dataset row; highlighted while selected, with a delete button on hover.
 fn draw_response_name_item(
     ui: &mut Ui,
     name: &str,
@@ -122,7 +125,7 @@ fn draw_response_name_item(
 
         let name_w = (ui.available_width() - 30.).max(40.);
         let display = if name.trim().is_empty() {
-            "(unnamed)".to_string()
+            t("server.unnamed_response")
         } else {
             name.to_string()
         };
@@ -179,7 +182,7 @@ fn draw_response_editor(
 
     if kind == ServerKind::Websocket {
         // WebSocket messages carry no status code or headers — name + body only.
-        column_header(ui, "DATA", theme);
+        column_header(ui, &t("server.data"), theme);
         ui.add_space(6.);
         Frame::new()
             .fill(theme.style().color().panel().base())
@@ -207,7 +210,7 @@ fn draw_response_editor(
     ui.horizontal_top(|ui| {
         // Left column: DATA — name, body, status on a dark contrast panel.
         ui.allocate_ui_with_layout(vec2(col_w, full_h), Layout::top_down(Align::Min), |ui| {
-            column_header(ui, "DATA", theme);
+            column_header(ui, &t("server.data"), theme);
             ui.add_space(6.);
 
             Frame::new()
@@ -234,7 +237,7 @@ fn draw_response_editor(
                     }
 
                     ui.add_space(8.);
-                    ui.add(build_field_label("STATUS", theme));
+                    ui.add(build_field_label(&t("server.status"), theme));
                     ui.add_space(4.);
                     let status_w = ui.available_width();
                     status_combo(
@@ -272,17 +275,18 @@ fn draw_response_data_head(
     if ui
         .add_sized(
             vec2(ui.available_width(), 30.),
-            build_value_textedit(&mut dataset.name, "Response name", theme),
+            build_value_textedit(&mut dataset.name, &t("server.response_name"), theme),
         )
         .changed()
     {
         actions.push(FrapiAction::ServerChanged);
     }
     ui.add_space(8.);
-    ui.add(build_field_label("BODY", theme));
+    ui.add(build_field_label(&t("server.body"), theme));
     ui.add_space(4.);
 }
 
+/// The selected dataset's response headers: existing rows plus the draft row.
 fn draw_response_headers(
     ui: &mut Ui,
     dataset: &mut ResponseDataset,
@@ -290,7 +294,7 @@ fn draw_response_headers(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    column_header(ui, "HEADERS", theme);
+    column_header(ui, &t("server.headers"), theme);
     ui.add_space(6.);
 
     // Always reserve the scrollbar so the row width stays constant whether or

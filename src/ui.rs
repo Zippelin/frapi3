@@ -1,3 +1,10 @@
+//! The UI root: owns the state and every page, and drives one frame.
+//!
+//! Each frame runs in a fixed order — apply the theme, handle window/close and
+//! shortcuts, pump worker events, draw the menu and the active page, then apply
+//! the actions the widgets queued (see [`crate::state`] for why mutation is
+//! deferred), and finally draw any modal on top.
+
 use egui::{Key, Modifiers, Ui, ViewportCommand};
 
 use crate::{
@@ -16,6 +23,8 @@ pub mod page;
 pub mod syntax;
 pub mod theme;
 
+/// Root of the interface. Holds the application state, the active theme and one
+/// long-lived instance of each page.
 pub struct FrapiUI {
     state: FrapiState,
     theme: FrapiTheme,
@@ -26,6 +35,10 @@ pub struct FrapiUI {
 }
 
 impl FrapiUI {
+    /// Build the UI around already-loaded state.
+    ///
+    /// Starts on the dark theme; [`setup_theme`](Self::setup_theme) swaps it on
+    /// the first frame if the state says otherwise.
     pub fn new(state: FrapiState) -> Self {
         Self {
             state,
@@ -37,6 +50,7 @@ impl FrapiUI {
         }
     }
 
+    /// Draw one frame and apply everything it queued.
     pub fn update(&mut self, ui: &mut Ui) {
         self.setup_theme();
 
@@ -68,19 +82,20 @@ impl FrapiUI {
         self.draw_close_dialog(ui);
     }
 
-    /// Remember the live window size and, when the OS requests a close,
-    /// either persist and exit or open the unsaved-changes dialog.
     /// Global keyboard shortcuts:
     /// - Cmd/Ctrl+S saves the currently open entity (if it has changes).
     /// - Cmd/Ctrl+Shift+S saves everything.
+    ///
+    /// The shortcuts are consumed, so the key press never reaches a focused
+    /// widget.
     fn handle_shortcuts(&mut self, ui: &mut Ui) {
         let (save_all, save_selected) = ui.ctx().input_mut(|i| {
             // Consume the Shift variant first so the plain variant can't also
             // fire from the same key press.
             let save_all = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S)
                 || i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::S);
-            let save_selected = i.consume_key(Modifiers::COMMAND, Key::S)
-                || i.consume_key(Modifiers::CTRL, Key::S);
+            let save_selected =
+                i.consume_key(Modifiers::COMMAND, Key::S) || i.consume_key(Modifiers::CTRL, Key::S);
             (save_all, save_selected)
         });
         if save_all {
@@ -97,6 +112,12 @@ impl FrapiUI {
         self.state.save_window_only();
     }
 
+    /// Remember the live window geometry and decide what a close request means.
+    ///
+    /// Geometry is captured every frame so any exit path (including ones that
+    /// skip our code) can persist the last known size. Cmd/Ctrl+Q quits
+    /// immediately; the window close button opens the unsaved-changes prompt
+    /// when there is anything to lose.
     fn handle_window_and_close(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx();
 
@@ -147,6 +168,8 @@ impl FrapiUI {
         close_dialog::draw(ui, &mut self.state, &self.theme);
     }
 
+    /// Rebuild the palette when the selected theme no longer matches the live
+    /// one. Cheap no-op on the frames where they already agree.
     fn setup_theme(&mut self) {
         match self.state.selected_theme {
             SelectedTheme::Dark => {

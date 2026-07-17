@@ -1,3 +1,6 @@
+//! Drawing for the log panel: the header with its level filters and the
+//! scrollable message list.
+
 use std::collections::HashSet;
 
 use egui::{
@@ -6,6 +9,7 @@ use egui::{
 };
 
 use crate::{
+    i18n::t,
     state::actions::{DebugLevel, DebugMessage, FrapiAction},
     ui::{
         page::client::{
@@ -27,6 +31,10 @@ use crate::{
 pub mod builder;
 pub mod style;
 
+/// The log panel header: title, level filter chips and the Clear button.
+///
+/// # Returns
+/// The actions its controls queued this frame.
 pub fn draw_logs_title(
     current_filter: &HashSet<DebugLevel>,
     right_panel_is_visible: bool,
@@ -53,7 +61,7 @@ pub fn draw_logs_title(
     ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
         ui.add(
             Label::new(
-                RichText::new("LOGS")
+                RichText::new(t("log.title"))
                     .color(theme.style().color().text().muted())
                     .family(FontFamily::Name(
                         theme.style().font().jb_mono_regular().into(),
@@ -65,7 +73,10 @@ pub fn draw_logs_title(
         ui.add_space(ui.available_width() - 50.);
 
         setup_logs_title_clear_button(ui, theme);
-        if ui.add_sized(vec2(50., 20.), Button::new("Clear")).clicked() {
+        if ui
+            .add_sized(vec2(50., 20.), Button::new(t("common.clear")))
+            .clicked()
+        {
             actions.push(FrapiAction::ClearLogs);
         };
     });
@@ -78,7 +89,7 @@ pub fn draw_logs_title(
         if ui
             .add_sized(
                 vec2(25., 15.),
-                build_log_title_filter_button("All", current_filter.len() == 4, theme),
+                build_log_title_filter_button(&t("common.all"), current_filter.len() == 4, theme),
             )
             .clicked()
         {
@@ -93,7 +104,7 @@ pub fn draw_logs_title(
             .add_sized(
                 vec2(20., 15.),
                 build_log_title_filter_button(
-                    "Info",
+                    &t("log.info"),
                     current_filter.contains(&DebugLevel::Info),
                     theme,
                 ),
@@ -106,7 +117,7 @@ pub fn draw_logs_title(
             .add_sized(
                 vec2(20., 15.),
                 build_log_title_filter_button(
-                    "Success",
+                    &t("log.success"),
                     current_filter.contains(&DebugLevel::Success),
                     theme,
                 ),
@@ -119,7 +130,7 @@ pub fn draw_logs_title(
             .add_sized(
                 vec2(20., 15.),
                 build_log_title_filter_button(
-                    "Warning",
+                    &t("log.warning"),
                     current_filter.contains(&DebugLevel::Warning),
                     theme,
                 ),
@@ -132,7 +143,7 @@ pub fn draw_logs_title(
             .add_sized(
                 vec2(20., 15.),
                 build_log_title_filter_button(
-                    "Error",
+                    &t("log.error"),
                     current_filter.contains(&DebugLevel::Error),
                     theme,
                 ),
@@ -144,6 +155,7 @@ pub fn draw_logs_title(
     });
 }
 
+/// Draw one error entry.
 pub fn draw_error_frame(
     message: &DebugMessage,
     ui: &mut Ui,
@@ -151,6 +163,7 @@ pub fn draw_error_frame(
 ) -> InnerResponse<Response> {
     draw_frame(message, ui, theme.style().color().accents().red(), theme)
 }
+/// Draw one warning entry.
 pub fn draw_warning_frame(
     message: &DebugMessage,
     ui: &mut Ui,
@@ -158,6 +171,7 @@ pub fn draw_warning_frame(
 ) -> InnerResponse<Response> {
     draw_frame(message, ui, theme.style().color().accents().orange(), theme)
 }
+/// Draw one info entry.
 pub fn draw_info_frame(
     message: &DebugMessage,
     ui: &mut Ui,
@@ -165,6 +179,7 @@ pub fn draw_info_frame(
 ) -> InnerResponse<Response> {
     draw_frame(message, ui, theme.style().color().border().default(), theme)
 }
+/// Draw one success entry.
 pub fn draw_success_frame(
     message: &DebugMessage,
     ui: &mut Ui,
@@ -173,6 +188,8 @@ pub fn draw_success_frame(
     draw_frame(message, ui, theme.style().color().accents().green(), theme)
 }
 
+/// Shared body of the per-level entry drawers: timestamp, message tinted by
+/// `frame_color`, and a delete button on hover.
 fn draw_frame(
     message: &DebugMessage,
     ui: &mut Ui,

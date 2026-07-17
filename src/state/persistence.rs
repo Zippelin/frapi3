@@ -1,14 +1,24 @@
+//! Reading and writing `settings.json`, and reconciling imported files with the
+//! current data.
+//!
+//! The on-disk shape ([`FrapiConfig`]) is deliberately separate from the runtime
+//! model: only committed data is stored, and drafts, workers and runtime flags
+//! are dropped. Entities carry stable ids so an import can match them.
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::state::{
-    client::{
-        Entity, EntityKind, FolderEntityData, NodeId, Tree, request::RequestEntityData,
-        websocket::WebsocketEntityData,
+use crate::{
+    i18n::SelectedLocale,
+    state::{
+        client::{
+            Entity, EntityKind, FolderEntityData, NodeId, Tree, request::RequestEntityData,
+            websocket::WebsocketEntityData,
+        },
+        server::entity::ServerData,
+        theme::SelectedTheme,
     },
-    server::entity::ServerData,
-    theme::SelectedTheme,
 };
 
 /// Root of the on-disk configuration file (`.frapi/settings.json`).
@@ -22,6 +32,8 @@ pub struct FrapiConfig {
     pub servers: PersistedServers,
     /// Selected UI theme, restored on the next launch.
     pub theme: SelectedTheme,
+    /// Selected UI language, restored on the next launch.
+    pub locale: SelectedLocale,
 }
 
 /// Persisted mock servers, split by kind (kind is implied by the list).
@@ -118,6 +130,7 @@ pub fn merge_clients(
     }
 }
 
+/// Overwrite entries whose id already exists; append the rest.
 fn merge_replace_dup(current: &mut Vec<PersistedEntity>, imported: Vec<PersistedEntity>) {
     for imp in imported {
         match current.iter().position(|e| e.id() == imp.id()) {
@@ -140,6 +153,8 @@ fn merge_replace_dup(current: &mut Vec<PersistedEntity>, imported: Vec<Persisted
     }
 }
 
+/// Append everything. On an id clash the incoming entry gets a fresh id so both
+/// survive; clashing folders are merged rather than duplicated.
 fn merge_no_replace(current: &mut Vec<PersistedEntity>, imported: Vec<PersistedEntity>) {
     for mut imp in imported {
         match current.iter().position(|e| e.id() == imp.id()) {
@@ -242,14 +257,20 @@ pub fn import_servers(path: &std::path::Path) -> Result<PersistedServers, String
 }
 
 impl FrapiConfig {
-    /// Build a config snapshot from the current tree, window size and theme.
-    /// Servers are filled in by the caller.
-    pub fn from_tree(tree: &Tree, window: WindowConfig, theme: SelectedTheme) -> Self {
+    /// Build a config snapshot from the current tree, window size, theme and
+    /// locale. Servers are filled in by the caller.
+    pub fn from_tree(
+        tree: &Tree,
+        window: WindowConfig,
+        theme: SelectedTheme,
+        locale: SelectedLocale,
+    ) -> Self {
         Self {
             window,
             clients: persist_children(tree, *tree.root()),
             servers: PersistedServers::default(),
             theme,
+            locale,
         }
     }
 
@@ -265,6 +286,7 @@ impl FrapiConfig {
     }
 }
 
+/// Persist `parent`'s children, depth-first, preserving order.
 fn persist_children(tree: &Tree, parent: NodeId) -> Vec<PersistedEntity> {
     let mut out = vec![];
     if let Some(node) = tree.get_node(parent) {
@@ -277,6 +299,9 @@ fn persist_children(tree: &Tree, parent: NodeId) -> Vec<PersistedEntity> {
     out
 }
 
+/// Persist one entity (recursing into a folder's children).
+///
+/// Stores the committed `original`, so unsaved drafts never reach disk.
 fn persist_entity(tree: &Tree, id: NodeId, entity: &Entity) -> PersistedEntity {
     match &entity.kind {
         EntityKind::Folder(editable) => PersistedEntity::Folder {
@@ -288,6 +313,8 @@ fn persist_entity(tree: &Tree, id: NodeId, entity: &Entity) -> PersistedEntity {
     }
 }
 
+/// Rebuild one persisted entity (and its subtree) under `parent`, marking it
+/// unchanged since it matches what is on disk.
 fn insert_persisted(tree: &mut Tree, parent: NodeId, entity: &PersistedEntity) {
     match entity {
         PersistedEntity::Folder { data, children } => {
@@ -411,8 +438,12 @@ mod tests {
         tree.push_node(Entity::websocket(ws, Some(root)), root);
 
         // Serialize -> string -> deserialize -> rebuild tree.
-        let config =
-            FrapiConfig::from_tree(&tree, WindowConfig::default(), SelectedTheme::default());
+        let config = FrapiConfig::from_tree(
+            &tree,
+            WindowConfig::default(),
+            SelectedTheme::default(),
+            SelectedLocale::default(),
+        );
         let json = serde_json::to_string_pretty(&config).unwrap();
         let restored: FrapiConfig = serde_json::from_str(&json).unwrap();
         let rebuilt = restored.into_tree();

@@ -1,3 +1,5 @@
+//! Style setup for the responses panel.
+
 use egui::{Color32, CornerRadius, Stroke, Ui, vec2};
 
 use crate::ui::page::client::widget::setup_text_selection;

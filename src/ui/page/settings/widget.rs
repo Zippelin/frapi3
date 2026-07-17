@@ -1,9 +1,16 @@
 //! Drawing for the settings page: the "Options" card with the Export / Import
 //! two-column grid, plus the rfd-backed file handlers its buttons trigger.
 
-use egui::{CornerRadius, Frame, Margin, Stroke, Ui, vec2};
+use egui::{ComboBox, CornerRadius, FontFamily, FontId, Frame, Margin, RichText, Stroke, Ui, vec2};
 
-use crate::{state::FrapiState, ui::theme::FrapiTheme};
+use crate::{
+    i18n::{SelectedLocale, t},
+    state::FrapiState,
+    ui::{
+        dropdown::{dropdown_popup_style, setup_dropdown_button},
+        theme::FrapiTheme,
+    },
+};
 
 pub(crate) mod builder;
 pub(crate) mod style;
@@ -23,11 +30,24 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
             ui.set_width(ui.available_width());
             setup_buttons_style(ui, theme);
 
-            ui.add(build_section_title("Options", theme));
+            ui.add(build_section_title(&t("settings.options"), theme));
             ui.add_space(18.);
 
+            // General: the language selector.
+            ui.add(build_subsection_label(&t("settings.general"), theme));
+            ui.add_space(12.);
+            ui.horizontal(|ui| {
+                ui.add_space(16.);
+                ui.add_sized(
+                    vec2(160., 20.),
+                    build_row_title(&t("settings.language"), theme),
+                );
+                draw_language_combo(ui, state, theme);
+            });
+            ui.add_space(22.);
+
             // Sub-section label on its own line; the two-column block sits below.
-            ui.add(build_subsection_label("Export / Import", theme));
+            ui.add(build_subsection_label(&t("settings.export_import"), theme));
             ui.add_space(12.);
 
             // Indent the rows under the sub-section label.
@@ -39,26 +59,38 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
                     .min_col_width(160.)
                     .show(ui, |ui| {
                         // Requests row.
-                        ui.add(build_row_title("Requests", theme));
+                        ui.add(build_row_title(&t("common.requests"), theme));
                         ui.horizontal(|ui| {
-                            if ui.add(build_ghost_button("Export", theme)).clicked() {
+                            if ui
+                                .add(build_ghost_button(&t("common.export"), theme))
+                                .clicked()
+                            {
                                 export_requests(state);
                             }
                             ui.add_space(8.);
-                            if ui.add(build_ghost_button("Import", theme)).clicked() {
+                            if ui
+                                .add(build_ghost_button(&t("common.import"), theme))
+                                .clicked()
+                            {
                                 import_requests(state);
                             }
                         });
                         ui.end_row();
 
                         // Servers row.
-                        ui.add(build_row_title("Servers", theme));
+                        ui.add(build_row_title(&t("common.servers"), theme));
                         ui.horizontal(|ui| {
-                            if ui.add(build_ghost_button("Export", theme)).clicked() {
+                            if ui
+                                .add(build_ghost_button(&t("common.export"), theme))
+                                .clicked()
+                            {
                                 export_servers(state);
                             }
                             ui.add_space(8.);
-                            if ui.add(build_ghost_button("Import", theme)).clicked() {
+                            if ui
+                                .add(build_ghost_button(&t("common.import"), theme))
+                                .clicked()
+                            {
                                 import_servers(state);
                             }
                         });
@@ -68,8 +100,41 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
         });
 }
 
+/// Language dropdown. Styled through the shared `ui::dropdown` helpers so it
+/// matches every other dropdown in the app. Isolated in `ui.scope` so the
+/// combo's style tweaks don't leak into the buttons drawn afterwards.
+fn draw_language_combo(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
+    ui.scope(|ui| {
+        setup_dropdown_button(ui, theme);
+        let current = state.selected_locale;
+        ComboBox::from_id_salt("settings-language")
+            .selected_text(
+                RichText::new(current.display_name())
+                    .color(theme.style().color().text().primary())
+                    .font(FontId::new(
+                        13.,
+                        FontFamily::Name(theme.style().font().dm_sans_regular().into()),
+                    )),
+            )
+            .width(200.)
+            .popup_style(dropdown_popup_style(theme))
+            .show_ui(ui, |ui| {
+                for locale in SelectedLocale::ALL {
+                    if ui
+                        .selectable_label(current == locale, locale.display_name())
+                        .clicked()
+                        && current != locale
+                    {
+                        state.action_set_locale(locale);
+                    }
+                }
+            });
+    });
+}
+
 // --- rfd-backed export / import handlers -------------------------------------
 
+/// Ask for a path and write the client tree to it.
 fn export_requests(state: &mut FrapiState) {
     if let Some(path) = rfd::FileDialog::new()
         .set_file_name("clients_export.json")
@@ -80,6 +145,7 @@ fn export_requests(state: &mut FrapiState) {
     }
 }
 
+/// Ask for a file and parse it, which opens the merge-strategy dialog.
 fn import_requests(state: &mut FrapiState) {
     if let Some(path) = rfd::FileDialog::new()
         .add_filter("JSON", &["json"])
@@ -89,6 +155,7 @@ fn import_requests(state: &mut FrapiState) {
     }
 }
 
+/// Ask for a path and write the mock servers to it.
 fn export_servers(state: &mut FrapiState) {
     if let Some(path) = rfd::FileDialog::new()
         .set_file_name("servers_export.json")
@@ -99,6 +166,7 @@ fn export_servers(state: &mut FrapiState) {
     }
 }
 
+/// Ask for a file and parse it, which opens the merge-strategy dialog.
 fn import_servers(state: &mut FrapiState) {
     if let Some(path) = rfd::FileDialog::new()
         .add_filter("JSON", &["json"])

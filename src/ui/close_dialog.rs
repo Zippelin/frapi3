@@ -1,12 +1,22 @@
+//! The "unsaved changes" modal shown when closing the window with work in
+//! progress.
+//!
+//! Buttons drive their fill through egui's interaction states rather than a
+//! fixed `.fill()`, so they react to hover and press. All style tweaks happen on
+//! the modal's own `ui`, so nothing outside the dialog is affected.
+
 use egui::{
     Align, Button, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Layout, Margin, Modal,
     RichText, Stroke, TextFormat, Ui, ViewportCommand, text::LayoutJob, vec2,
 };
 
-use crate::{state::FrapiState, ui::theme::FrapiTheme};
+use crate::{i18n::t, state::FrapiState, ui::theme::FrapiTheme};
 
-/// Styled "unsaved changes" confirmation modal shown when closing the window.
-/// Offers Save / Don't save / Cancel, matching the app's theme.
+/// Draw the modal, if it is open.
+///
+/// Each button both persists (or discards) and confirms the close before
+/// re-issuing it, since the original close request was cancelled to show this
+/// prompt. Dismissing via Escape or the backdrop counts as Cancel.
 pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     if !state.is_close_dialog_open() {
         return;
@@ -32,7 +42,7 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
                 ui.add_space(8.);
-                if add_ghost(ui, "Cancel", theme).clicked() {
+                if add_ghost(ui, &t("common.cancel"), theme).clicked() {
                     state.cancel_close_dialog();
                 }
                 ui.add_space(8.);
@@ -51,6 +61,7 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     }
 }
 
+/// The modal's panel: elevated, bordered, rounded.
 fn dialog_frame(theme: &FrapiTheme) -> Frame {
     Frame::new()
         .fill(theme.style().color().panel().elevated())
@@ -59,6 +70,7 @@ fn dialog_frame(theme: &FrapiTheme) -> Frame {
         .inner_margin(Margin::same(20))
 }
 
+/// Heading with the orange "unsaved" dot, matching the entity-list marker.
 fn dialog_title(theme: &FrapiTheme) -> egui::Label {
     let mut job = LayoutJob::default();
 
@@ -74,7 +86,7 @@ fn dialog_title(theme: &FrapiTheme) -> egui::Label {
     );
 
     job.append(
-        "Unsaved changes",
+        &t("close.title"),
         8.,
         TextFormat {
             color: theme.style().color().text().primary(),
@@ -90,9 +102,10 @@ fn dialog_title(theme: &FrapiTheme) -> egui::Label {
     egui::Label::new(job).selectable(false)
 }
 
+/// The explanatory line under the heading.
 fn dialog_body(theme: &FrapiTheme) -> egui::Label {
     egui::Label::new(
-        RichText::new("You have unsaved changes. Save them before exiting?")
+        RichText::new(t("close.body"))
             .color(theme.style().color().text().muted())
             .font(FontId::new(
                 13.,
@@ -102,6 +115,7 @@ fn dialog_body(theme: &FrapiTheme) -> egui::Label {
     .selectable(false)
 }
 
+/// Shared label styling for the dialog's buttons.
 fn button_label(text: &str, color: Color32, theme: &FrapiTheme) -> RichText {
     RichText::new(text.to_owned())
         .font(FontId::new(
@@ -140,11 +154,12 @@ fn add_state_button(
     )
 }
 
+/// The Save button: solid blue, lighter on hover, darker on press.
 fn add_primary(ui: &mut Ui, theme: &FrapiTheme) -> egui::Response {
     let blue = theme.style().color().accents().blue();
     add_state_button(
         ui,
-        button_label("Save", Color32::WHITE, theme),
+        button_label(&t("common.save"), Color32::WHITE, theme),
         blue,
         shade(blue, Color32::WHITE, 0.14),
         shade(blue, Color32::BLACK, 0.16),
@@ -152,6 +167,7 @@ fn add_primary(ui: &mut Ui, theme: &FrapiTheme) -> egui::Response {
     )
 }
 
+/// The Cancel button: bordered and transparent until hovered.
 fn add_ghost(ui: &mut Ui, label: &str, theme: &FrapiTheme) -> egui::Response {
     let stroke = Stroke::new(1., theme.style().color().border().default());
     add_state_button(
@@ -164,12 +180,13 @@ fn add_ghost(ui: &mut Ui, label: &str, theme: &FrapiTheme) -> egui::Response {
     )
 }
 
+/// The "Don't save" button: tinted red background, redder as it's engaged.
 fn add_danger(ui: &mut Ui, theme: &FrapiTheme) -> egui::Response {
     let red_bg = theme.style().color().accents().red_bg();
     let red = theme.style().color().accents().red();
     add_state_button(
         ui,
-        button_label("Don't save", red, theme),
+        button_label(&t("close.dont_save"), red, theme),
         red_bg,
         shade(red_bg, red, 0.32),
         shade(red_bg, red, 0.5),
@@ -189,7 +206,11 @@ fn setup_buttons_style(ui: &mut Ui, theme: &FrapiTheme) {
 
 /// Linearly blend `base` toward `toward` by `t` (0..=1), per channel.
 fn shade(base: Color32, toward: Color32, t: f32) -> Color32 {
-    let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round().clamp(0., 255.) as u8;
+    let mix = |a: u8, b: u8| {
+        (a as f32 + (b as f32 - a as f32) * t)
+            .round()
+            .clamp(0., 255.) as u8
+    };
     Color32::from_rgba_unmultiplied(
         mix(base.r(), toward.r()),
         mix(base.g(), toward.g()),

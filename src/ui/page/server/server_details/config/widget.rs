@@ -4,6 +4,7 @@
 use egui::{CornerRadius, FontFamily, Frame, Id, Margin, RichText, ScrollArea, Ui, vec2};
 
 use crate::{
+    i18n::t,
     state::{
         actions::FrapiAction,
         server::{
@@ -22,6 +23,8 @@ pub(crate) mod builder;
 
 use builder::{build_bind_toggle, build_name_textedit, build_port_textedit, build_power_button};
 
+/// The server's config header: name, port, bind toggle, the address, the
+/// Enable/Disable button, and (for websockets) the connected-clients list.
 pub(crate) fn draw_config_header(
     ui: &mut Ui,
     entity: &mut ServerEntity,
@@ -55,7 +58,7 @@ pub(crate) fn draw_config_header(
         }
 
         ui.add_space(8.);
-        ui.add(build_field_label("Port", theme));
+        ui.add(build_field_label(&t("common.port"), theme));
         ui.add_space(6.);
 
         // Port text field backed by a temp buffer so partial input is allowed.
@@ -91,12 +94,15 @@ pub(crate) fn draw_config_header(
 
         if running {
             if ui
-                .add(build_power_button("Disable", false, theme))
+                .add(build_power_button(&t("server.disable"), false, theme))
                 .clicked()
             {
                 actions.push(FrapiAction::StopServer);
             }
-        } else if ui.add(build_power_button("Enable", true, theme)).clicked() {
+        } else if ui
+            .add(build_power_button(&t("server.enable"), true, theme))
+            .clicked()
+        {
             actions.push(FrapiAction::StartServer);
         }
     });
@@ -113,7 +119,7 @@ pub(crate) fn draw_config_header(
         ui.add_space(8.);
         ui.add(
             egui::Label::new(
-                RichText::new("Rule changes take effect only after restarting the server")
+                RichText::new(t("server.restart_note"))
                     .color(theme.style().color().accents().orange())
                     .family(FontFamily::Name(
                         theme.style().font().dm_sans_regular().into(),
@@ -128,7 +134,7 @@ pub(crate) fn draw_config_header(
     // WebSocket: connected clients list fills the remaining fixed height.
     if kind == ServerKind::Websocket {
         ui.add_space(12.);
-        ui.add(build_field_label("Connected clients", theme));
+        ui.add(build_field_label(&t("server.connected_clients"), theme));
         ui.add_space(4.);
         Frame::new()
             .fill(theme.style().color().panel().base())
@@ -143,7 +149,7 @@ pub(crate) fn draw_config_header(
                         if clients.is_empty() {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new("No clients connected")
+                                    RichText::new(t("server.no_clients"))
                                         .color(theme.style().color().text().muted())
                                         .family(FontFamily::Name(
                                             theme.style().font().dm_sans_regular().into(),
@@ -171,6 +177,7 @@ pub(crate) fn draw_config_header(
     }
 }
 
+/// The other bind mode, for the localhost/public toggle.
 fn flip_bind(bind: BindMode) -> BindMode {
     match bind {
         BindMode::Localhost => BindMode::Public,

@@ -1,3 +1,12 @@
+//! Client-side state: the tree of requests, folders and WebSocket entities, and
+//! the selection/UI flags that go with it.
+//!
+//! The tree is a [`SlotMap`] of [`Entity`] nodes plus a root key, so node ids
+//! ([`NodeId`]) stay stable across insertions and removals. Each entity holds its
+//! data in an [`EditableEntity`], which keeps the last-saved `original` alongside
+//! an optional in-progress `draft` — the basis for the save/cancel and
+//! "unsaved changes" behavior across the app.
+
 use egui::Context;
 use serde::{Deserialize, Serialize};
 use slotmap::{DefaultKey, SlotMap};
@@ -18,6 +27,7 @@ pub mod settings;
 pub mod websocket;
 mod worker;
 
+/// Stable key of an [`Entity`] in the [`Tree`]'s slotmap.
 pub type NodeId = DefaultKey;
 
 /// egui id of a folder's collapse/expand state. Shared by the entity-list widget
@@ -26,12 +36,19 @@ pub fn folder_collapsing_id(id: NodeId) -> egui::Id {
     egui::Id::new(("entity-folder-collapsing", id))
 }
 
+/// The Client page's state: the entity tree plus what is currently selected and
+/// which sub-tabs/panels are open.
 pub struct ClientState {
     tree: Tree,
+    /// Currently open entity, or `None` when nothing is selected.
     selected_entity_key: Option<NodeId>,
+    /// Active request-details tab (Auth/Headers/Body/Settings).
     selected_entity_settings: SelectedRequestEntitySettings,
+    /// Active body sub-format (Raw/JSON/XML/HTML/Form).
     selected_entity_settings_body: SelectedRequestEntitySettingsBody,
+    /// Index of the WebSocket message being edited.
     selected_entity_ws_message_idx: usize,
+    /// Whether the right-hand log panel is shown.
     right_panel_is_visible: bool,
 }
 
@@ -42,6 +59,8 @@ impl Default for ClientState {
 }
 
 impl ClientState {
+    /// Create empty client state: an empty tree, nothing selected, Headers tab
+    /// active and the log panel hidden.
     pub fn new() -> Self {
         Self {
             tree: Tree::new(),
@@ -53,22 +72,27 @@ impl ClientState {
         }
     }
 
+    /// Make `node_id` the open entity.
     pub fn select_entity(&mut self, node_id: NodeId) {
         self.selected_entity_key = Some(node_id)
     }
 
+    /// Clear the selection.
     pub fn unselect_entity(&mut self) {
         self.selected_entity_key = None
     }
 
+    /// Key of the open entity, if any.
     pub fn selected_entity_key(&self) -> &Option<NodeId> {
         &self.selected_entity_key
     }
 
+    /// Shared access to the entity tree.
     pub fn tree(&self) -> &Tree {
         &self.tree
     }
 
+    /// Mutable access to the entity tree.
     pub fn tree_mut(&mut self) -> &mut Tree {
         &mut self.tree
     }
@@ -79,42 +103,58 @@ impl ClientState {
         self.selected_entity_key = None;
     }
 
+    /// The open entity and its key, for mutation.
+    ///
+    /// # Returns
+    /// `None` when nothing is selected or the key no longer exists (e.g. the
+    /// entity was just deleted).
     pub fn get_selected_entity_mut(&mut self) -> Option<(NodeId, &mut Entity)> {
         let node_id: NodeId = self.selected_entity_key?;
         let node = self.tree_mut().get_node_mut(node_id)?;
         Some((node_id, node))
     }
 
+    /// The open entity and its key.
+    ///
+    /// # Returns
+    /// `None` when nothing is selected or the key no longer exists.
     pub fn get_selected_entity(&self) -> Option<(NodeId, &Entity)> {
         let node_id: NodeId = self.selected_entity_key?;
         let node = self.tree().get_node(node_id)?;
         Some((node_id, node))
     }
 
+    /// The active request-details tab.
     pub fn get_selected_entity_settings(&self) -> &SelectedRequestEntitySettings {
         &self.selected_entity_settings
     }
 
+    /// Index of the WebSocket message being edited.
     pub fn get_selected_entity_ws_message_idx(&self) -> &usize {
         &self.selected_entity_ws_message_idx
     }
 
+    /// Switch the active request-details tab.
     pub fn select_entity_settings(&mut self, val: SelectedRequestEntitySettings) {
         self.selected_entity_settings = val
     }
 
+    /// The active request body sub-format.
     pub fn get_selected_entity_settings_body(&self) -> &SelectedRequestEntitySettingsBody {
         &self.selected_entity_settings_body
     }
 
+    /// Switch the active request body sub-format.
     pub fn select_entity_settings_body(&mut self, val: SelectedRequestEntitySettingsBody) {
         self.selected_entity_settings_body = val
     }
 
+    /// Select which WebSocket message is being edited.
     pub fn select_entity_ws_message_idx(&mut self, val: usize) {
         self.selected_entity_ws_message_idx = val
     }
 
+    /// Whether the open entity is a request. `false` when nothing is selected.
     pub fn selected_is_request(&self) -> bool {
         match self.get_selected_entity() {
             Some((_, entity)) => entity.kind.is_request(),
@@ -122,6 +162,7 @@ impl ClientState {
         }
     }
 
+    /// Whether the open entity is a WebSocket. `false` when nothing is selected.
     pub fn selected_is_websocket(&self) -> bool {
         match self.get_selected_entity() {
             Some((_, entity)) => entity.kind.is_websocket(),
@@ -129,6 +170,7 @@ impl ClientState {
         }
     }
 
+    /// Whether the open entity is a folder. `false` when nothing is selected.
     pub fn selected_is_folder(&self) -> bool {
         match self.get_selected_entity() {
             Some((_, entity)) => entity.kind.is_folder(),
@@ -136,18 +178,25 @@ impl ClientState {
         }
     }
 
+    /// Show/hide the right-hand log panel.
     pub fn toggle_right_panel(&mut self) {
         self.right_panel_is_visible = !self.right_panel_is_visible;
     }
 
+    /// Whether the right-hand log panel is shown.
     pub fn right_panel_is_visible(&self) -> bool {
         self.right_panel_is_visible
     }
 }
 
+/// The entity hierarchy: a slotmap of nodes plus the key of an always-present
+/// root folder. Parent/child links are stored on the [`Entity`] nodes
+/// themselves, so ordering within a parent is explicit (`children`) and node
+/// keys stay valid as items are added or removed.
 #[derive(Debug)]
 pub struct Tree {
     nodes: SlotMap<NodeId, Entity>,
+    /// The invisible container every top-level entity hangs off.
     root: NodeId,
 }
 
@@ -158,12 +207,10 @@ impl Default for Tree {
 }
 
 impl Tree {
+    /// Create a tree containing only the root folder.
     pub fn new() -> Self {
         let mut nodes = SlotMap::new();
-        let root = nodes.insert(Entity::folder(
-            FolderEntityData::new("root", "root"),
-            None,
-        ));
+        let root = nodes.insert(Entity::folder(FolderEntityData::new("root", "root"), None));
         // The root is a structural container, never "unsaved".
         if let Some(root_node) = nodes.get_mut(root) {
             root_node.as_unchanged();
@@ -171,6 +218,7 @@ impl Tree {
         Self { nodes, root }
     }
 
+    /// Key of the root folder (never rendered; holds the top-level entities).
     pub fn root(&self) -> &NodeId {
         &self.root
     }
@@ -194,20 +242,30 @@ impl Tree {
         self.nodes.len()
     }
 
+    /// Mutable access to the raw node storage (unordered; use `children` for order).
     pub fn nodes_mut(&mut self) -> &mut SlotMap<NodeId, Entity> {
         &mut self.nodes
     }
 
+    /// Shared access to the raw node storage (unordered; use `children` for order).
     pub fn nodes(&mut self) -> &SlotMap<NodeId, Entity> {
         &self.nodes
     }
 
+    /// Look up a node for mutation. `None` if the key is stale.
     pub fn get_node_mut(&mut self, node_id: NodeId) -> Option<&mut Entity> {
         self.nodes.get_mut(node_id)
     }
+
+    /// Look up a node. `None` if the key is stale.
     pub fn get_node(&self, node_id: NodeId) -> Option<&Entity> {
         self.nodes.get(node_id)
     }
+    /// Insert `node` and append it to `parent_id`'s children.
+    ///
+    /// # Returns
+    /// The new node's key. If `parent_id` is stale the node is still inserted
+    /// but left unparented (and so unreachable from the root).
     pub fn push_node(&mut self, node: Entity, parent_id: NodeId) -> NodeId {
         let new_node_id = self.nodes.insert(node);
         if let Some(parent_node) = self.get_node_mut(parent_id) {
@@ -293,17 +351,29 @@ impl Tree {
     }
 }
 
+/// One node of the client [`Tree`]: a request, WebSocket or folder, plus its
+/// place in the hierarchy and its runtime state.
+///
+/// New entities start with `is_changed: true` — they exist only in memory until
+/// saved, which is what drives the "unsaved" dot in the entity list.
 #[derive(Clone, Debug)]
 pub struct Entity {
+    /// The entity's kind and its editable data.
     pub kind: EntityKind,
+    /// Parent node; `None` only for the root.
     parent: Option<NodeId>,
+    /// Child nodes, in display order.
     children: Vec<NodeId>,
+    /// Has unsaved changes (a draft, or never saved at all).
     is_changed: bool,
+    /// Background worker that runs the request / holds the socket.
     worker: EntityWorker,
+    /// Responses received so far, newest last.
     pub responses: Vec<ResponseEntityData>,
 }
 
 impl Entity {
+    /// Create a request node under `parent`, marked as unsaved.
     pub fn request(data: RequestEntityData, parent: Option<NodeId>) -> Self {
         Self {
             kind: EntityKind::request(data),
@@ -315,6 +385,7 @@ impl Entity {
         }
     }
 
+    /// Create a WebSocket node under `parent`, marked as unsaved.
     pub fn websocket(data: WebsocketEntityData, parent: Option<NodeId>) -> Self {
         Self {
             kind: EntityKind::websocket(data),
@@ -326,6 +397,8 @@ impl Entity {
         }
     }
 
+    /// Create a folder node under `parent`, marked as unsaved. Folders have no
+    /// worker.
     pub fn folder(data: FolderEntityData, parent: Option<NodeId>) -> Self {
         Self {
             kind: EntityKind::folder(data),
@@ -337,136 +410,169 @@ impl Entity {
         }
     }
 
+    /// Mutable child list, in display order (used by move/insert).
     pub fn children_mut(&mut self) -> &mut Vec<NodeId> {
         &mut self.children
     }
 
+    /// Child keys, in display order.
     pub fn children(&self) -> &Vec<NodeId> {
         &self.children
     }
 
+    /// Parent key; `None` only for the root.
     pub fn parent(&self) -> Option<&NodeId> {
         self.parent.as_ref()
     }
 
+    /// Re-point this node at a new parent. The caller keeps both parents' child
+    /// lists in sync (see [`Tree::move_node`]).
     pub fn set_parent(&mut self, parent: NodeId) {
         self.parent = Some(parent);
     }
 
+    /// Whether this entity has unsaved changes.
     pub fn is_changed(&self) -> bool {
         self.is_changed
     }
 
+    /// Mark as having unsaved changes (shows the dot in the entity list).
     pub fn as_changed(&mut self) {
         self.is_changed = true
     }
 
+    /// Mark as saved (clears the dot).
     pub fn as_unchanged(&mut self) {
         self.is_changed = false
     }
 
+    /// Whether the worker is running (request in flight / socket open).
     pub fn is_busy(&self) -> bool {
         !self.worker.is_stopped()
     }
 
+    /// Spin up the worker so it can accept sends.
     pub fn start(&mut self) {
         self.worker.start();
     }
 
+    /// Send the current draft with its body as-is. Requests only; no-op for
+    /// other kinds or when there is no draft.
     pub fn send_as_raw(&mut self, ctx: &Context) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                self.worker
-                    .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            self.worker
+                .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
+        }
     }
 
-    /// Available only for Request data
+    /// Send the current draft with a JSON body (sets the JSON content type).
+    /// Requests only; no-op for other kinds or when there is no draft.
     pub fn send_as_json(&mut self, ctx: &Context) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                self.worker
-                    .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            self.worker
+                .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
+        }
     }
 
-    /// Available only for Request data
+    /// Send the current draft with an XML body. Requests only; no-op for other
+    /// kinds or when there is no draft.
     pub fn send_as_xml(&mut self, ctx: &Context) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                self.worker
-                    .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            self.worker
+                .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
+        }
     }
 
-    /// Available only for Request data
+    /// Send the current draft with an HTML body. Requests only; no-op for other
+    /// kinds or when there is no draft.
     pub fn send_as_html(&mut self, ctx: &Context) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                self.worker
-                    .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            self.worker
+                .send_request(FinalizedRequest::from_body_html(data.clone()), ctx)
+        }
     }
 
-    /// Available only for Request data
+    /// Send the current draft as multipart form data. Requests only; no-op for
+    /// other kinds or when there is no draft.
     pub fn send_as_form_data(&mut self, ctx: &Context) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                self.worker
-                    .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            self.worker
+                .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
+        }
     }
 
-    /// Available only for Websocket data
-    /// Starting Websocket Thread and sending message with Empty body.
-    /// Empty Body means - establish connection on 1st attempt.
-    /// If we send further messages with empty body - it will be ignored.
+    /// Open the socket without sending anything: starts the worker and hands it
+    /// a single empty message, which it treats as "connect only". Later empty
+    /// messages are ignored, so this is safe to call once per connect.
+    ///
+    /// WebSocket entities only; no-op for other kinds or when there is no draft.
     pub fn connect_websocket(&mut self, ctx: &Context) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Websocket(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                let mut data = data.clone();
-                data.messages = vec![WebsocketMessage::default()];
-                self.worker
-                    .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            let mut data = data.clone();
+            data.messages = vec![WebsocketMessage::default()];
+            self.worker
+                .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
+        }
     }
 
-    /// Available only for Websocket data
+    /// Send the draft's message at `message_idx` over the socket, connecting
+    /// first if needed. WebSocket entities only; no-op for other kinds or when
+    /// there is no draft.
     pub fn send_as_websocket(&mut self, ctx: &Context, message_idx: usize) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Websocket(editable_entity) = &self.kind
-            && let Some(data) = &editable_entity.draft {
-                self.worker.send_websocket(
-                    FinalizedRequest::from_websocket(data.clone(), message_idx),
-                    ctx,
-                )
-            }
+            && let Some(data) = &editable_entity.draft
+        {
+            self.worker.send_websocket(
+                FinalizedRequest::from_websocket(data.clone(), message_idx),
+                ctx,
+            )
+        }
     }
 
+    /// Stop the worker (cancels an in-flight request / closes the socket).
     pub fn stop(&mut self) {
         self.worker.stop();
     }
 
+    /// Poll the worker for one pending message, appending any response to
+    /// [`Entity::responses`]. Non-blocking; called once per entity per frame.
+    ///
+    /// # Returns
+    /// A log action describing what arrived (success, error code, or socket
+    /// info), or `None` when the worker had nothing to report.
     pub fn try_recv(&mut self) -> Option<FrapiAction> {
         if self.kind.is_request() {
             match self.worker.recv() {
@@ -531,11 +637,15 @@ impl Entity {
         None
     }
 
+    /// Promote this entity's draft to its saved data. Does not clear the changed
+    /// flag — see [`Entity::as_unchanged`].
     pub fn commit(&mut self) {
         self.kind.commit()
     }
 }
 
+/// What an [`Entity`] is, together with its editable data. The variants carry
+/// the same [`EditableEntity`] machinery over different payload types.
 #[derive(Clone, Debug)]
 pub enum EntityKind {
     Request(EditableEntity<RequestEntityData>),
@@ -544,17 +654,23 @@ pub enum EntityKind {
 }
 
 impl EntityKind {
+    /// Wrap request data as an editable entity kind.
     pub fn request(data: RequestEntityData) -> Self {
         Self::Request(EditableEntity::new(data))
     }
+
+    /// Wrap folder data as an editable entity kind.
     pub fn folder(data: FolderEntityData) -> Self {
         Self::Folder(EditableEntity::new(data))
     }
 
+    /// Wrap WebSocket data as an editable entity kind.
     pub fn websocket(data: WebsocketEntityData) -> Self {
         Self::Websocket(EditableEntity::new(data))
     }
 
+    /// Start editing: clone the saved data into a draft if there isn't one yet.
+    /// Idempotent.
     pub fn begin_edit(&mut self) {
         let _ = &mut match self {
             EntityKind::Request(editable_entity) => {
@@ -569,6 +685,7 @@ impl EntityKind {
         };
     }
 
+    /// Whether this is a request.
     pub fn is_request(&self) -> bool {
         match self {
             EntityKind::Request(_editable_entity) => true,
@@ -576,6 +693,7 @@ impl EntityKind {
         }
     }
 
+    /// Whether this is a folder.
     pub fn is_folder(&self) -> bool {
         match self {
             EntityKind::Folder(_editable_entity) => true,
@@ -583,6 +701,7 @@ impl EntityKind {
         }
     }
 
+    /// Whether this is a WebSocket entity.
     pub fn is_websocket(&self) -> bool {
         match self {
             EntityKind::Websocket(_editable_entity) => true,
@@ -590,6 +709,11 @@ impl EntityKind {
         }
     }
 
+    // The `*_draft` accessors return the in-progress edit for one kind, and
+    // `None` both for the wrong kind and when editing hasn't started
+    // (`begin_edit` was never called).
+
+    /// The request draft, if this is a request currently being edited.
     pub fn request_draft(&self) -> Option<&RequestEntityData> {
         match &self {
             EntityKind::Request(data) => data.draft.as_ref(),
@@ -597,6 +721,7 @@ impl EntityKind {
         }
     }
 
+    /// The request draft for mutation, if this is a request being edited.
     pub fn request_draft_mut(&mut self) -> Option<&mut RequestEntityData> {
         match self {
             EntityKind::Request(data) => data.draft.as_mut(),
@@ -604,6 +729,7 @@ impl EntityKind {
         }
     }
 
+    /// The folder draft, if this is a folder currently being edited.
     pub fn folder_draft(&self) -> Option<&FolderEntityData> {
         match &self {
             EntityKind::Folder(data) => data.draft.as_ref(),
@@ -611,6 +737,7 @@ impl EntityKind {
         }
     }
 
+    /// The folder draft for mutation, if this is a folder being edited.
     pub fn folder_draft_mut(&mut self) -> Option<&mut FolderEntityData> {
         match self {
             EntityKind::Folder(data) => data.draft.as_mut(),
@@ -618,6 +745,7 @@ impl EntityKind {
         }
     }
 
+    /// The WebSocket draft, if this is a WebSocket entity being edited.
     pub fn websocket_draft(&self) -> Option<&WebsocketEntityData> {
         match &self {
             EntityKind::Websocket(data) => data.draft.as_ref(),
@@ -625,6 +753,7 @@ impl EntityKind {
         }
     }
 
+    /// The WebSocket draft for mutation, if this is a WebSocket being edited.
     pub fn websocket_draft_mut(&mut self) -> Option<&mut WebsocketEntityData> {
         match self {
             EntityKind::Websocket(data) => data.draft.as_mut(),
@@ -632,6 +761,7 @@ impl EntityKind {
         }
     }
 
+    /// Throw away the draft, reverting to the saved data.
     pub fn cancel(&mut self) {
         match self {
             EntityKind::Request(editable_entity) => editable_entity.cancel(),
@@ -640,6 +770,7 @@ impl EntityKind {
         }
     }
 
+    /// Promote the draft to the saved data.
     pub fn commit(&mut self) {
         match self {
             EntityKind::Request(editable_entity) => editable_entity.commit(),
@@ -649,6 +780,13 @@ impl EntityKind {
     }
 }
 
+/// Saved data plus an optional in-progress edit.
+///
+/// `original` is what was last saved (and what gets persisted); `draft` holds
+/// unsaved edits. Widgets read [`current`](Self::current) (draft if present,
+/// else original) and write through [`draft_mut`](Self::draft_mut) after
+/// [`begin_edit`](Self::begin_edit). Saving [`commit`](Self::commit)s the draft;
+/// cancelling [`cancel`](Self::cancel)s it.
 #[derive(Clone, Debug)]
 pub struct EditableEntity<T: Clone> {
     original: T,
@@ -656,6 +794,7 @@ pub struct EditableEntity<T: Clone> {
 }
 
 impl<T: Clone> EditableEntity<T> {
+    /// Wrap `data` as saved, with no draft.
     pub fn new(data: T) -> Self {
         Self {
             original: data,
@@ -663,43 +802,54 @@ impl<T: Clone> EditableEntity<T> {
         }
     }
 
+    /// Begin editing by cloning the saved data into a draft. Idempotent: an
+    /// existing draft is left untouched.
     pub fn begin_edit(&mut self) {
         if self.draft.is_none() {
             self.draft = Some(self.original.clone());
         }
     }
 
+    /// The last-saved data. This is what gets persisted, so unsaved edits never
+    /// reach disk.
     pub fn original(&self) -> &T {
         &self.original
     }
 
+    /// The draft for mutation. `None` until [`begin_edit`](Self::begin_edit).
     pub fn draft_mut(&mut self) -> Option<&mut T> {
         self.draft.as_mut()
     }
 
+    /// The draft. `None` until [`begin_edit`](Self::begin_edit).
     pub fn draft(&self) -> Option<&T> {
         self.draft.as_ref()
     }
 
+    /// What the UI should display: the draft when editing, else the saved data.
     pub fn current(&self) -> &T {
         self.draft.as_ref().unwrap_or(&self.original)
     }
 
+    /// Promote the draft to saved data. No-op when there is no draft.
     pub fn commit(&mut self) {
         if let Some(draft) = self.draft.take() {
             self.original = draft;
         }
     }
 
+    /// Discard the draft, reverting to the saved data.
     pub fn cancel(&mut self) {
         self.draft = None;
     }
 
+    /// Whether a draft exists (i.e. editing has started).
     pub fn is_editing(&self) -> bool {
         self.draft.is_some()
     }
 }
 
+/// Persisted data for a folder entity.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FolderEntityData {
@@ -720,6 +870,7 @@ impl Default for FolderEntityData {
 }
 
 impl FolderEntityData {
+    /// Create folder data with a freshly generated id.
     pub fn new(name: &str, description: &str) -> Self {
         Self {
             id: crate::state::new_id(),
@@ -729,7 +880,7 @@ impl FolderEntityData {
     }
 }
 
-/// Selected Entity partition to edit
+/// Which tab of the request-details panel is open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SelectedRequestEntitySettings {
     Authentication,
@@ -738,7 +889,8 @@ pub enum SelectedRequestEntitySettings {
     Settings,
 }
 
-/// Selected Entity partition to edit
+/// Which body format the request-details Body tab is editing. Also selects how
+/// the body is serialized when sending (see the `Entity::send_as_*` methods).
 #[derive(Clone, Debug, PartialEq)]
 pub enum SelectedRequestEntitySettingsBody {
     Json,
@@ -761,7 +913,10 @@ mod tests {
             Entity::folder(FolderEntityData::new("f", ""), Some(root)),
             root,
         );
-        let req = tree.push_node(Entity::request(RequestEntityData::default(), Some(folder)), folder);
+        let req = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(folder)),
+            folder,
+        );
         assert_eq!(tree.node_count(), 3); // root + folder + request
 
         // Deleting the folder removes its child request as well.
@@ -776,8 +931,14 @@ mod tests {
     fn remove_node_leaves_siblings_and_ignores_root() {
         let mut tree = Tree::new();
         let root = *tree.root();
-        let a = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
-        let b = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        let a = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(root)),
+            root,
+        );
+        let b = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(root)),
+            root,
+        );
 
         tree.remove_node(a);
         assert!(tree.get_node(a).is_none());
@@ -797,9 +958,18 @@ mod tests {
     fn move_node_reorders_within_parent() {
         let mut tree = Tree::new();
         let root = *tree.root();
-        let a = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
-        let b = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
-        let c = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        let a = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(root)),
+            root,
+        );
+        let b = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(root)),
+            root,
+        );
+        let c = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(root)),
+            root,
+        );
         assert_eq!(root_children(&tree), vec![a, b, c]);
 
         // Move `c` before `a` (to the very top).
@@ -819,7 +989,10 @@ mod tests {
             Entity::folder(FolderEntityData::new("f", ""), Some(root)),
             root,
         );
-        let req = tree.push_node(Entity::request(RequestEntityData::default(), Some(root)), root);
+        let req = tree.push_node(
+            Entity::request(RequestEntityData::default(), Some(root)),
+            root,
+        );
 
         // Move the request into the folder.
         tree.move_node(req, folder, None);

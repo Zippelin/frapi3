@@ -1,3 +1,11 @@
+//! Drawing for the request list: the entity tree, its drag-and-drop, and the "+"
+//! create menu.
+//!
+//! Drag-and-drop resolves centrally rather than per row. Each row records its
+//! geometry into a `DropSlot` while drawing; afterwards `resolve_drop` picks a
+//! single target from the pointer position, which avoids the overlapping hit
+//! areas (and the flicker) that per-row hit-testing produced.
+
 use egui::{
     Align, Button, Color32, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Id,
     InnerResponse, LayerId, Layout, Order, Popup, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
@@ -5,6 +13,7 @@ use egui::{
 };
 
 use crate::{
+    i18n::t,
     state::{
         FrapiState,
         client::{Entity, EntityKind, NodeId, request::Method},
@@ -27,6 +36,12 @@ use crate::{
 pub(super) mod builder;
 pub(super) mod style;
 
+/// Draw the whole list: header, search box, the entity tree, and the
+/// drag-and-drop overlays.
+///
+/// Runs in one pass per frame: rows are drawn (collecting their geometry), then
+/// the drop target, spring-loading and drag preview are resolved from that
+/// geometry — hence the ordering here.
 pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     let root_id = *state.data().client().tree().root();
 
@@ -52,7 +67,10 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
         vec2(ui.available_width(), 20.),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.add(build_header_label("Requests".to_uppercase(), theme));
+            ui.add(build_header_label(
+                t("common.requests").to_uppercase(),
+                theme,
+            ));
             ui.add_space(ui.available_width() - 20.);
             setup_request_add_style(ui, theme);
             draw_request_add(ui, state, theme);
@@ -111,9 +129,14 @@ fn handle_drag_source(ui: &Ui, response: &Response, id: NodeId) {
     }
 }
 
+/// What to paint for the resolved drop target, carrying the row rect it is
+/// drawn against.
 enum DropIndicator {
+    /// Outline a folder the item would go inside.
     Into(Rect),
+    /// A line above this row.
     Before(Rect),
+    /// A line below the last row; `None` when the list is empty.
     AfterLast(Option<Rect>),
 }
 
@@ -207,6 +230,11 @@ fn resolve_drop(
 /// [`SPRING_LOAD_DELAY`] seconds opens it so you can drop deeper.
 const SPRING_LOAD_DELAY: f64 = 1.0;
 
+/// Open a collapsed folder the pointer has hovered over long enough mid-drag.
+///
+/// The timer lives in egui memory keyed by folder, and resets when the pointer
+/// moves to a different folder or off the list. Repaints are requested while
+/// counting down, so the delay elapses even if the pointer never moves.
 fn spring_load_folders(ui: &Ui, slots: &[DropSlot]) {
     let key = Id::new("entity-spring-load");
     if !DragAndDrop::has_payload_of_type::<NodeId>(ui.ctx()) {
@@ -264,13 +292,21 @@ const DROP_GAP_OPEN: f32 = 8.;
 #[derive(Clone, Copy, Default)]
 struct DropGap(Option<NodeId>);
 
+/// Memory key for the gap to open *this* frame (computed last frame).
 fn drop_gap_prev_id() -> Id {
     Id::new("entity-drop-gap-prev")
 }
+
+/// Memory key for the gap being computed this frame, applied next frame.
+///
+/// The two keys exist because immediate mode can't reserve space before a row it
+/// hasn't drawn yet: the target is resolved after layout, so the gap is carried
+/// over and opened on the following frame.
 fn drop_gap_cur_id() -> Id {
     Id::new("entity-drop-gap-cur")
 }
 
+/// The entity's display name, whatever its kind.
 fn entity_name(entity: &Entity) -> String {
     match &entity.kind {
         EntityKind::Request(e) => e.current().name.clone(),
@@ -323,9 +359,17 @@ fn draw_drag_preview(ui: &Ui, state: &FrapiState, theme: &FrapiTheme) {
     painter.galley(rect.min + pad, galley, color);
 }
 
-// Draw entity.
-// During draw checking received data from worker.
-// During draw apply filter.
+/// Draw one row (and, for an open folder, its children recursively).
+///
+/// Also pumps the entity's worker and applies the search filter, since both need
+/// the tree node this already has in hand.
+///
+/// # Arguments
+/// * `slots` - collects this row's geometry for the later drop resolution.
+///
+/// # Returns
+/// `(selection, delete)` responses, or `None` when the row is filtered out —
+/// in which case nothing was drawn and no slot was recorded.
 fn draw_entity_item(
     ui: &mut Ui,
     id: NodeId,
@@ -750,6 +794,10 @@ fn draw_entity_frame(
     (child_ui, is_hovered, rect)
 }
 
+/// Draw a websocket row: WS badge, name, and (on hover) the delete button.
+///
+/// # Returns
+/// `(selection, delete, row_rect)`; `delete` is `None` unless hovered.
 fn draw_entity_websocket(
     label: String,
     is_selected: bool,
@@ -834,6 +882,10 @@ fn draw_entity_websocket(
     (selection_response, delete_response, row_rect)
 }
 
+/// The "+" button and its create menu (Request / Websocket / Folder).
+///
+/// New entities land under the current selection; a collapsed target folder is
+/// expanded so the new child is visible.
 pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiTheme) {
     // Zero padding so the "+" is centered in the full 20x20 box (size unchanged).
     ui.style_mut().spacing.button_padding = vec2(0., 0.);
@@ -852,13 +904,13 @@ pub fn draw_request_add(ui: &mut Ui, state: &mut FrapiState, theme: &'_ FrapiThe
             // Full-width, left-aligned items (justified layout left-aligns the
             // button text).
             ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
-                if add_menu_item(ui, "Request").clicked() {
+                if add_menu_item(ui, &t("common.request")).clicked() {
                     state.action_add_client_request();
                 }
-                if add_menu_item(ui, "Websocket").clicked() {
+                if add_menu_item(ui, &t("entity_list.websocket")).clicked() {
                     state.action_add_client_websocket();
                 }
-                if add_menu_item(ui, "Folder").clicked() {
+                if add_menu_item(ui, &t("entity_list.folder")).clicked() {
                     state.action_add_client_folder();
                 }
             });

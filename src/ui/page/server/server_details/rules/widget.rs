@@ -8,6 +8,7 @@ use egui::{
 };
 
 use crate::{
+    i18n::t,
     state::{
         actions::FrapiAction,
         client::request::Method,
@@ -56,7 +57,7 @@ fn draw_rules_http(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    if rules_header(ui, "URL ROUTES", theme) {
+    if rules_header(ui, &t("server.url_routes"), theme) {
         actions.push(FrapiAction::AddUrlGroup);
     }
     ui.add_space(8.);
@@ -88,7 +89,7 @@ fn draw_rules_http(
                 ui,
                 &mut data.http_backup,
                 ("http-global-backup", id),
-                "Global fallback (no route matched)",
+                &t("server.fallback_route"),
                 &response_names,
                 theme,
                 actions,
@@ -104,7 +105,7 @@ fn draw_rules_ws(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    if rules_header(ui, "BODY CONDITIONS", theme) {
+    if rules_header(ui, &t("server.body_conditions"), theme) {
         actions.push(FrapiAction::AddWsCondition);
     }
     ui.add_space(8.);
@@ -132,7 +133,7 @@ fn draw_rules_ws(
                 ui,
                 &mut data.ws_backup,
                 ("ws-backup", id),
-                "Fallback (no condition matched)",
+                &t("server.fallback_condition"),
                 &response_names,
                 theme,
                 actions,
@@ -242,7 +243,7 @@ fn draw_url_group(
                 ui,
                 &mut group.backup,
                 ("group-backup", id, g),
-                "Fallback (no condition matched)",
+                &t("server.fallback_condition"),
                 response_names,
                 theme,
                 actions,
@@ -447,7 +448,7 @@ fn draw_backup_condition(
         });
 }
 
-/// A "Response: [dropdown]" row.
+/// A "Response: &lt;dropdown&gt;" row — the label plus the dataset selector.
 fn response_row(
     ui: &mut Ui,
     value: &mut Option<String>,
@@ -457,7 +458,7 @@ fn response_row(
     actions: &mut Vec<FrapiAction>,
 ) {
     ui.horizontal(|ui| {
-        ui.add(build_field_label("Response", theme));
+        ui.add(build_field_label(&t("common.response"), theme));
         ui.add_space(8.);
         response_combo(ui, value, names, salt, theme, actions);
     });
@@ -508,6 +509,7 @@ fn method_combo(
     }
 }
 
+/// The match-kind dropdown (Header / Query string / Body).
 fn condition_kind_combo(
     ui: &mut Ui,
     value: &mut ConditionKind,
@@ -536,6 +538,7 @@ fn condition_kind_combo(
     }
 }
 
+/// The dataset dropdown; lists the server's datasets by name.
 fn response_combo(
     ui: &mut Ui,
     value: &mut Option<String>,

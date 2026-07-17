@@ -68,6 +68,8 @@ pub fn menu_popup_style(theme: &FrapiTheme) -> StyleModifier {
     popup_style_with_font(theme, 13.)
 }
 
+/// Shared body of [`dropdown_popup_style`] and [`menu_popup_style`], which
+/// differ only in item font size.
 fn popup_style_with_font(theme: &FrapiTheme, font_size: f32) -> StyleModifier {
     let font_family = FontFamily::Name(theme.style().font().jb_mono_regular().into());
     let bg = theme.style().color().panel().elevated();

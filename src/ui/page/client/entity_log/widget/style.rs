@@ -1,7 +1,10 @@
+//! Style setup for the log panel.
+
 use egui::{Color32, CornerRadius, Stroke, Ui};
 
 use crate::ui::theme::FrapiTheme;
 
+/// Style the level filter chips.
 pub fn setup_logs_title_filter_buttons(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(10);
     ui.style_mut().visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
@@ -30,6 +33,7 @@ pub fn setup_logs_title_filter_buttons(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1., theme.style().color().border().strong());
 }
 
+/// Style the "Clear" button in the log header.
 pub fn setup_logs_title_clear_button(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
     ui.style_mut().visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
@@ -55,6 +59,7 @@ pub fn setup_logs_title_clear_button(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.active.bg_stroke = Stroke::NONE;
 }
 
+/// Style the panel show/hide chevron.
 pub fn setup_toggle_panel_button(ui: &mut Ui, theme: &FrapiTheme) {
     ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
     ui.style_mut().visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;

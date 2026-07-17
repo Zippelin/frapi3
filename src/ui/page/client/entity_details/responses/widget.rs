@@ -1,3 +1,6 @@
+//! Drawing for the responses panel: the collapsible per-response cards and their
+//! body / headers / request views.
+
 use egui::{
     Align, Button, Color32, CornerRadius, FontFamily, Frame, Grid, InnerResponse, Label, Layout,
     Margin, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder, collapsing_header::CollapsingState,
@@ -6,6 +9,7 @@ use egui::{
 use egui_extras::{Column, TableBuilder};
 
 use crate::{
+    i18n::t,
     state::client::{
         Entity,
         response::{FinalizedRequestBody, ResponseEntityData, ResponseSection},
@@ -30,6 +34,7 @@ pub(super) mod style;
 pub(crate) mod text_view;
 
 // Draw List of Responses
+/// Draw the response list: one collapsible card per response, newest last.
 pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme) {
     ScrollArea::vertical().show(ui, |ui| {
         for (i, response) in entity.responses.iter_mut().enumerate() {
@@ -90,6 +95,8 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme) 
 }
 
 // Draw Response Unfolded Data
+/// The body of an expanded response card: the Response / Headers / Request tab
+/// bar and whichever view is selected.
 fn draw_response_folded_data(
     response: &mut ResponseEntityData,
     ui: &mut Ui,
@@ -107,7 +114,7 @@ fn draw_response_folded_data(
             .add_sized(
                 vec2(80., 20.),
                 build_response_selector_button(
-                    "Response",
+                    &t("common.response"),
                     *response.section() == ResponseSection::Body,
                     theme,
                 ),
@@ -120,7 +127,7 @@ fn draw_response_folded_data(
             .add_sized(
                 vec2(80., 20.),
                 build_response_selector_button(
-                    "Headers",
+                    &t("common.headers"),
                     *response.section() == ResponseSection::Headers,
                     theme,
                 ),
@@ -133,7 +140,7 @@ fn draw_response_folded_data(
             .add_sized(
                 vec2(80., 20.),
                 build_response_selector_button(
-                    "Request",
+                    &t("common.request"),
                     *response.section() == ResponseSection::Request,
                     theme,
                 ),
@@ -155,24 +162,29 @@ fn draw_response_folded_data(
     });
 }
 
+/// The Request tab: the request that produced this response — its base fields,
+/// headers and body.
 fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     let available_width = ui.available_width();
 
     let base_headers = vec![
-        ("Url:".to_string(), response.request().url.clone()),
+        (t("resp.url"), response.request().url.clone()),
         (
-            "Method:".to_string(),
+            t("resp.method"),
             response.request().method.to_string().to_uppercase(),
         ),
         (
-            "Authentication:".to_string(),
+            t("resp.authentication"),
             response.request().authentication.to_string(),
         ),
     ];
 
     let heights = cached_header_heights(ui, "request-base", &base_headers, available_width, theme);
 
-    ui.add(build_response_request_title("Saved Request Data", theme));
+    ui.add(build_response_request_title(
+        &t("resp.saved_request_data"),
+        theme,
+    ));
     ui.add_space(10.);
     TableBuilder::new(ui)
         .column(Column::auto())
@@ -190,7 +202,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                     .corner_radius(corner_radius)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(build_response_request_title("Base", theme));
+                        ui.add(build_response_request_title(&t("resp.base"), theme));
                     });
             });
             let mut corner_radius = CornerRadius::default();
@@ -245,7 +257,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                     .corner_radius(corner_radius)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(build_response_request_title("Headers", theme));
+                        ui.add(build_response_request_title(&t("common.headers"), theme));
                     });
             });
             let mut corner_radius = CornerRadius::default();
@@ -286,7 +298,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
             ui.set_height(15.);
 
             ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-                ui.add(build_response_request_title("Body", theme));
+                ui.add(build_response_request_title(&t("common.body"), theme));
             });
         });
 
@@ -337,6 +349,8 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     };
 }
 
+/// The Response tab: the body, highlighted by the content type the response
+/// reported.
 fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mut FrapiTheme) {
     setup_response_raw_text_style(ui, theme);
 
@@ -378,6 +392,7 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
 }
 
 // Draw table of response headers
+/// The Headers tab: the response's headers as a two-column table.
 fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
     let available_width = ui.available_width();
 
@@ -403,7 +418,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                     .inner_margin(Margin::same(5))
                     .show(ui, |ui| {
                         ui.set_width(available_width / 2.);
-                        ui.add(build_response_headers_title("Header", theme));
+                        ui.add(build_response_headers_title(&t("common.header"), theme));
                     });
             });
 
@@ -416,7 +431,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
                     .corner_radius(right_corner_radius)
                     .show(ui, |ui| {
                         ui.set_width((available_width / 2.) - 10.);
-                        ui.add(build_response_headers_title("Key", theme));
+                        ui.add(build_response_headers_title(&t("common.key"), theme));
                     });
             });
         })
@@ -463,6 +478,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
 }
 
 // Draw response header item
+/// A response card's always-visible header row: status code, timing and URL.
 pub fn draw_response_header(
     response: &ResponseEntityData,
     is_hovered: bool,
@@ -628,7 +644,14 @@ fn cached_header_heights(
     heights
 }
 
-// Calculate max height for headers row, so we can draw proper table cells
+/// Measure how tall each header row must be for its wrapped key/value to fit.
+///
+/// `TableBuilder` needs row heights up front, but wrapped height depends on the
+/// column width, so each cell is laid out here just to measure it. Prefer
+/// [`cached_header_heights`], which memoizes this.
+///
+/// # Returns
+/// One height per header, in the same order.
 fn calculate_headers_rows_max_height(
     headers: &Vec<(String, String)>,
     available_width: &f32,
