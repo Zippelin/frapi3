@@ -22,3 +22,15 @@ arboard = "3.4"
 axum = "0.8"
 uuid = { version = "1", features = ["v4", "serde"] }
 rfd = "0.15"
+
+# Used only to re-target the macOS app menu's "Quit" item (see `src/quit/macos.rs`).
+# Versions match the ones eframe already builds, so nothing extra is compiled.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.4"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+] }

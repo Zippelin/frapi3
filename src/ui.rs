@@ -115,9 +115,9 @@ impl FrapiUI {
     /// Remember the live window geometry and decide what a close request means.
     ///
     /// Geometry is captured every frame so any exit path (including ones that
-    /// skip our code) can persist the last known size. Cmd/Ctrl+Q quits
-    /// immediately; the window close button opens the unsaved-changes prompt
-    /// when there is anything to lose.
+    /// skip our code) can persist the last known size. Quitting and closing the
+    /// window are treated alike: both open the unsaved-changes prompt when there
+    /// is anything to lose, and go straight through when there isn't.
     fn handle_window_and_close(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx();
 
@@ -134,17 +134,24 @@ impl FrapiUI {
         let pos = outer.or(inner).map(|rect| (rect.min.x, rect.min.y));
         self.state.set_window_geometry(size.x, size.y, pos);
 
-        // Cmd+Q / Ctrl+Q quits immediately, bypassing the unsaved-changes
-        // prompt (which is reserved for the window close button). On macOS the
-        // OS-level quit already skips `close_requested`; this handles the cases
-        // where the key event does reach us.
-        let quit_pressed = ctx.input_mut(|i| {
+        // A quit request reaches us one of two ways: as a plain key press
+        // (Windows/Linux), or through `quit::take_request` on macOS, where the
+        // app menu eats Cmd+Q before egui ever sees the key.
+        let quit_requested = ctx.input_mut(|i| {
             i.consume_key(Modifiers::COMMAND, Key::Q) || i.consume_key(Modifiers::CTRL, Key::Q)
-        });
-        if quit_pressed {
+        }) || crate::quit::take_request();
+
+        if quit_requested {
+            // Window geometry is persisted on every exit path, prompt or not.
             self.state.save_window_only();
-            self.state.confirm_close();
-            ctx.send_viewport_cmd(ViewportCommand::Close);
+            if self.state.has_unsaved_changes() {
+                // Nothing to cancel, unlike a close request: no close is in
+                // flight yet, so we just ask before starting one.
+                self.state.open_close_dialog();
+            } else {
+                self.state.confirm_close();
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
             return;
         }
 

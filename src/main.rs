@@ -15,6 +15,7 @@ use crate::{
 };
 
 pub mod i18n;
+pub mod quit;
 pub mod state;
 pub mod ui;
 
@@ -34,6 +35,14 @@ impl Frapi {
     // Add image cacher
     fn setup_loaders(self, cc: &CreationContext<'_>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        self
+    }
+
+    /// Route the OS quit command (macOS Cmd+Q) through our unsaved-changes
+    /// prompt. Runs here because the app menu it patches only exists once the
+    /// event loop has launched, which is what got us this `CreationContext`.
+    fn setup_quit_hook(self, cc: &CreationContext<'_>) -> Self {
+        crate::quit::install(&cc.egui_ctx);
         self
     }
 
@@ -164,7 +173,14 @@ impl Frapi {
         let _ = run_native(
             "FrAPI",
             options,
-            Box::new(|cc| Ok(Box::new(frapi_app.setup_loaders(cc).setup_fonts(cc)))),
+            Box::new(|cc| {
+                Ok(Box::new(
+                    frapi_app
+                        .setup_loaders(cc)
+                        .setup_fonts(cc)
+                        .setup_quit_hook(cc),
+                ))
+            }),
         );
     }
 }
@@ -175,8 +191,9 @@ impl App for Frapi {
         self.ui.update(ui);
     }
 
-    // Persist window geometry on every exit path, including Cmd+Q, which
-    // bypasses the window `CloseRequested` event on macOS.
+    // Persist window geometry on every exit path, including the macOS ones that
+    // terminate the process without a `CloseRequested` event (Dock → Quit,
+    // logout). Cmd+Q is not one of them any more — see `quit::macos`.
     fn on_exit(&mut self) {
         self.ui.on_exit();
     }
