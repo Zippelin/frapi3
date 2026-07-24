@@ -23,6 +23,7 @@ use crate::{
             builder::build_parents_chain, draw_breadcrumbs, draw_entity_name, draw_method_combobox,
             style::setup_url_text_edit,
         },
+        placeholder_input,
         theme::FrapiTheme,
     },
 };
@@ -225,12 +226,13 @@ impl EntityDetailsSettings {
             setup_url_text_edit(ui, theme);
             let mut url_lay =
                 highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-            if ui
-                .add_sized(
-                    vec2(ui.available_width() - 46., 36.),
-                    build_textedit(&mut request_entity.url, theme, None).layouter(&mut url_lay),
-                )
-                .changed()
+            let url_resp = ui.add_sized(
+                vec2(ui.available_width() - 46., 36.),
+                build_textedit(&mut request_entity.url, theme, None).layouter(&mut url_lay),
+            );
+            let url_edited =
+                placeholder_input::autocomplete(ui, &url_resp, &mut request_entity.url, theme);
+            if (url_resp.changed() || url_edited)
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
             {
                 actions.push(FrapiAction::SelectedAsChanged);
@@ -322,12 +324,13 @@ impl EntityDetailsSettings {
             setup_url_text_edit(ui, theme);
             let mut ws_url_lay =
                 highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-            if ui
-                .add_sized(
-                    vec2(ui.available_width() - 46., 36.),
-                    build_textedit(&mut ws_entity.url, theme, None).layouter(&mut ws_url_lay),
-                )
-                .changed()
+            let ws_url_resp = ui.add_sized(
+                vec2(ui.available_width() - 46., 36.),
+                build_textedit(&mut ws_entity.url, theme, None).layouter(&mut ws_url_lay),
+            );
+            let ws_url_edited =
+                placeholder_input::autocomplete(ui, &ws_url_resp, &mut ws_entity.url, theme);
+            if (ws_url_resp.changed() || ws_url_edited)
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
             {
                 actions.push(FrapiAction::SelectedAsChanged);

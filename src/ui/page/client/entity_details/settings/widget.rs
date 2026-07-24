@@ -47,6 +47,7 @@ use crate::{
                 },
             },
         },
+        placeholder_input,
         syntax::Language,
         theme::FrapiTheme,
     },
@@ -372,23 +373,23 @@ pub fn draw_authentication_basic(
 
     ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
         let mut login_lay = highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-        if ui
-            .add_sized(
-                vec2((ui.available_width() / 2.) - 10., 36.),
-                build_textedit(login, theme, Some(&t("rs.login"))).layouter(&mut login_lay),
-            )
-            .changed()
+        let login_resp = ui.add_sized(
+            vec2((ui.available_width() / 2.) - 10., 36.),
+            build_textedit(login, theme, Some(&t("rs.login"))).layouter(&mut login_lay),
+        );
+        let login_edited = placeholder_input::autocomplete(ui, &login_resp, login, theme);
+        if (login_resp.changed() || login_edited)
             && !actions.contains(&FrapiAction::SelectedAsChanged)
         {
             actions.push(FrapiAction::SelectedAsChanged);
         };
         let mut pass_lay = highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-        if ui
-            .add_sized(
-                vec2(ui.available_width(), 36.),
-                build_textedit(password, theme, Some(&t("rs.password"))).layouter(&mut pass_lay),
-            )
-            .changed()
+        let pass_resp = ui.add_sized(
+            vec2(ui.available_width(), 36.),
+            build_textedit(password, theme, Some(&t("rs.password"))).layouter(&mut pass_lay),
+        );
+        let pass_edited = placeholder_input::autocomplete(ui, &pass_resp, password, theme);
+        if (pass_resp.changed() || pass_edited)
             && !actions.contains(&FrapiAction::SelectedAsChanged)
         {
             actions.push(FrapiAction::SelectedAsChanged);
@@ -406,13 +407,12 @@ pub fn draw_authentication_bearer(
     ui.add(build_header_label("Bearer Auth".into(), theme));
 
     let mut token_lay = highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-    if ui
-        .add_sized(
-            vec2(ui.available_width(), 36.),
-            build_textedit(token, theme, Some(&t("rs.token"))).layouter(&mut token_lay),
-        )
-        .changed()
-        && !actions.contains(&FrapiAction::SelectedAsChanged)
+    let token_resp = ui.add_sized(
+        vec2(ui.available_width(), 36.),
+        build_textedit(token, theme, Some(&t("rs.token"))).layouter(&mut token_lay),
+    );
+    let token_edited = placeholder_input::autocomplete(ui, &token_resp, token, theme);
+    if (token_resp.changed() || token_edited) && !actions.contains(&FrapiAction::SelectedAsChanged)
     {
         actions.push(FrapiAction::SelectedAsChanged);
     };
@@ -499,28 +499,32 @@ pub fn draw_request_header_settings(
                                     theme,
                                     highlight::jb_mono(theme, 12.),
                                 );
-                                if ui
-                                    .add_sized(
-                                        vec2(first_column_width, 26.),
-                                        build_header_textedit(header_key, theme)
-                                            .layouter(&mut key_lay),
-                                    )
-                                    .changed()
-                                {
+                                let key_resp = ui.add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_textedit(header_key, theme).layouter(&mut key_lay),
+                                );
+                                let key_edited = placeholder_input::autocomplete(
+                                    ui, &key_resp, header_key, theme,
+                                );
+                                if key_resp.changed() || key_edited {
                                     actions.push(FrapiAction::SelectedAsChanged);
                                 };
                                 let mut val_lay = highlight::placeholder_layouter(
                                     theme,
                                     highlight::jb_mono(theme, 12.),
                                 );
-                                if ui
-                                    .add_sized(
-                                        vec2(second_column_width, 26.),
-                                        build_header_textedit(header_value, theme)
-                                            .layouter(&mut val_lay),
-                                    )
-                                    .changed()
-                                {
+                                let val_resp = ui.add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_textedit(header_value, theme)
+                                        .layouter(&mut val_lay),
+                                );
+                                let val_edited = placeholder_input::autocomplete(
+                                    ui,
+                                    &val_resp,
+                                    header_value,
+                                    theme,
+                                );
+                                if val_resp.changed() || val_edited {
                                     actions.push(FrapiAction::SelectedAsChanged);
                                 };
 
@@ -540,19 +544,31 @@ pub fn draw_request_header_settings(
                                 theme,
                                 highlight::jb_mono(theme, 12.),
                             );
-                            ui.add_sized(
+                            let new_key_resp = ui.add_sized(
                                 vec2(first_column_width, 26.),
                                 build_header_textedit(&mut entity.headers_new_line.0, theme)
                                     .layouter(&mut new_key_lay),
+                            );
+                            placeholder_input::autocomplete(
+                                ui,
+                                &new_key_resp,
+                                &mut entity.headers_new_line.0,
+                                theme,
                             );
                             let mut new_val_lay = highlight::placeholder_layouter(
                                 theme,
                                 highlight::jb_mono(theme, 12.),
                             );
-                            ui.add_sized(
+                            let new_val_resp = ui.add_sized(
                                 vec2(second_column_width, 26.),
                                 build_header_textedit(&mut entity.headers_new_line.1, theme)
                                     .layouter(&mut new_val_lay),
+                            );
+                            placeholder_input::autocomplete(
+                                ui,
+                                &new_val_resp,
+                                &mut entity.headers_new_line.1,
+                                theme,
                             );
 
                             if ui
@@ -648,28 +664,32 @@ pub fn draw_websocket_header_settings(
                                     theme,
                                     highlight::jb_mono(theme, 12.),
                                 );
-                                if ui
-                                    .add_sized(
-                                        vec2(first_column_width, 26.),
-                                        build_header_textedit(header_key, theme)
-                                            .layouter(&mut key_lay),
-                                    )
-                                    .changed()
-                                {
+                                let key_resp = ui.add_sized(
+                                    vec2(first_column_width, 26.),
+                                    build_header_textedit(header_key, theme).layouter(&mut key_lay),
+                                );
+                                let key_edited = placeholder_input::autocomplete(
+                                    ui, &key_resp, header_key, theme,
+                                );
+                                if key_resp.changed() || key_edited {
                                     actions.push(FrapiAction::SelectedAsChanged);
                                 };
                                 let mut val_lay = highlight::placeholder_layouter(
                                     theme,
                                     highlight::jb_mono(theme, 12.),
                                 );
-                                if ui
-                                    .add_sized(
-                                        vec2(second_column_width, 26.),
-                                        build_header_textedit(header_value, theme)
-                                            .layouter(&mut val_lay),
-                                    )
-                                    .changed()
-                                {
+                                let val_resp = ui.add_sized(
+                                    vec2(second_column_width, 26.),
+                                    build_header_textedit(header_value, theme)
+                                        .layouter(&mut val_lay),
+                                );
+                                let val_edited = placeholder_input::autocomplete(
+                                    ui,
+                                    &val_resp,
+                                    header_value,
+                                    theme,
+                                );
+                                if val_resp.changed() || val_edited {
                                     actions.push(FrapiAction::SelectedAsChanged);
                                 };
 
@@ -689,19 +709,31 @@ pub fn draw_websocket_header_settings(
                                 theme,
                                 highlight::jb_mono(theme, 12.),
                             );
-                            ui.add_sized(
+                            let new_key_resp = ui.add_sized(
                                 vec2(first_column_width, 26.),
                                 build_header_textedit(&mut entity.headers_new_line.0, theme)
                                     .layouter(&mut new_key_lay),
+                            );
+                            placeholder_input::autocomplete(
+                                ui,
+                                &new_key_resp,
+                                &mut entity.headers_new_line.0,
+                                theme,
                             );
                             let mut new_val_lay = highlight::placeholder_layouter(
                                 theme,
                                 highlight::jb_mono(theme, 12.),
                             );
-                            ui.add_sized(
+                            let new_val_resp = ui.add_sized(
                                 vec2(second_column_width, 26.),
                                 build_header_textedit(&mut entity.headers_new_line.1, theme)
                                     .layouter(&mut new_val_lay),
+                            );
+                            placeholder_input::autocomplete(
+                                ui,
+                                &new_val_resp,
+                                &mut entity.headers_new_line.1,
+                                theme,
                             );
 
                             if ui

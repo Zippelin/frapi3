@@ -24,6 +24,7 @@ pub mod dropdown;
 pub mod highlight;
 mod menu;
 pub mod page;
+pub mod placeholder_input;
 pub mod syntax;
 pub mod theme;
 
@@ -70,6 +71,22 @@ impl FrapiUI {
         self.state.poll_servers();
 
         self.pages_menu.update(ui, &mut self.state, &self.theme);
+
+        // Publish the environment container/key snapshot for this frame so the
+        // placeholder-completion popup in the input fields can read it without
+        // threading state through every field draw fn.
+        let env_snapshot = self
+            .state
+            .data()
+            .env()
+            .iter()
+            .map(|(_, container)| {
+                let data = container.data();
+                let keys = data.vars.iter().map(|(k, _)| k.clone()).collect();
+                (data.name.clone(), keys)
+            })
+            .collect();
+        placeholder_input::publish_suggestions(ui, env_snapshot);
 
         match &self.state.selected_page {
             page::FrapiPages::Client => {

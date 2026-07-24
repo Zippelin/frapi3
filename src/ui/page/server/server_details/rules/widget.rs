@@ -18,7 +18,7 @@ use crate::{
             rule::{Condition, ConditionKind, UrlGroup},
         },
     },
-    ui::{highlight, theme::FrapiTheme},
+    ui::{highlight, placeholder_input, theme::FrapiTheme},
 };
 
 use crate::ui::page::server::server_details::widget::builder::{
@@ -188,13 +188,13 @@ fn draw_url_group(
                 let uri_w = (ui.available_width() - 22. - 28. - 6. - 28.).max(80.);
                 let mut uri_lay =
                     highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 11.));
-                if ui
-                    .add_sized(
-                        vec2(uri_w, 30.),
-                        build_value_textedit(&mut group.uri, "/path", theme).layouter(&mut uri_lay),
-                    )
-                    .changed()
-                {
+                let uri_resp = ui.add_sized(
+                    vec2(uri_w, 30.),
+                    build_value_textedit(&mut group.uri, "/path", theme).layouter(&mut uri_lay),
+                );
+                let uri_edited =
+                    placeholder_input::autocomplete(ui, &uri_resp, &mut group.uri, theme);
+                if uri_resp.changed() || uri_edited {
                     actions.push(FrapiAction::ServerChanged);
                 }
 
