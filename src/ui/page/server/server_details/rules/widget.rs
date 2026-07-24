@@ -194,6 +194,13 @@ fn draw_url_group(
                 );
                 let uri_edited =
                     placeholder_input::autocomplete(ui, &uri_resp, &mut group.uri, theme);
+                placeholder_input::glue_field_bottom(
+                    ui,
+                    &uri_resp,
+                    theme.style().color().panel().overlay(),
+                    egui::Stroke::NONE,
+                    8.,
+                );
                 if uri_resp.changed() || uri_edited {
                     actions.push(FrapiAction::ServerChanged);
                 }

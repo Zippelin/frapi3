@@ -25,6 +25,7 @@ pub mod highlight;
 mod menu;
 pub mod page;
 pub mod placeholder_input;
+pub mod suggest;
 pub mod syntax;
 pub mod theme;
 
@@ -71,6 +72,10 @@ impl FrapiUI {
         self.state.poll_servers();
 
         self.pages_menu.update(ui, &mut self.state, &self.theme);
+
+        // Take the suggestion popup's navigation keys before any field is drawn,
+        // so a focused single-line field can't move its caret / blur on them.
+        suggest::consume_navigation(ui);
 
         // Publish the environment container/key snapshot for this frame so the
         // placeholder-completion popup in the input fields can read it without

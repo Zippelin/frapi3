@@ -232,6 +232,13 @@ impl EntityDetailsSettings {
             );
             let url_edited =
                 placeholder_input::autocomplete(ui, &url_resp, &mut request_entity.url, theme);
+            placeholder_input::glue_field_bottom(
+                ui,
+                &url_resp,
+                theme.style().color().panel().overlay(),
+                egui::Stroke::new(1., theme.style().color().border().default()),
+                8.,
+            );
             if (url_resp.changed() || url_edited)
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
             {
@@ -330,6 +337,13 @@ impl EntityDetailsSettings {
             );
             let ws_url_edited =
                 placeholder_input::autocomplete(ui, &ws_url_resp, &mut ws_entity.url, theme);
+            placeholder_input::glue_field_bottom(
+                ui,
+                &ws_url_resp,
+                theme.style().color().panel().overlay(),
+                egui::Stroke::new(1., theme.style().color().border().default()),
+                8.,
+            );
             if (ws_url_resp.changed() || ws_url_edited)
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
             {

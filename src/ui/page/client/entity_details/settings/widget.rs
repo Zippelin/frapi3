@@ -378,6 +378,7 @@ pub fn draw_authentication_basic(
             build_textedit(login, theme, Some(&t("rs.login"))).layouter(&mut login_lay),
         );
         let login_edited = placeholder_input::autocomplete(ui, &login_resp, login, theme);
+        glue_auth_field(ui, &login_resp, theme);
         if (login_resp.changed() || login_edited)
             && !actions.contains(&FrapiAction::SelectedAsChanged)
         {
@@ -389,12 +390,24 @@ pub fn draw_authentication_basic(
             build_textedit(password, theme, Some(&t("rs.password"))).layouter(&mut pass_lay),
         );
         let pass_edited = placeholder_input::autocomplete(ui, &pass_resp, password, theme);
+        glue_auth_field(ui, &pass_resp, theme);
         if (pass_resp.changed() || pass_edited)
             && !actions.contains(&FrapiAction::SelectedAsChanged)
         {
             actions.push(FrapiAction::SelectedAsChanged);
         }
     });
+}
+
+/// Glue an auth field's bottom to its completion popup (overlay fill, no border).
+fn glue_auth_field(ui: &Ui, resp: &egui::Response, theme: &FrapiTheme) {
+    placeholder_input::glue_field_bottom(
+        ui,
+        resp,
+        theme.style().color().panel().overlay(),
+        egui::Stroke::NONE,
+        8.,
+    );
 }
 
 /// Bearer auth field (token).
@@ -412,6 +425,7 @@ pub fn draw_authentication_bearer(
         build_textedit(token, theme, Some(&t("rs.token"))).layouter(&mut token_lay),
     );
     let token_edited = placeholder_input::autocomplete(ui, &token_resp, token, theme);
+    glue_auth_field(ui, &token_resp, theme);
     if (token_resp.changed() || token_edited) && !actions.contains(&FrapiAction::SelectedAsChanged)
     {
         actions.push(FrapiAction::SelectedAsChanged);

@@ -19,12 +19,11 @@
 use std::sync::Arc;
 
 use egui::{
-    Id, Popup, Response, ScrollArea, Ui,
+    Color32, CornerRadius, Id, Rect, Response, Stroke, Ui, pos2,
     text::{CCursor, CCursorRange},
     widgets::text_edit::TextEditState,
 };
 
-use crate::ui::dropdown::{dropdown_popup_style, popup_frame};
 use crate::ui::theme::FrapiTheme;
 
 /// Per-container `(name, keys)` used to populate the completion popup.
@@ -54,6 +53,8 @@ fn read_suggestions(ui: &Ui) -> Arc<EnvSuggestions> {
 struct PopupState {
     picks: Vec<Pick>,
     placeholder: Context,
+    /// Index of the option matching what's typed, to focus in the popup.
+    preferred: usize,
 }
 
 /// Handle auto-pairing and completion for the field that produced `resp`, whose
@@ -89,13 +90,24 @@ pub fn autocomplete(ui: &mut Ui, resp: &Response, text: &mut String, theme: &Fra
         let placeholder = context(text, caret_byte);
         let picks = placeholder
             .as_ref()
-            .map(|p| suggestions(text, p, &read_suggestions(ui)))
+            .map(|p| options(text, p, &read_suggestions(ui)))
             .unwrap_or_default();
+        let preferred = placeholder
+            .as_ref()
+            .map(|p| preferred(text, p, &picks))
+            .unwrap_or(0);
         let should_open = !picks.is_empty();
         ui.data_mut(|d| {
             d.insert_temp(open_key, should_open);
             if let Some(placeholder) = placeholder {
-                d.insert_temp(state_key, PopupState { picks, placeholder });
+                d.insert_temp(
+                    state_key,
+                    PopupState {
+                        picks,
+                        placeholder,
+                        preferred,
+                    },
+                );
             }
         });
     }
@@ -110,28 +122,23 @@ pub fn autocomplete(ui: &mut Ui, resp: &Response, text: &mut String, theme: &Fra
         return false;
     }
 
-    let chosen = Popup::from_response(resp)
-        .open(true)
-        .frame(popup_frame(theme))
-        .style(dropdown_popup_style(theme))
-        .width(resp.rect.width())
-        .show(|ui| {
-            let mut chosen: Option<Pick> = None;
-            ScrollArea::vertical().max_height(220.).show(ui, |ui| {
-                for pick in &popup.picks {
-                    if ui.selectable_label(false, pick.label()).clicked() {
-                        chosen = Some(pick.clone());
-                    }
-                }
-            });
-            chosen
-        })
-        .and_then(|inner| inner.inner);
+    // Render through the shared suggestion widget (mouse + keyboard), matching
+    // the field's width; options longer than it wrap.
+    let labels: Vec<String> = popup.picks.iter().map(|p| p.label().to_owned()).collect();
+    let chosen = crate::ui::suggest::show(
+        ui,
+        resp,
+        &labels,
+        true,
+        popup.preferred,
+        crate::ui::suggest::Width::Field,
+        theme,
+    );
 
-    if let Some(pick) = chosen {
-        let (new_text, caret_byte) = match pick {
-            Pick::Container(name) => apply_container(text, &popup.placeholder, &name),
-            Pick::Key(key) => apply_key(text, &popup.placeholder, &key),
+    if let Some(idx) = chosen {
+        let (new_text, caret_byte) = match &popup.picks[idx] {
+            Pick::Container(name) => apply_container(text, &popup.placeholder, name),
+            Pick::Key(key) => apply_key(text, &popup.placeholder, key),
         };
         *text = new_text;
         let caret_char = char_of_byte(text, caret_byte);
@@ -144,12 +151,57 @@ pub fn autocomplete(ui: &mut Ui, resp: &Response, text: &mut String, theme: &Fra
         return true;
     }
 
-    // No click this frame. If focus has left the field (and didn't land on an
-    // item above), close the popup so a click elsewhere dismisses it.
+    // No choice this frame. If focus has left the field, close the popup so a
+    // click elsewhere dismisses it.
     if !resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(open_key, false));
     }
     false
+}
+
+/// Whether the completion popup is currently open for the field `id`.
+fn popup_is_open(ui: &Ui, id: Id) -> bool {
+    ui.data(|d| d.get_temp::<bool>(id.with("placeholder-popup-open")))
+        .unwrap_or(false)
+}
+
+/// When the completion popup is open under `resp`, paint over the field's bottom
+/// so it reads as glued to the popup below: square bottom corners and no bottom
+/// border. Call at the field's site right after [`autocomplete`].
+///
+/// # Arguments
+/// * `fill` - the field's own background, so the correction blends in.
+/// * `stroke` - the field's side border, continued straight to the bottom;
+///   `Stroke::NONE` when the field has no border.
+/// * `radius` - how much bottom rounding to cover.
+pub fn glue_field_bottom(ui: &Ui, resp: &Response, fill: Color32, stroke: Stroke, radius: f32) {
+    if !popup_is_open(ui, resp.id) {
+        return;
+    }
+    let r = resp.rect;
+    let painter = ui.painter();
+    // Cover the rounded bottom corners and the bottom border with the field bg.
+    painter.rect_filled(
+        Rect::from_min_max(
+            pos2(r.left(), r.bottom() - radius),
+            pos2(r.right(), r.bottom() + 1.),
+        ),
+        CornerRadius::ZERO,
+        fill,
+    );
+    // Continue the side borders straight to the bottom (no bottom edge drawn).
+    if stroke.width > 0. {
+        painter.vline(
+            r.left() + stroke.width / 2.,
+            (r.bottom() - radius)..=r.bottom(),
+            stroke,
+        );
+        painter.vline(
+            r.right() - stroke.width / 2.,
+            (r.bottom() - radius)..=r.bottom(),
+            stroke,
+        );
+    }
 }
 
 /// Move the field's caret to `caret_char` and persist it (takes effect next
@@ -187,8 +239,20 @@ struct Context {
     inner_start: usize,
     /// Byte offset of the caret.
     caret_byte: usize,
-    /// Byte offset of the `.` separating container from key, when present.
+    /// Byte offset where the inner content ends: the `}}` when `closed`, else
+    /// where the run stops (a following `{{`, or end of string).
+    inner_end: usize,
+    /// Whether a real `}}` closes this placeholder at `inner_end`.
+    closed: bool,
+    /// Byte offset of the first `.` in `[inner_start, inner_end)`, when present.
     dot: Option<usize>,
+}
+
+impl Context {
+    /// Whether the caret is in the key part (past the dot).
+    fn in_key(&self) -> bool {
+        self.dot.is_some_and(|d| self.caret_byte > d)
+    }
 }
 
 /// Byte offset of char index `char_idx` (clamped to `text.len()`).
@@ -221,74 +285,103 @@ fn context(text: &str, caret_byte: usize) -> Option<Context> {
     let before = &text[..caret_byte];
     let open = before.rfind("{{")?;
     let inner_start = open + 2;
-    let inner = &text[inner_start..caret_byte];
     // A `}}` between the braces and the caret means the caret is past a closed
     // placeholder, not inside an open one.
-    if inner.contains("}}") {
+    if text[inner_start..caret_byte].contains("}}") {
         return None;
     }
-    let dot = inner.find('.').map(|d| inner_start + d);
+    // The placeholder ends at the first `}}` after the caret — unless another
+    // `{{` opens first, in which case this one is unclosed.
+    let after = &text[caret_byte..];
+    let (inner_end, closed) = match (after.find("}}"), after.find("{{")) {
+        (Some(c), Some(o)) if o < c => (caret_byte, false),
+        (Some(c), _) => (caret_byte + c, true),
+        (None, Some(_)) => (caret_byte, false),
+        (None, None) => (text.len(), false),
+    };
+    let dot = text[inner_start..inner_end]
+        .find('.')
+        .map(|d| inner_start + d);
     Some(Context {
         inner_start,
         caret_byte,
+        inner_end,
+        closed,
         dot,
     })
 }
 
-/// Candidates for the caret's placeholder: container names before the dot, that
-/// container's keys after it. Prefix-matched case-insensitively; names/keys are
-/// returned verbatim (already uppercase).
-fn suggestions(text: &str, ctx: &Context, env: &EnvSuggestions) -> Vec<Pick> {
-    match ctx.dot {
-        None => {
-            let prefix = text[ctx.inner_start..ctx.caret_byte].to_uppercase();
-            env.iter()
-                .filter(|(name, _)| name.to_uppercase().starts_with(&prefix))
-                .map(|(name, _)| Pick::Container(name.clone()))
-                .collect()
-        }
-        Some(dot) => {
-            let container = text[ctx.inner_start..dot].to_uppercase();
-            let key_prefix = text[dot + 1..ctx.caret_byte].to_uppercase();
-            env.iter()
-                .find(|(name, _)| name.to_uppercase() == container)
-                .map(|(_, keys)| {
-                    keys.iter()
-                        .filter(|k| k.to_uppercase().starts_with(&key_prefix))
-                        .map(|k| Pick::Key(k.clone()))
-                        .collect()
-                })
-                .unwrap_or_default()
-        }
+/// Every candidate for the caret's placeholder: all container names before the
+/// dot, or all keys of the named container after it. No prefix filtering — the
+/// full list is shown and the match is focused (see [`preferred`]). Names/keys
+/// are returned verbatim (already uppercase).
+fn options(text: &str, ctx: &Context, env: &EnvSuggestions) -> Vec<Pick> {
+    if ctx.in_key() {
+        let dot = ctx.dot.expect("in_key implies a dot");
+        let container = text[ctx.inner_start..dot].to_uppercase();
+        env.iter()
+            .find(|(name, _)| name.to_uppercase() == container)
+            .map(|(_, keys)| keys.iter().map(|k| Pick::Key(k.clone())).collect())
+            .unwrap_or_default()
+    } else {
+        env.iter()
+            .map(|(name, _)| Pick::Container(name.clone()))
+            .collect()
     }
 }
 
-/// Insert `"}}"` at `caret` unless the text there already closes the placeholder.
-fn ensure_close(mut s: String, caret: usize) -> String {
-    if !s[caret..].starts_with("}}") {
-        s.insert_str(caret, "}}");
+/// Index of the option matching what's typed so far, so the popup can focus it.
+/// Falls back to `0` when nothing is typed or nothing matches.
+fn preferred(text: &str, ctx: &Context, picks: &[Pick]) -> usize {
+    let prefix = if ctx.in_key() {
+        text[ctx.dot.expect("in_key implies a dot") + 1..ctx.caret_byte].to_uppercase()
+    } else {
+        text[ctx.inner_start..ctx.caret_byte].to_uppercase()
+    };
+    if prefix.is_empty() {
+        return 0;
     }
-    s
+    picks
+        .iter()
+        .position(|p| p.label().to_uppercase().starts_with(&prefix))
+        .unwrap_or(0)
 }
 
-/// Replace the typed container prefix with `name.`, leaving the caret right after
-/// the dot so the key menu opens next.
+/// Byte where the text trailing the placeholder begins (past its `}}`).
+fn tail_start(ctx: &Context) -> usize {
+    if ctx.closed {
+        ctx.inner_end + 2
+    } else {
+        ctx.inner_end
+    }
+}
+
+/// Replace the whole container part with `name.`, keeping any existing `.key`
+/// and the closing braces. Leaves the caret just after the dot so the key menu
+/// opens next.
 ///
 /// # Returns
 /// `(new_text, caret_byte)`.
 fn apply_container(text: &str, ctx: &Context, name: &str) -> (String, usize) {
-    let mut out = String::with_capacity(text.len() + name.len() + 3);
+    let mut out = String::with_capacity(text.len() + name.len() + 4);
     out.push_str(&text[..ctx.inner_start]);
     out.push_str(name);
     out.push('.');
     let caret = out.len();
-    out.push_str(&text[ctx.caret_byte..]);
-    let out = ensure_close(out, caret);
+    match ctx.dot {
+        // Keep the existing `.key…}}` (its dot is replaced by the one above).
+        Some(dot) => out.push_str(&text[dot + 1..]),
+        // No dot yet: close the placeholder and keep whatever trailed it.
+        None => {
+            out.push_str("}}");
+            out.push_str(&text[tail_start(ctx)..]);
+        }
+    }
     (out, caret)
 }
 
-/// Replace the typed key prefix with `key`, ensure the placeholder is closed,
-/// and leave the caret just past the `}}` (a completed reference).
+/// Replace the whole key part with `key`, ensure the placeholder is closed, and
+/// leave the caret just past the `}}` (a completed reference).
 ///
 /// # Returns
 /// `(new_text, caret_byte)`.
@@ -297,11 +390,10 @@ fn apply_key(text: &str, ctx: &Context, key: &str) -> (String, usize) {
     let mut out = String::with_capacity(text.len() + key.len() + 2);
     out.push_str(&text[..dot + 1]);
     out.push_str(key);
-    let after_key = out.len();
-    out.push_str(&text[ctx.caret_byte..]);
-    let out = ensure_close(out, after_key);
-    // Past the closing braces `ensure_close` guarantees at `after_key`.
-    (out, after_key + 2)
+    out.push_str("}}");
+    let caret = out.len();
+    out.push_str(&text[tail_start(ctx)..]);
+    (out, caret)
 }
 
 #[cfg(test)]
@@ -328,22 +420,26 @@ mod tests {
 
     #[test]
     fn context_detects_open_placeholder_and_dot() {
-        // Inside, no dot.
+        // Inside an unclosed run, no dot.
         assert_eq!(
             context("{{AP", 4),
             Some(Context {
                 inner_start: 2,
                 caret_byte: 4,
-                dot: None
+                inner_end: 4,
+                closed: false,
+                dot: None,
             })
         );
-        // Inside, with dot.
+        // Inside a closed placeholder, caret mid-key: the whole `}}` is tracked.
         assert_eq!(
-            context("{{API.HO", 8),
+            context("{{API.HO}}", 8),
             Some(Context {
                 inner_start: 2,
                 caret_byte: 8,
-                dot: Some(5)
+                inner_end: 8,
+                closed: true,
+                dot: Some(5),
             })
         );
         // Outside: caret past a closed placeholder.
@@ -352,34 +448,44 @@ mod tests {
         assert_eq!(context("plain", 5), None);
     }
 
-    /// `suggestions` at the caret, deriving the context from the text.
-    fn suggest_at(text: &str, caret: usize, env: &EnvSuggestions) -> Vec<Pick> {
-        suggestions(text, &context(text, caret).unwrap(), env)
+    /// Options at the caret, deriving the context from the text.
+    fn options_at(text: &str, caret: usize, env: &EnvSuggestions) -> Vec<Pick> {
+        options(text, &context(text, caret).unwrap(), env)
+    }
+
+    /// Preferred index at the caret.
+    fn preferred_at(text: &str, caret: usize, env: &EnvSuggestions) -> usize {
+        let ctx = context(text, caret).unwrap();
+        preferred(text, &ctx, &options(text, &ctx, env))
     }
 
     #[test]
-    fn suggestions_filter_by_prefix() {
+    fn options_show_all_regardless_of_prefix() {
         let env = env();
-        // Container prefix.
+        // Container list is complete even when a prefix is typed.
         assert_eq!(
-            suggest_at("{{A", 3, &env),
-            vec![Pick::Container("API".into())]
-        );
-        // Empty prefix → all containers.
-        assert_eq!(
-            suggest_at("{{", 2, &env),
+            options_at("{{A", 3, &env),
             vec![Pick::Container("API".into()), Pick::Container("DB".into())]
         );
-        // Keys of a container.
+        // Every key of the container, prefix notwithstanding.
         assert_eq!(
-            suggest_at("{{API.T", 7, &env),
-            vec![Pick::Key("TOKEN".into())]
+            options_at("{{API.T", 7, &env),
+            vec![Pick::Key("HOST".into()), Pick::Key("TOKEN".into())]
         );
+    }
+
+    #[test]
+    fn preferred_focuses_the_match() {
+        let env = env();
+        assert_eq!(preferred_at("{{D", 3, &env), 1); // DB
+        assert_eq!(preferred_at("{{A", 3, &env), 0); // API
+        assert_eq!(preferred_at("{{", 2, &env), 0); // no prefix → first
+        assert_eq!(preferred_at("{{API.T", 7, &env), 1); // TOKEN
     }
 
     #[test]
     fn apply_container_inserts_name_dot_and_closes() {
-        // `{{AP|}}` → click API.
+        // `{{AP|}}` → choose API.
         let ctx = context("{{AP}}", 4).unwrap();
         let (out, caret) = apply_container("{{AP}}", &ctx, "API");
         assert_eq!(out, "{{API.}}");
@@ -395,8 +501,26 @@ mod tests {
     }
 
     #[test]
+    fn apply_container_keeps_existing_key() {
+        // `{{AP|.HOST}}` → choose API: the `.HOST}}` survives.
+        let ctx = context("{{AP.HOST}}", 4).unwrap();
+        let (out, _) = apply_container("{{AP.HOST}}", &ctx, "API");
+        assert_eq!(out, "{{API.HOST}}");
+    }
+
+    #[test]
+    fn apply_key_replaces_whole_key_not_just_up_to_caret() {
+        // Regression: caret in the *middle* of the key must replace the entire
+        // key, not insert (which used to yield `{{API.HOSTST}}`).
+        let ctx = context("{{API.HOST}}", 8).unwrap(); // caret at `HO|ST`
+        let (out, caret) = apply_key("{{API.HOST}}", &ctx, "HOST");
+        assert_eq!(out, "{{API.HOST}}");
+        assert_eq!(caret, out.len()); // just past `}}`
+    }
+
+    #[test]
     fn apply_key_completes_and_moves_past_braces() {
-        // `{{API.HO|}}` → click HOST.
+        // `{{API.HO|}}` → choose HOST.
         let ctx = context("{{API.HO}}", 8).unwrap();
         let (out, caret) = apply_key("{{API.HO}}", &ctx, "HOST");
         assert_eq!(out, "{{API.HOST}}");

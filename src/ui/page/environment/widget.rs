@@ -338,20 +338,18 @@ fn draw_var_table(
 
                                 // New-variable row: the last item in the list.
                                 setup_inputs(ui, theme);
-                                if ui
-                                    .add_sized(
-                                        vec2(cell_w, 30.),
-                                        build_cell_textedit(
-                                            &mut data.new_var.0,
-                                            &t("env.new_key"),
-                                            theme,
-                                        ),
-                                    )
-                                    .changed()
-                                {
+                                let new_key_resp = ui.add_sized(
+                                    vec2(cell_w, 30.),
+                                    build_cell_textedit(
+                                        &mut data.new_var.0,
+                                        &t("env.new_key"),
+                                        theme,
+                                    ),
+                                );
+                                if new_key_resp.changed() {
                                     data.new_var.0 = sanitize_name(&data.new_var.0);
                                 }
-                                ui.add_sized(
+                                let new_val_resp = ui.add_sized(
                                     vec2(cell_w, 30.),
                                     build_cell_textedit(
                                         &mut data.new_var.1,
@@ -360,10 +358,14 @@ fn draw_var_table(
                                     ),
                                 );
                                 setup_add_button(ui, theme);
-                                if ui
+                                let add_clicked = ui
                                     .add_sized(vec2(delete_w, 30.), build_add_button(theme))
-                                    .clicked()
-                                {
+                                    .clicked();
+                                // Enter in either field commits the row, like the
+                                // "+" button (`AddEnvVar` no-ops on an empty/dup key).
+                                let submitted =
+                                    enter_pressed(&new_key_resp) || enter_pressed(&new_val_resp);
+                                if add_clicked || submitted {
                                     actions.push(FrapiAction::AddEnvVar);
                                 }
                                 ui.end_row();
@@ -371,6 +373,12 @@ fn draw_var_table(
                     });
             });
     });
+}
+
+/// Whether the user pressed Enter to submit a single-line field (it loses focus
+/// on the same frame the Enter key is registered).
+fn enter_pressed(resp: &egui::Response) -> bool {
+    resp.lost_focus() && resp.ctx.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
 /// One header-label cell, on the overlay fill so it reads as part of the grid.

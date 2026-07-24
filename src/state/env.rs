@@ -183,12 +183,32 @@ impl EnvState {
     }
 
     /// Add a new, empty container, mark it changed, select it, and return its id.
+    ///
+    /// Container names must be unique (they are the `CONTAINER` half of every
+    /// `{{CONTAINER.KEY}}` reference), so a fresh one gets the first free
+    /// `NEW`, `NEW2`, `NEW3`, … name.
     pub fn add_container(&mut self) -> EnvId {
-        let mut container = EnvContainer::new(EnvContainerData::default());
+        let name = self.unique_name("NEW");
+        let mut container = EnvContainer::new(EnvContainerData {
+            name,
+            ..EnvContainerData::default()
+        });
         container.as_changed();
         let id = self.add(container);
         self.select(id);
         id
+    }
+
+    /// The first of `base`, `base2`, `base3`, … not already used by a container.
+    fn unique_name(&self, base: &str) -> String {
+        let taken = |name: &str| self.iter().any(|(_, c)| c.data().name == name);
+        if !taken(base) {
+            return base.to_string();
+        }
+        (2..)
+            .map(|n| format!("{base}{n}"))
+            .find(|candidate| !taken(candidate))
+            .expect("an unused suffix always exists")
     }
 
     /// Remove a container and drop it from the display order. Clears the
@@ -327,6 +347,17 @@ mod tests {
         assert_eq!(map.get("API.HOST").map(String::as_str), Some("example.com"));
         assert_eq!(map.get("API.PORT").map(String::as_str), Some("443"));
         assert_eq!(map.get("API.MISSING"), None);
+    }
+
+    #[test]
+    fn added_containers_get_unique_names() {
+        let mut state = EnvState::new();
+        let a = state.add_container();
+        let b = state.add_container();
+        let c = state.add_container();
+        assert_eq!(state.get(a).unwrap().data().name, "NEW");
+        assert_eq!(state.get(b).unwrap().data().name, "NEW2");
+        assert_eq!(state.get(c).unwrap().data().name, "NEW3");
     }
 
     #[test]
