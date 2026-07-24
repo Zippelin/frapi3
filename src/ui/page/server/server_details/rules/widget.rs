@@ -18,7 +18,7 @@ use crate::{
             rule::{Condition, ConditionKind, UrlGroup},
         },
     },
-    ui::theme::FrapiTheme,
+    ui::{highlight, theme::FrapiTheme},
 };
 
 use crate::ui::page::server::server_details::widget::builder::{
@@ -186,10 +186,12 @@ fn draw_url_group(
                 ui.add_space(6.);
 
                 let uri_w = (ui.available_width() - 22. - 28. - 6. - 28.).max(80.);
+                let mut uri_lay =
+                    highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 11.));
                 if ui
                     .add_sized(
                         vec2(uri_w, 30.),
-                        build_value_textedit(&mut group.uri, "/path", theme),
+                        build_value_textedit(&mut group.uri, "/path", theme).layouter(&mut uri_lay),
                     )
                     .changed()
                 {

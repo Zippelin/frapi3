@@ -99,5 +99,14 @@
   "server.double_click_copy": "Double-click to copy",
   "server.rules_count": "{n} rules",
   "server.clients_count": "{n} clients",
-  "server.unnamed_response": "(unnamed)"
+  "server.unnamed_response": "(unnamed)",
+  "env.title": "Environments",
+  "env.search_containers": "Search containers...",
+  "env.search_vars": "Search key or value...",
+  "env.unnamed": "(unnamed)",
+  "env.empty_no_selection": "Select or create a container",
+  "env.key": "KEY",
+  "env.value": "VALUE",
+  "env.new_key": "New key",
+  "env.new_value": "New value"
 }

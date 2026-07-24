@@ -99,5 +99,14 @@
   "server.double_click_copy": "Двойной клик для копирования",
   "server.rules_count": "правил: {n}",
   "server.clients_count": "клиентов: {n}",
-  "server.unnamed_response": "(без имени)"
+  "server.unnamed_response": "(без имени)",
+  "env.title": "Окружения",
+  "env.search_containers": "Поиск контейнеров...",
+  "env.search_vars": "Поиск по ключу или значению...",
+  "env.unnamed": "(без имени)",
+  "env.empty_no_selection": "Выберите или создайте контейнер",
+  "env.key": "КЛЮЧ",
+  "env.value": "ЗНАЧЕНИЕ",
+  "env.new_key": "Новый ключ",
+  "env.new_value": "Новое значение"
 }

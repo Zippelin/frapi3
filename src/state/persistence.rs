@@ -16,6 +16,7 @@ use crate::{
             Entity, EntityKind, FolderEntityData, NodeId, Tree, request::RequestEntityData,
             websocket::WebsocketEntityData,
         },
+        env::EnvContainerData,
         server::entity::ServerData,
         theme::SelectedTheme,
     },
@@ -30,6 +31,8 @@ pub struct FrapiConfig {
     /// Persisted client entity tree (requests / folders / websockets).
     pub clients: Vec<PersistedEntity>,
     pub servers: PersistedServers,
+    /// Environment-variable containers (name + key/value pairs).
+    pub env: Vec<EnvContainerData>,
     /// Selected UI theme, restored on the next launch.
     pub theme: SelectedTheme,
     /// Selected UI language, restored on the next launch.
@@ -258,7 +261,7 @@ pub fn import_servers(path: &std::path::Path) -> Result<PersistedServers, String
 
 impl FrapiConfig {
     /// Build a config snapshot from the current tree, window size, theme and
-    /// locale. Servers are filled in by the caller.
+    /// locale. Servers and environment containers are filled in by the caller.
     pub fn from_tree(
         tree: &Tree,
         window: WindowConfig,
@@ -269,6 +272,7 @@ impl FrapiConfig {
             window,
             clients: persist_children(tree, *tree.root()),
             servers: PersistedServers::default(),
+            env: Vec::new(),
             theme,
             locale,
         }

@@ -255,6 +255,34 @@ impl FinalizedRequest {
             },
         }
     }
+
+    /// Expand `{{CONTAINER.KEY}}` placeholders in everything that goes on the
+    /// wire except the body: the URL, every header key and value, and the auth
+    /// credentials. Applied once here, right before the request leaves for the
+    /// worker, so the worker only ever sees resolved strings.
+    ///
+    /// # Arguments
+    /// * `env` - the flat `"CONTAINER.KEY" -> value` lookup from
+    ///   [`EnvState::lookup_map`](crate::state::env::EnvState::lookup_map).
+    ///   Unknown well-formed placeholders resolve to empty; malformed ones are
+    ///   left untouched (see [`crate::placeholder`]).
+    pub fn resolve_placeholders(&mut self, env: &std::collections::HashMap<String, String>) {
+        use crate::placeholder::substitute;
+
+        self.url = substitute(&self.url, env);
+        for (key, value) in &mut self.headers {
+            *key = substitute(key, env);
+            *value = substitute(value, env);
+        }
+        match &mut self.authentication {
+            Authentication::None => {}
+            Authentication::Bearer(token) => *token = substitute(token, env),
+            Authentication::Basic { login, password } => {
+                *login = substitute(login, env);
+                *password = substitute(password, env);
+            }
+        }
+    }
 }
 
 /// Copies everything except the body, keeping only the enabled headers.
@@ -366,5 +394,43 @@ mod tests {
         ];
         let request = FinalizedRequest::from_body_raw(source);
         assert_eq!(request.headers, vec![("On".to_string(), "1".to_string())]);
+    }
+
+    #[test]
+    fn resolve_placeholders_expands_url_headers_and_auth() {
+        let env: std::collections::HashMap<String, String> = [
+            ("API.HOST", "https://example.com"),
+            ("API.TOKEN", "secret"),
+            ("H.NAME", "X-Trace"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+
+        let mut source = RequestEntityData {
+            url: "{{API.HOST}}/v1".into(),
+            authentication: Authentication::Bearer("{{API.TOKEN}}".into()),
+            ..Default::default()
+        };
+        source.headers = vec![(true, "{{H.NAME}}".into(), "{{API.MISSING}}".into())];
+
+        let mut request = FinalizedRequest::from_body_raw(source);
+        request.resolve_placeholders(&env);
+
+        assert_eq!(request.url, "https://example.com/v1");
+        // Header key resolved; unknown value resolves to empty.
+        assert_eq!(
+            request.headers,
+            vec![("X-Trace".to_string(), "".to_string())]
+        );
+        match request.authentication {
+            Authentication::Bearer(token) => assert_eq!(token, "secret"),
+            other => panic!("expected Bearer, got {other:?}"),
+        }
+        // Body is carried verbatim (empty here) and never substituted.
+        match request.body {
+            FinalizedRequestBody::Raw(text) => assert_eq!(text, ""),
+            other => panic!("expected Raw, got {other:?}"),
+        }
     }
 }

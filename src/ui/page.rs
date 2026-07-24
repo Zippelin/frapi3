@@ -2,6 +2,7 @@
 //! [`FrapiPages`] in the state and switched from the left menu.
 
 pub mod client;
+pub mod environment;
 pub mod server;
 pub mod settings;
 
@@ -12,6 +13,8 @@ pub enum FrapiPages {
     Client,
     /// Mock HTTP/WebSocket servers.
     Server,
+    /// Environment-variable containers.
+    Environment,
     /// Application settings.
     Settings,
 }

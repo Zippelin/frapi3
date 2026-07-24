@@ -9,6 +9,7 @@ use crate::{
     i18n::SelectedLocale,
     state::{
         client::{NodeId, SelectedRequestEntitySettings, SelectedRequestEntitySettingsBody},
+        env::EnvId,
         server::{ServerTab, entity::ServerKind, list::ServerId},
     },
 };
@@ -125,6 +126,23 @@ pub enum FrapiAction {
     AddResponseHeader,
     /// Remove the response dataset header at this index.
     DeleteResponseHeader(usize),
+
+    // --- Environment variables ---
+    /// Select the environment container with this id.
+    SelectEnvContainer(EnvId),
+    /// Create a new environment container.
+    AddEnvContainer,
+    /// Delete the environment container with this id.
+    DeleteEnvContainer(EnvId),
+    /// The selected container's editable data changed (name or a value).
+    EnvContainerChanged,
+    /// Commit the selected container's pending "new variable" row (no-op if its
+    /// key is blank or already used).
+    AddEnvVar,
+    /// Remove the selected container's variable at this index.
+    DeleteEnvVar(usize),
+    /// Flip the key/value table's ignore-case search toggle.
+    ToggleEnvVarFilterCase,
 }
 
 /// Severity of a [`DebugMessage`]; also the set the log panel filters on.

@@ -15,6 +15,7 @@ use crate::{
 };
 
 pub mod i18n;
+pub mod placeholder;
 pub mod quit;
 pub mod state;
 pub mod ui;

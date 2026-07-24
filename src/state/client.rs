@@ -7,6 +7,8 @@
 //! an optional in-progress `draft` — the basis for the save/cancel and
 //! "unsaved changes" behavior across the app.
 
+use std::collections::HashMap;
+
 use egui::Context;
 use serde::{Deserialize, Serialize};
 use slotmap::{DefaultKey, SlotMap};
@@ -458,71 +460,91 @@ impl Entity {
 
     /// Send the current draft with its body as-is. Requests only; no-op for
     /// other kinds or when there is no draft.
-    pub fn send_as_raw(&mut self, ctx: &Context) {
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup, applied to the URL/headers/auth before send.
+    pub fn send_as_raw(&mut self, ctx: &Context, env: &HashMap<String, String>) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
             && let Some(data) = &editable_entity.draft
         {
-            self.worker
-                .send_request(FinalizedRequest::from_body_raw(data.clone()), ctx)
+            let mut request = FinalizedRequest::from_body_raw(data.clone());
+            request.resolve_placeholders(env);
+            self.worker.send_request(request, ctx)
         }
     }
 
     /// Send the current draft with a JSON body (sets the JSON content type).
     /// Requests only; no-op for other kinds or when there is no draft.
-    pub fn send_as_json(&mut self, ctx: &Context) {
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup, applied to the URL/headers/auth before send.
+    pub fn send_as_json(&mut self, ctx: &Context, env: &HashMap<String, String>) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
             && let Some(data) = &editable_entity.draft
         {
-            self.worker
-                .send_request(FinalizedRequest::from_body_json(data.clone()), ctx)
+            let mut request = FinalizedRequest::from_body_json(data.clone());
+            request.resolve_placeholders(env);
+            self.worker.send_request(request, ctx)
         }
     }
 
     /// Send the current draft with an XML body. Requests only; no-op for other
     /// kinds or when there is no draft.
-    pub fn send_as_xml(&mut self, ctx: &Context) {
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup, applied to the URL/headers/auth before send.
+    pub fn send_as_xml(&mut self, ctx: &Context, env: &HashMap<String, String>) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
             && let Some(data) = &editable_entity.draft
         {
-            self.worker
-                .send_request(FinalizedRequest::from_body_xml(data.clone()), ctx)
+            let mut request = FinalizedRequest::from_body_xml(data.clone());
+            request.resolve_placeholders(env);
+            self.worker.send_request(request, ctx)
         }
     }
 
     /// Send the current draft with an HTML body. Requests only; no-op for other
     /// kinds or when there is no draft.
-    pub fn send_as_html(&mut self, ctx: &Context) {
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup, applied to the URL/headers/auth before send.
+    pub fn send_as_html(&mut self, ctx: &Context, env: &HashMap<String, String>) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
             && let Some(data) = &editable_entity.draft
         {
-            self.worker
-                .send_request(FinalizedRequest::from_body_html(data.clone()), ctx)
+            let mut request = FinalizedRequest::from_body_html(data.clone());
+            request.resolve_placeholders(env);
+            self.worker.send_request(request, ctx)
         }
     }
 
     /// Send the current draft as multipart form data. Requests only; no-op for
     /// other kinds or when there is no draft.
-    pub fn send_as_form_data(&mut self, ctx: &Context) {
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup, applied to the URL/headers/auth before send.
+    pub fn send_as_form_data(&mut self, ctx: &Context, env: &HashMap<String, String>) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Request(editable_entity) = &self.kind
             && let Some(data) = &editable_entity.draft
         {
-            self.worker
-                .send_request(FinalizedRequest::from_body_form_data(data.clone()), ctx)
+            let mut request = FinalizedRequest::from_body_form_data(data.clone());
+            request.resolve_placeholders(env);
+            self.worker.send_request(request, ctx)
         }
     }
 
@@ -531,7 +553,7 @@ impl Entity {
     /// messages are ignored, so this is safe to call once per connect.
     ///
     /// WebSocket entities only; no-op for other kinds or when there is no draft.
-    pub fn connect_websocket(&mut self, ctx: &Context) {
+    pub fn connect_websocket(&mut self, ctx: &Context, env: &HashMap<String, String>) {
         if !self.is_busy() {
             self.start();
         }
@@ -540,25 +562,33 @@ impl Entity {
         {
             let mut data = data.clone();
             data.messages = vec![WebsocketMessage::default()];
-            self.worker
-                .send_websocket(FinalizedRequest::from_websocket(data, 0), ctx)
+            let mut request = FinalizedRequest::from_websocket(data, 0);
+            request.resolve_placeholders(env);
+            self.worker.send_websocket(request, ctx)
         }
     }
 
     /// Send the draft's message at `message_idx` over the socket, connecting
     /// first if needed. WebSocket entities only; no-op for other kinds or when
     /// there is no draft.
-    pub fn send_as_websocket(&mut self, ctx: &Context, message_idx: usize) {
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup, applied to the URL/headers before connect.
+    pub fn send_as_websocket(
+        &mut self,
+        ctx: &Context,
+        message_idx: usize,
+        env: &HashMap<String, String>,
+    ) {
         if !self.is_busy() {
             self.start();
         }
         if let EntityKind::Websocket(editable_entity) = &self.kind
             && let Some(data) = &editable_entity.draft
         {
-            self.worker.send_websocket(
-                FinalizedRequest::from_websocket(data.clone(), message_idx),
-                ctx,
-            )
+            let mut request = FinalizedRequest::from_websocket(data.clone(), message_idx);
+            request.resolve_placeholders(env);
+            self.worker.send_websocket(request, ctx)
         }
     }
 

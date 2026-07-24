@@ -83,6 +83,10 @@ impl PagesMenu {
                             Some(entity) => entity.is_changed(),
                             None => false,
                         },
+                        FrapiPages::Environment => match state.data().env().get_selected() {
+                            Some(container) => container.is_changed(),
+                            None => false,
+                        },
                         FrapiPages::Settings => false,
                     };
 
@@ -110,12 +114,26 @@ impl PagesMenu {
                         }
                     }
 
-                    ui.add_space(ui.available_width() - 140.);
+                    // Reserve room for the right-aligned controls: theme toggle
+                    // (~70), the environment and settings buttons (~30 each).
+                    ui.add_space(ui.available_width() - 175.);
 
                     // Switch theme - btn
                     if ui.add_sized(vec2(70., 25.), theme_button(theme)).clicked() {
                         state.toggle_theme();
                     };
+
+                    // Environment variables - btn
+                    if ui
+                        .add(menu_button(
+                            theme.icon().env(),
+                            state.selected_page == FrapiPages::Environment,
+                            theme,
+                        ))
+                        .clicked()
+                    {
+                        state.select_page(FrapiPages::Environment);
+                    }
 
                     // Settings - btn
                     if ui

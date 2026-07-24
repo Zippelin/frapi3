@@ -11,13 +11,17 @@ use crate::{
     state::{FrapiState, theme::SelectedTheme},
     ui::{
         menu::PagesMenu,
-        page::{client::ClientPage, server::ServerPage, settings::FrapiSettings},
+        page::{
+            client::ClientPage, environment::EnvironmentPage, server::ServerPage,
+            settings::FrapiSettings,
+        },
         theme::FrapiTheme,
     },
 };
 
 mod close_dialog;
 pub mod dropdown;
+pub mod highlight;
 mod menu;
 pub mod page;
 pub mod syntax;
@@ -31,6 +35,7 @@ pub struct FrapiUI {
     pages_menu: PagesMenu,
     client_page: ClientPage,
     server_page: ServerPage,
+    environment_page: EnvironmentPage,
     settings_page: FrapiSettings,
 }
 
@@ -45,6 +50,7 @@ impl FrapiUI {
             pages_menu: PagesMenu::new(),
             client_page: ClientPage::new(),
             server_page: ServerPage::new(),
+            environment_page: EnvironmentPage::new(),
             settings_page: FrapiSettings::new(),
             theme: FrapiTheme::dark(),
         }
@@ -71,6 +77,10 @@ impl FrapiUI {
                     .update(ui, &mut self.state, &mut self.theme)
             }
             page::FrapiPages::Server => self.server_page.update(ui, &mut self.state, &self.theme),
+            page::FrapiPages::Environment => {
+                self.environment_page
+                    .update(ui, &mut self.state, &self.theme)
+            }
             page::FrapiPages::Settings => {
                 self.settings_page.update(ui, &mut self.state, &self.theme)
             }

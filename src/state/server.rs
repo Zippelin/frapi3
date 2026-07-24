@@ -150,11 +150,17 @@ impl ServerState {
 
     /// Start the given server's worker. Returns an error (for a warning) if the
     /// port is already taken by another running server.
+    ///
+    /// # Arguments
+    /// * `env` - environment lookup; each route's `uri` has its
+    ///   `{{CONTAINER.KEY}}` placeholders expanded before the config is frozen
+    ///   into the worker.
     pub fn start_server(
         &mut self,
         kind: ServerKind,
         id: ServerId,
         ctx: &Context,
+        env: &HashMap<String, String>,
     ) -> Result<(), String> {
         let port = self
             .list(kind)
@@ -168,13 +174,18 @@ impl ServerState {
             ));
         }
 
-        let (config, host) = {
+        let (mut config, host) = {
             let entity = self
                 .list(kind)
                 .get(id)
                 .ok_or_else(|| "Server not found".to_string())?;
             (entity.data().clone(), entity.data().bind.host().to_string())
         };
+        // Substitute environment placeholders in the route URIs (server-side,
+        // this is the only field that takes them).
+        for group in &mut config.url_groups {
+            group.uri = crate::placeholder::substitute(&group.uri, env);
+        }
 
         let worker = match kind {
             ServerKind::Http => ServerWorker::start_http(config, &host, port, ctx.clone()),

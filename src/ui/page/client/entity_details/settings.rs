@@ -18,6 +18,7 @@ use crate::{
     i18n::t,
     state::{FrapiState, actions::FrapiAction},
     ui::{
+        highlight,
         page::client::entity_details::settings::widget::{
             builder::build_parents_chain, draw_breadcrumbs, draw_entity_name, draw_method_combobox,
             style::setup_url_text_edit,
@@ -222,10 +223,12 @@ impl EntityDetailsSettings {
             }
 
             setup_url_text_edit(ui, theme);
+            let mut url_lay =
+                highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
             if ui
                 .add_sized(
                     vec2(ui.available_width() - 46., 36.),
-                    build_textedit(&mut request_entity.url, theme, None),
+                    build_textedit(&mut request_entity.url, theme, None).layouter(&mut url_lay),
                 )
                 .changed()
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
@@ -317,11 +320,12 @@ impl EntityDetailsSettings {
         // Draw URL and Play button
         ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
             setup_url_text_edit(ui, theme);
-
+            let mut ws_url_lay =
+                highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
             if ui
                 .add_sized(
                     vec2(ui.available_width() - 46., 36.),
-                    build_textedit(&mut ws_entity.url, theme, None),
+                    build_textedit(&mut ws_entity.url, theme, None).layouter(&mut ws_url_lay),
                 )
                 .changed()
                 && !actions.contains(&FrapiAction::SelectedAsChanged)

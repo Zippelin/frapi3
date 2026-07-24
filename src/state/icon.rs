@@ -12,8 +12,8 @@
 //!   ([`folder`](FrapiIcon::folder)).
 //! * `FontFamily::Name(font().noto_sans_regular())` — Noto Sans Symbols. Source
 //!   of [`home`](FrapiIcon::home), [`diamond`](FrapiIcon::diamond),
-//!   [`sun`](FrapiIcon::sun) and [`moon`](FrapiIcon::moon), which the Monospace
-//!   stack does *not* have.
+//!   [`env`](FrapiIcon::env), [`sun`](FrapiIcon::sun) and [`moon`](FrapiIcon::moon),
+//!   which the Monospace stack does *not* have.
 //!
 //! The app's other named families (`jb_mono_*`, `dm_sans_*`, `syne_*`) hold one
 //! text font each with no fallback, so no icon may be drawn with those.
@@ -26,6 +26,7 @@ pub struct FrapiIcon {
     sun: String,
     moon: String,
     gear: String,
+    env: String,
     folder: String,
     request: String,
     websocket: String,
@@ -51,6 +52,8 @@ impl FrapiIcon {
             sun: "⛯".to_string(),
             moon: "☽".to_string(),
             gear: "⚙".to_string(),
+            // Viewdata square (U+2317): a grid, for the env key/value table.
+            env: "⌗".to_string(),
             folder: "📁".to_string(),
             // Request/response exchange (U+21C4) and a duplex link (U+21CC).
             request: "⇄".to_string(),
@@ -80,6 +83,10 @@ impl FrapiIcon {
     }
     pub fn gear(&self) -> String {
         self.gear.clone()
+    }
+    /// Marks the environment-variables section.
+    pub fn env(&self) -> String {
+        self.env.clone()
     }
     pub fn folder(&self) -> String {
         self.folder.clone()

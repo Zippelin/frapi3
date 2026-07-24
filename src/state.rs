@@ -59,6 +59,7 @@ fn expand_folder(ctx: &Context, folder_id: NodeId) {
 }
 
 pub mod color;
+pub mod env;
 pub mod format;
 pub mod icon;
 pub mod persistence;
@@ -142,6 +143,7 @@ impl FrapiState {
             config.servers.http.clone(),
             config.servers.ws.clone(),
         );
+        *state.data_mut().env_mut() = env::EnvState::from_persisted(config.env.clone());
         state.window = config.window.clone();
         state.selected_theme = config.theme;
         state.selected_locale = config.locale;
@@ -355,12 +357,26 @@ impl FrapiState {
         self.mark_dirty();
     }
 
+    /// Apply an edit to the selected environment container's draft data, marking
+    /// it changed. No-op when nothing is selected.
+    fn edit_selected_env(&mut self, edit: impl FnOnce(&mut crate::state::env::EnvContainerData)) {
+        if let Some(container) = self.data_mut().env_mut().get_selected_mut() {
+            container.begin_edit();
+            if let Some(data) = container.editable_mut().draft_mut() {
+                edit(data);
+            }
+            container.as_changed();
+        }
+        self.mark_dirty();
+    }
+
     /// True if there is anything (structural changes or uncommitted drafts)
     /// worth prompting the user about before closing.
     pub fn has_unsaved_changes(&self) -> bool {
         self.is_dirty
             || self.data().client().tree().any_changed()
             || self.data().server().any_changed()
+            || self.data().env().any_changed()
     }
 
     /// Remember the current window geometry (updated every frame from the
@@ -385,6 +401,7 @@ impl FrapiState {
         );
         let (http, ws) = self.data().server().export();
         config.servers = PersistedServers { http, ws };
+        config.env = self.data().env().export();
         persistence::save(&config)?;
         self.is_dirty = false;
         Ok(())
@@ -586,8 +603,7 @@ impl FrapiState {
                     FrapiPages::Client => {
                         self.data_mut().client_mut().select_entity(node_id);
                     }
-                    FrapiPages::Server => {}
-                    FrapiPages::Settings => {}
+                    FrapiPages::Server | FrapiPages::Settings | FrapiPages::Environment => {}
                 },
                 FrapiAction::Move {
                     id,
@@ -607,8 +623,7 @@ impl FrapiState {
                         // the item as changed, so this leaves no pending edit.
                         let _ = self.write_config();
                     }
-                    FrapiPages::Server => {}
-                    FrapiPages::Settings => {}
+                    FrapiPages::Server | FrapiPages::Settings | FrapiPages::Environment => {}
                 },
                 FrapiAction::Delete(node_id) => match self.selected_page {
                     FrapiPages::Client => {
@@ -622,15 +637,13 @@ impl FrapiState {
                         }
                         self.mark_dirty();
                     }
-                    FrapiPages::Server => {}
-                    FrapiPages::Settings => {}
+                    FrapiPages::Server | FrapiPages::Settings | FrapiPages::Environment => {}
                 },
                 FrapiAction::Unselect => match self.selected_page {
                     FrapiPages::Client => {
                         self.data_mut().client_mut().unselect_entity();
                     }
-                    FrapiPages::Server => {}
-                    FrapiPages::Settings => {}
+                    FrapiPages::Server | FrapiPages::Settings | FrapiPages::Environment => {}
                 },
                 // Save only the currently open entity, and only if it has
                 // changes. Other entities keep their uncommitted drafts (their
@@ -655,6 +668,15 @@ impl FrapiState {
                             self.save_to_file();
                         }
                     }
+                    FrapiPages::Environment => {
+                        if let Some(container) = self.data_mut().env_mut().get_selected_mut()
+                            && container.is_changed()
+                        {
+                            container.commit();
+                            container.as_unchanged();
+                            self.save_to_file();
+                        }
+                    }
                     FrapiPages::Settings => {}
                 },
                 // Switch the UI language: update the global registry so the
@@ -664,11 +686,12 @@ impl FrapiState {
                     crate::i18n::set_locale(locale);
                     self.save_to_file();
                 }
-                // Save everything: commit all client and server drafts, clear
-                // their changed flags, then persist.
+                // Save everything: commit all client, server and environment
+                // drafts, clear their changed flags, then persist.
                 FrapiAction::SaveAll => {
                     self.data_mut().client_mut().tree_mut().commit_all();
                     self.data_mut().server_mut().commit_all();
+                    self.data_mut().env_mut().commit_all();
                     self.save_to_file();
                 }
                 FrapiAction::CancelSelected => match self.selected_page {
@@ -677,6 +700,9 @@ impl FrapiState {
                     }
                     FrapiPages::Server => {
                         self.data_mut().cancel_server_selected_changes();
+                    }
+                    FrapiPages::Environment => {
+                        self.data_mut().cancel_env_selected_changes();
                     }
                     FrapiPages::Settings => {}
                 },
@@ -694,8 +720,7 @@ impl FrapiState {
                         }
                         self.mark_dirty();
                     }
-                    FrapiPages::Server => {}
-                    FrapiPages::Settings => {}
+                    FrapiPages::Server | FrapiPages::Settings | FrapiPages::Environment => {}
                 },
                 FrapiAction::DeleteRequestHeader(id) => {
                     if let Some((_entity_key, entity)) =
@@ -883,6 +908,9 @@ impl FrapiState {
                         .client()
                         .get_selected_entity_settings_body()
                         .clone();
+                    // Resolve the environment lookup before taking the mutable
+                    // entity borrow (both live under `data`).
+                    let env = self.data().env().lookup_map();
 
                     match self.selected_page {
                         FrapiPages::Client => {
@@ -892,23 +920,23 @@ impl FrapiState {
                                 match &entity.kind {
                                     client::EntityKind::Request(_) => match selected_body {
                                         client::SelectedRequestEntitySettingsBody::Json => {
-                                            entity.send_as_json(ctx)
+                                            entity.send_as_json(ctx, &env)
                                         }
                                         client::SelectedRequestEntitySettingsBody::Xml => {
-                                            entity.send_as_xml(ctx)
+                                            entity.send_as_xml(ctx, &env)
                                         }
                                         client::SelectedRequestEntitySettingsBody::Raw => {
-                                            entity.send_as_raw(ctx)
+                                            entity.send_as_raw(ctx, &env)
                                         }
                                         client::SelectedRequestEntitySettingsBody::FormData => {
-                                            entity.send_as_form_data(ctx)
+                                            entity.send_as_form_data(ctx, &env)
                                         }
                                         client::SelectedRequestEntitySettingsBody::Html => {
-                                            entity.send_as_xml(ctx)
+                                            entity.send_as_xml(ctx, &env)
                                         }
                                     },
                                     client::EntityKind::Websocket(_) => {
-                                        entity.connect_websocket(ctx);
+                                        entity.connect_websocket(ctx, &env);
                                     }
                                     client::EntityKind::Folder(_) => {}
                                 }
@@ -1037,7 +1065,7 @@ impl FrapiState {
                     FrapiPages::Client | FrapiPages::Server => {
                         self.data_mut().client_mut().toggle_right_panel()
                     }
-                    FrapiPages::Settings => {}
+                    FrapiPages::Settings | FrapiPages::Environment => {}
                 },
                 FrapiAction::AddRequestFormBodyRow => {
                     let mut selected = self.data_mut().client_mut().get_selected_entity_mut();
@@ -1113,6 +1141,7 @@ impl FrapiState {
                 FrapiAction::SendSelectedWebsocketMessage => {
                     let selected_ws_message =
                         *self.data().client().get_selected_entity_ws_message_idx();
+                    let env = self.data().env().lookup_map();
 
                     match self.selected_page {
                         FrapiPages::Client => {
@@ -1122,14 +1151,13 @@ impl FrapiState {
                                 match &entity.kind {
                                     client::EntityKind::Request(_) => {}
                                     client::EntityKind::Websocket(_) => {
-                                        entity.send_as_websocket(ctx, selected_ws_message);
+                                        entity.send_as_websocket(ctx, selected_ws_message, &env);
                                     }
                                     client::EntityKind::Folder(_) => {}
                                 }
                             }
                         }
-                        FrapiPages::Server => {}
-                        FrapiPages::Settings => {}
+                        FrapiPages::Server | FrapiPages::Settings | FrapiPages::Environment => {}
                     }
                 }
                 FrapiAction::SelectServer(kind, id) => {
@@ -1158,7 +1186,12 @@ impl FrapiState {
                 }
                 FrapiAction::StartServer => {
                     if let Some((kind, id)) = self.data().server().selected() {
-                        match self.data_mut().server_mut().start_server(kind, id, ctx) {
+                        let env = self.data().env().lookup_map();
+                        match self
+                            .data_mut()
+                            .server_mut()
+                            .start_server(kind, id, ctx, &env)
+                        {
                             Ok(()) => {
                                 let addr = self
                                     .data()
@@ -1277,6 +1310,46 @@ impl FrapiState {
                         }
                     });
                 }
+                FrapiAction::SelectEnvContainer(id) => {
+                    self.data_mut().env_mut().select(id);
+                }
+                FrapiAction::AddEnvContainer => {
+                    self.data_mut().env_mut().add_container();
+                    self.mark_dirty();
+                }
+                FrapiAction::DeleteEnvContainer(id) => {
+                    self.data_mut().env_mut().remove(id);
+                    self.mark_dirty();
+                }
+                FrapiAction::EnvContainerChanged => {
+                    if let Some(container) = self.data_mut().env_mut().get_selected_mut() {
+                        container.as_changed();
+                    }
+                    self.mark_dirty();
+                }
+                // Commit the "new variable" row, but only when its key is
+                // non-empty and not already present (keys are unique per
+                // container). The key is already uppercased on input.
+                FrapiAction::AddEnvVar => {
+                    self.edit_selected_env(|data| {
+                        let key = data.new_var.0.clone();
+                        if !key.is_empty() && !data.has_key(&key) {
+                            let value = data.new_var.1.clone();
+                            data.vars.push((key, value));
+                            data.new_var = (String::new(), String::new());
+                        }
+                    });
+                }
+                FrapiAction::DeleteEnvVar(idx) => {
+                    self.edit_selected_env(|data| {
+                        if idx < data.vars.len() {
+                            data.vars.remove(idx);
+                        }
+                    });
+                }
+                FrapiAction::ToggleEnvVarFilterCase => {
+                    self.data_mut().env_mut().toggle_var_filter_ignore_case();
+                }
             }
         }
     }
@@ -1288,6 +1361,7 @@ impl FrapiState {
 pub struct PageData {
     client: ClientState,
     server: ServerState,
+    env: env::EnvState,
 }
 
 impl Default for PageData {
@@ -1297,11 +1371,12 @@ impl Default for PageData {
 }
 
 impl PageData {
-    /// Create empty client and server state.
+    /// Create empty client, server and environment state.
     pub fn new() -> Self {
         Self {
             client: ClientState::new(),
             server: ServerState::new(),
+            env: env::EnvState::new(),
         }
     }
 
@@ -1325,6 +1400,16 @@ impl PageData {
         &self.server
     }
 
+    /// Mutable access to the environment-variable state.
+    pub fn env_mut(&mut self) -> &mut env::EnvState {
+        &mut self.env
+    }
+
+    /// Shared access to the environment-variable state.
+    pub fn env(&self) -> &env::EnvState {
+        &self.env
+    }
+
     /// Drop the selected client entity's uncommitted draft, reverting it to the
     /// last saved data. No-op when nothing is selected.
     pub fn cancel_client_selected_changes(&mut self) {
@@ -1340,6 +1425,15 @@ impl PageData {
         if let Some(entity) = self.server_mut().get_selected_mut() {
             entity.cancel();
             entity.as_unchanged();
+        }
+    }
+
+    /// Drop the selected environment container's uncommitted draft, reverting it
+    /// to the last saved data. No-op when nothing is selected.
+    pub fn cancel_env_selected_changes(&mut self) {
+        if let Some(container) = self.env_mut().get_selected_mut() {
+            container.cancel();
+            container.as_unchanged();
         }
     }
 }
