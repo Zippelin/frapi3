@@ -39,10 +39,13 @@ pub fn placeholder_layouter(
     let valid_color = theme.style().color().accents().orange();
     let invalid_color = theme.style().color().accents().red();
 
-    move |ui: &Ui, buffer: &dyn TextBuffer, wrap_width: f32| {
+    move |ui: &Ui, buffer: &dyn TextBuffer, _wrap_width: f32| {
         let text = buffer.as_str();
         let mut job = LayoutJob::default();
-        job.wrap.max_width = wrap_width;
+        // Never wrap: these fields are single-line, so overflow scrolls the text
+        // horizontally instead of growing the field downward. (egui hands us the
+        // finite available width, which would otherwise wrap.)
+        job.wrap.max_width = f32::INFINITY;
         for (range, kind) in scan(text) {
             let color = match kind {
                 PlaceholderKind::Text => text_color,
@@ -54,6 +57,20 @@ pub fn placeholder_layouter(
                 0.0,
                 TextFormat {
                     color,
+                    font_id: font_id.clone(),
+                    ..Default::default()
+                },
+            );
+        }
+        // An empty buffer yields no sections, so the galley would have no row
+        // height and the caret would render tiny. Seed the font so the caret is
+        // full height before the user types.
+        if job.sections.is_empty() {
+            job.append(
+                "",
+                0.0,
+                TextFormat {
+                    color: text_color,
                     font_id: font_id.clone(),
                     ..Default::default()
                 },

@@ -223,22 +223,26 @@ impl EntityDetailsSettings {
                 actions.push(FrapiAction::SelectedAsChanged);
             }
 
-            setup_url_text_edit(ui, theme);
-            let mut url_lay =
-                highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-            let url_resp = ui.add_sized(
-                vec2(ui.available_width() - 46., 36.),
-                build_textedit(&mut request_entity.url, theme, None).layouter(&mut url_lay),
-            );
+            // Square the field's bottom corners while its completion popup is
+            // open, so field + popup read as one shape (border kept). Scoped so
+            // the style tweak doesn't leak onto the play button beside it.
+            let url_id = egui::Id::new("request-url-field");
+            let url_glued = placeholder_input::popup_is_open(ui, url_id);
+            let url_resp = ui
+                .scope(|ui| {
+                    setup_url_text_edit(ui, theme, url_glued);
+                    let mut url_lay =
+                        highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
+                    ui.add_sized(
+                        vec2(ui.available_width() - 46., 36.),
+                        build_textedit(&mut request_entity.url, theme, None)
+                            .id(url_id)
+                            .layouter(&mut url_lay),
+                    )
+                })
+                .inner;
             let url_edited =
                 placeholder_input::autocomplete(ui, &url_resp, &mut request_entity.url, theme);
-            placeholder_input::glue_field_bottom(
-                ui,
-                &url_resp,
-                theme.style().color().panel().overlay(),
-                egui::Stroke::new(1., theme.style().color().border().default()),
-                8.,
-            );
             if (url_resp.changed() || url_edited)
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
             {
@@ -328,22 +332,23 @@ impl EntityDetailsSettings {
         ui.add_space(20.);
         // Draw URL and Play button
         ui.with_layout(Layout::left_to_right(Align::LEFT), |ui| {
-            setup_url_text_edit(ui, theme);
-            let mut ws_url_lay =
-                highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
-            let ws_url_resp = ui.add_sized(
-                vec2(ui.available_width() - 46., 36.),
-                build_textedit(&mut ws_entity.url, theme, None).layouter(&mut ws_url_lay),
-            );
+            let ws_url_id = egui::Id::new("ws-url-field");
+            let ws_url_glued = placeholder_input::popup_is_open(ui, ws_url_id);
+            let ws_url_resp = ui
+                .scope(|ui| {
+                    setup_url_text_edit(ui, theme, ws_url_glued);
+                    let mut ws_url_lay =
+                        highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
+                    ui.add_sized(
+                        vec2(ui.available_width() - 46., 36.),
+                        build_textedit(&mut ws_entity.url, theme, None)
+                            .id(ws_url_id)
+                            .layouter(&mut ws_url_lay),
+                    )
+                })
+                .inner;
             let ws_url_edited =
                 placeholder_input::autocomplete(ui, &ws_url_resp, &mut ws_entity.url, theme);
-            placeholder_input::glue_field_bottom(
-                ui,
-                &ws_url_resp,
-                theme.style().color().panel().overlay(),
-                egui::Stroke::new(1., theme.style().color().border().default()),
-                8.,
-            );
             if (ws_url_resp.changed() || ws_url_edited)
                 && !actions.contains(&FrapiAction::SelectedAsChanged)
             {

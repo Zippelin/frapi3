@@ -72,4 +72,4 @@ All additional folders for MacOS application made inside `build.rs` before compi
 3. Menus button errors when change page
 4. ~~ Dropdown menu with env suggestion width to short - force text to be multiline~~
 5. ~~Down and up key don't work for suggestions~~
-6. Request URL field caret have minimal size before text enter - work in progress
+6. ~~Request URL field caret have minimal size before text enter~~

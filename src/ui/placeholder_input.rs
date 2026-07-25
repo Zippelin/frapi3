@@ -19,7 +19,7 @@
 use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, Id, Rect, Response, Stroke, Ui, pos2,
+    Id, Response, Ui,
     text::{CCursor, CCursorRange},
     widgets::text_edit::TextEditState,
 };
@@ -160,48 +160,13 @@ pub fn autocomplete(ui: &mut Ui, resp: &Response, text: &mut String, theme: &Fra
 }
 
 /// Whether the completion popup is currently open for the field `id`.
-fn popup_is_open(ui: &Ui, id: Id) -> bool {
+///
+/// Reflects last frame's state, so a field can look it up *before* drawing (e.g.
+/// to square its bottom corners) — the popup persists across frames, so the
+/// one-frame lag isn't visible.
+pub fn popup_is_open(ui: &Ui, id: Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id.with("placeholder-popup-open")))
         .unwrap_or(false)
-}
-
-/// When the completion popup is open under `resp`, paint over the field's bottom
-/// so it reads as glued to the popup below: square bottom corners and no bottom
-/// border. Call at the field's site right after [`autocomplete`].
-///
-/// # Arguments
-/// * `fill` - the field's own background, so the correction blends in.
-/// * `stroke` - the field's side border, continued straight to the bottom;
-///   `Stroke::NONE` when the field has no border.
-/// * `radius` - how much bottom rounding to cover.
-pub fn glue_field_bottom(ui: &Ui, resp: &Response, fill: Color32, stroke: Stroke, radius: f32) {
-    if !popup_is_open(ui, resp.id) {
-        return;
-    }
-    let r = resp.rect;
-    let painter = ui.painter();
-    // Cover the rounded bottom corners and the bottom border with the field bg.
-    painter.rect_filled(
-        Rect::from_min_max(
-            pos2(r.left(), r.bottom() - radius),
-            pos2(r.right(), r.bottom() + 1.),
-        ),
-        CornerRadius::ZERO,
-        fill,
-    );
-    // Continue the side borders straight to the bottom (no bottom edge drawn).
-    if stroke.width > 0. {
-        painter.vline(
-            r.left() + stroke.width / 2.,
-            (r.bottom() - radius)..=r.bottom(),
-            stroke,
-        );
-        painter.vline(
-            r.right() - stroke.width / 2.,
-            (r.bottom() - radius)..=r.bottom(),
-            stroke,
-        );
-    }
 }
 
 /// Move the field's caret to `caret_char` and persist it (takes effect next

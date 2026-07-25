@@ -58,13 +58,27 @@ pub fn setup_description_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
 }
 
 /// Style the URL field: rounded and bordered, blue caret/selection.
-pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme) {
-    ui.style_mut().visuals.widgets.inactive.corner_radius = CornerRadius::same(8);
+///
+/// When `glued` (its completion popup is open), the bottom corners are squared
+/// so the field abuts the popup as one shape while keeping its full border — egui
+/// draws the border following the corner radii, so the color always matches.
+pub fn setup_url_text_edit(ui: &mut Ui, theme: &FrapiTheme, glued: bool) {
+    let radius = if glued {
+        CornerRadius {
+            nw: 8,
+            ne: 8,
+            sw: 0,
+            se: 0,
+        }
+    } else {
+        CornerRadius::same(8)
+    };
+    ui.style_mut().visuals.widgets.inactive.corner_radius = radius;
 
     ui.style_mut().visuals.widgets.inactive.bg_stroke =
         Stroke::new(1., theme.style().color().border().default());
-    ui.style_mut().visuals.widgets.hovered.corner_radius = CornerRadius::same(8);
-    ui.style_mut().visuals.widgets.active.corner_radius = CornerRadius::same(8);
+    ui.style_mut().visuals.widgets.hovered.corner_radius = radius;
+    ui.style_mut().visuals.widgets.active.corner_radius = radius;
     ui.style_mut().visuals.widgets.hovered.bg_stroke =
         Stroke::new(1., theme.style().color().border().default());
     ui.style_mut().visuals.widgets.hovered.expansion = 0.;

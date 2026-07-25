@@ -13,7 +13,7 @@
 
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Key, Layout, Margin, Modifiers,
-    Popup, Rect, Response, ScrollArea, Stroke, TextWrapMode, Ui, pos2,
+    Popup, PopupAnchor, Rect, Response, ScrollArea, Stroke, TextWrapMode, Ui, pos2,
 };
 
 use crate::ui::dropdown::dropdown_popup_style;
@@ -153,10 +153,15 @@ pub fn show(
         ui.data_mut(|d| d.remove::<Nav>(nav_key(anchor.id)));
     }
 
+    // The field's border/expansion draws its frame ~1px inside its rect, so
+    // shrink the anchor to match — otherwise the popup is a pixel or two wider
+    // than the field's visible border.
+    let field = anchor.rect.shrink2(egui::vec2(1., 0.));
+
     // Target visible width of the whole popup.
     let outer = match width {
-        Width::Field => anchor.rect.width(),
-        Width::Content => content_width(ui, anchor, options, theme).max(anchor.rect.width()),
+        Width::Field => field.width(),
+        Width::Content => content_width(ui, anchor, options, theme).max(field.width()),
     };
     // The frame draws its inner margin *around* the content, so the content must
     // be narrower by that much for the visible popup to equal `outer` (otherwise
@@ -179,6 +184,10 @@ pub fn show(
 
     let mut clicked = None;
     let popup = Popup::from_response(anchor)
+        // Anchor to the field's visible rect (shrunk to its border), not the
+        // larger interaction rect `from_response` uses by default — otherwise
+        // the popup is positioned a couple px wider than the field's border.
+        .anchor(PopupAnchor::ParentRect(field))
         .open(true)
         .gap(0.0)
         .frame(frame)
