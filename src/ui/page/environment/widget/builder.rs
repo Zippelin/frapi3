@@ -3,8 +3,8 @@
 //! page looks like the rest of the app.
 
 use egui::{
-    Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin, Pos2, Rect,
-    RichText, Sense, TextEdit, Ui, text::LayoutJob, vec2,
+    Button, CornerRadius, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit,
+    vec2,
 };
 
 use crate::ui::theme::FrapiTheme;
@@ -17,19 +17,6 @@ pub fn build_section_label(text: String, theme: &FrapiTheme) -> Label {
             .color(theme.style().color().text().muted())
             .family(FontFamily::Name(
                 theme.style().font().dm_sans_extrabold().into(),
-            ))
-            .size(11.),
-    )
-    .selectable(false)
-}
-
-/// A muted column label (KEY / VALUE) above the table.
-pub fn build_column_label(text: &str, theme: &FrapiTheme) -> Label {
-    Label::new(
-        RichText::new(text)
-            .color(theme.style().color().text().muted())
-            .family(FontFamily::Name(
-                theme.style().font().dm_sans_regular().into(),
             ))
             .size(11.),
     )
@@ -67,24 +54,6 @@ pub fn build_name_textedit<'a>(text: &'a mut String, theme: &'a FrapiTheme) -> T
         .background_color(theme.style().color().panel().overlay())
 }
 
-/// A key/value table cell. Mirrors `build_header_textedit` (JB Mono 12, tight
-/// margin, elevated background so the 1px grid gaps read as borders).
-pub fn build_cell_textedit<'a>(
-    text: &'a mut String,
-    hint: &str,
-    theme: &'a FrapiTheme,
-) -> TextEdit<'a> {
-    TextEdit::singleline(text)
-        .margin(Margin::same(7))
-        .text_color(theme.style().color().text().primary())
-        .font(FontSelection::FontId(FontId::new(
-            12.,
-            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
-        )))
-        .background_color(theme.style().color().panel().elevated())
-        .hint_text(hint.to_owned())
-}
-
 /// A blue "+" add button (containers and the new-variable row).
 pub fn build_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
     Button::new(
@@ -120,59 +89,6 @@ pub fn build_case_toggle_button(active: bool, theme: &'_ FrapiTheme) -> Button<'
     .fill(fill)
     .corner_radius(CornerRadius::same(6))
     .min_size(vec2(34., 26.))
-}
-
-/// A container row button carrying a pre-built (left-aligned) job. Truncates
-/// with an ellipsis rather than widening the row — same as the request rows
-/// (`build_entity_generic`).
-pub fn build_container_item<'a>(job: LayoutJob) -> Button<'a> {
-    Button::new(job)
-        .corner_radius(CornerRadius::same(6))
-        .fill(Color32::TRANSPARENT)
-        .truncate()
-        .right_text("")
-        .sense(Sense::click())
-}
-
-/// The container row's delete "x", positioned on hover and tinting red — a copy
-/// of the request list's `build_delete_button`.
-pub fn build_list_delete_button<'a>(
-    parent_rect: Rect,
-    ui: &mut Ui,
-    theme: &'a FrapiTheme,
-) -> Button<'a> {
-    let delete_button_rect = Rect {
-        min: Pos2::new(parent_rect.max.x + 10., parent_rect.min.y + 5.),
-        max: Pos2::new(parent_rect.max.x + 30., parent_rect.max.y - 5.),
-    };
-    let is_hovered = ui.rect_contains_pointer(delete_button_rect);
-    let (fill, color) = if is_hovered {
-        (
-            theme.style().color().accents().red_bg(),
-            theme.style().color().accents().red(),
-        )
-    } else {
-        (Color32::TRANSPARENT, theme.style().color().text().muted())
-    };
-
-    Button::new(
-        RichText::new("x")
-            .font(FontId::new(14., FontFamily::Proportional))
-            .color(color),
-    )
-    .fill(fill)
-    .corner_radius(CornerRadius::same(4))
-}
-
-/// The table row's delete "x" (a square grid cell, like the request header
-/// grid's `build_header_row_delete`).
-pub fn build_row_delete_button(theme: &'_ FrapiTheme) -> Button<'_> {
-    Button::new(
-        RichText::new("x")
-            .color(theme.style().color().text().muted())
-            .size(12.),
-    )
-    .corner_radius(CornerRadius::ZERO)
 }
 
 /// Centered muted text for the empty editor (nothing selected).

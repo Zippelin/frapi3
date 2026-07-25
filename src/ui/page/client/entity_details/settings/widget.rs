@@ -12,11 +12,11 @@ use egui::{
 use crate::state::client::settings::HttpVersion;
 use crate::state::client::websocket::WebsocketEntityData;
 use crate::ui::page::client::entity_details::settings::widget::builder::{
-    build_bool_switch, build_delete_button, build_sender, build_settings_label,
-    build_settings_toggle_button, build_textedit_medium,
+    build_delete_button, build_sender, build_settings_label, build_settings_toggle_button,
+    build_textedit_medium,
 };
 use crate::ui::page::client::entity_details::settings::widget::style::{
-    setup_bool_switch, setup_message_item_button_style, setup_ws_add_button,
+    setup_message_item_button_style, setup_ws_add_button,
 };
 use crate::{
     i18n::t,
@@ -29,6 +29,8 @@ use crate::{
         },
     },
     ui::{
+        common_headers,
+        data_table::{Column, DataTable},
         highlight,
         page::client::entity_details::responses::widget::text_view::draw_editable_text,
         page::client::entity_details::settings::{
@@ -36,7 +38,7 @@ use crate::{
             widget::{
                 builder::{
                     build_breadcrumb_item, build_formatter, build_header_label,
-                    build_header_row_add, build_header_row_delete, build_header_textedit,
+                    build_header_row_delete, build_header_textedit,
                     build_settings_selector_body_button, build_settings_selector_button,
                     build_ws_add_button,
                 },
@@ -426,161 +428,50 @@ pub fn draw_request_header_settings(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    let available_width = ui.available_width();
-    ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-        ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-        let mut corner_radius = CornerRadius::default();
-        corner_radius.ne = 6;
-        corner_radius.nw = 6;
-        corner_radius.se = 0;
-        corner_radius.sw = 0;
+    DataTable::new(
+        "request-entity-headers",
+        vec![
+            Column::new(t("common.header")),
+            Column::new(t("common.key")),
+        ],
+    )
+    .active_column(true)
+    .add_row(true)
+    .show(ui, theme, |body| {
+        for (i, (is_active, header_key, header_value)) in entity.headers.iter_mut().enumerate() {
+            if body.active(is_active) {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+            // Key cell suggests common header names; value cell suggests values
+            // for the header just entered. Both keep `{{ }}` completion.
+            if body
+                .suggest_cell(header_key, "", true, &common_headers::keys())
+                .changed
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+            let key = header_key.clone();
+            if body
+                .suggest_cell(header_value, "", true, &common_headers::values(&key))
+                .changed
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+            if body.delete() {
+                actions.push(FrapiAction::DeleteRequestHeader(i));
+            }
+            body.end_row();
+        }
 
-        // Headers of table
-        Frame::new()
-            .fill(theme.style().color().panel().overlay())
-            .inner_margin(Margin::same(1))
-            .corner_radius(corner_radius)
-            .show(ui, |ui| {
-                Grid::new("request-entity-headers-labels")
-                    .spacing(vec2(1., 1.))
-                    .show(ui, |ui| {
-                        let first_column_width = available_width / 2.;
-                        let second_column_width = (available_width / 2.) - 36.;
-                        setup_headers_textedit(ui, theme);
-
-                        Frame::new()
-                            .fill(theme.style().color().panel().overlay())
-                            .show(ui, |ui| {
-                                ui.add_sized(
-                                    vec2(first_column_width, 26.),
-                                    build_header_label(t("common.header"), theme),
-                                );
-                            });
-
-                        Frame::new()
-                            .fill(theme.style().color().panel().overlay())
-                            .show(ui, |ui| {
-                                ui.add_sized(
-                                    vec2(second_column_width, 26.),
-                                    build_header_label(t("common.key"), theme),
-                                );
-                            });
-
-                        ui.end_row();
-                    });
-            });
-
-        // Content of table
-        ScrollArea::vertical().show(ui, |ui| {
-            Frame::new()
-                .fill(theme.style().color().panel().overlay())
-                .inner_margin(Margin::same(1))
-                .corner_radius(CornerRadius::ZERO)
-                .show(ui, |ui| {
-                    Grid::new("request-entity-headers-content")
-                        .spacing(vec2(1., 1.))
-                        .show(ui, |ui| {
-                            let first_column_width = available_width / 2.;
-                            let second_column_width = (available_width / 2.) - 76.;
-
-                            for (i, (is_active, header_key, header_value)) in
-                                &mut entity.headers.iter_mut().enumerate()
-                            {
-                                setup_bool_switch(ui, theme);
-                                if ui
-                                    .add_sized(vec2(10., 26.), build_bool_switch(is_active, theme))
-                                    .changed()
-                                {
-                                    actions.push(FrapiAction::SelectedAsChanged);
-                                };
-
-                                setup_headers_textedit(ui, theme);
-                                let mut key_lay = highlight::placeholder_layouter(
-                                    theme,
-                                    highlight::jb_mono(theme, 12.),
-                                );
-                                let key_resp = ui.add_sized(
-                                    vec2(first_column_width, 26.),
-                                    build_header_textedit(header_key, theme).layouter(&mut key_lay),
-                                );
-                                let key_edited = placeholder_input::autocomplete(
-                                    ui, &key_resp, header_key, theme,
-                                );
-                                if key_resp.changed() || key_edited {
-                                    actions.push(FrapiAction::SelectedAsChanged);
-                                };
-                                let mut val_lay = highlight::placeholder_layouter(
-                                    theme,
-                                    highlight::jb_mono(theme, 12.),
-                                );
-                                let val_resp = ui.add_sized(
-                                    vec2(second_column_width, 26.),
-                                    build_header_textedit(header_value, theme)
-                                        .layouter(&mut val_lay),
-                                );
-                                let val_edited = placeholder_input::autocomplete(
-                                    ui,
-                                    &val_resp,
-                                    header_value,
-                                    theme,
-                                );
-                                if val_resp.changed() || val_edited {
-                                    actions.push(FrapiAction::SelectedAsChanged);
-                                };
-
-                                setup_headers_delete(ui, theme);
-                                if ui
-                                    .add_sized(vec2(26., 26.), build_header_row_delete(theme))
-                                    .clicked()
-                                {
-                                    actions.push(FrapiAction::DeleteRequestHeader(i));
-                                };
-                                ui.end_row();
-                            }
-
-                            ui.allocate_space(vec2(10., 26.));
-                            setup_headers_textedit(ui, theme);
-                            let mut new_key_lay = highlight::placeholder_layouter(
-                                theme,
-                                highlight::jb_mono(theme, 12.),
-                            );
-                            let new_key_resp = ui.add_sized(
-                                vec2(first_column_width, 26.),
-                                build_header_textedit(&mut entity.headers_new_line.0, theme)
-                                    .layouter(&mut new_key_lay),
-                            );
-                            placeholder_input::autocomplete(
-                                ui,
-                                &new_key_resp,
-                                &mut entity.headers_new_line.0,
-                                theme,
-                            );
-                            let mut new_val_lay = highlight::placeholder_layouter(
-                                theme,
-                                highlight::jb_mono(theme, 12.),
-                            );
-                            let new_val_resp = ui.add_sized(
-                                vec2(second_column_width, 26.),
-                                build_header_textedit(&mut entity.headers_new_line.1, theme)
-                                    .layouter(&mut new_val_lay),
-                            );
-                            placeholder_input::autocomplete(
-                                ui,
-                                &new_val_resp,
-                                &mut entity.headers_new_line.1,
-                                theme,
-                            );
-
-                            if ui
-                                .add_sized(vec2(26., 26.), build_header_row_add(theme))
-                                .clicked()
-                            {
-                                actions.push(FrapiAction::AddRequestHeader);
-                            };
-                            ui.end_row();
-                        });
-                })
-        });
+        // Trailing new-header row (no active checkbox).
+        body.active_spacer();
+        body.suggest_cell(&mut entity.headers_new_line.0, "", true, &common_headers::keys());
+        let key = entity.headers_new_line.0.clone();
+        body.suggest_cell(&mut entity.headers_new_line.1, "", true, &common_headers::values(&key));
+        if body.add() {
+            actions.push(FrapiAction::AddRequestHeader);
+        }
+        body.end_row();
     });
 }
 
@@ -591,161 +482,50 @@ pub fn draw_websocket_header_settings(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    let available_width = ui.available_width();
-    ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-        ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-        let mut corner_radius = CornerRadius::default();
-        corner_radius.ne = 6;
-        corner_radius.nw = 6;
-        corner_radius.se = 0;
-        corner_radius.sw = 0;
+    DataTable::new(
+        "request-entity-headers",
+        vec![
+            Column::new(t("common.header")),
+            Column::new(t("common.key")),
+        ],
+    )
+    .active_column(true)
+    .add_row(true)
+    .show(ui, theme, |body| {
+        for (i, (is_active, header_key, header_value)) in entity.headers.iter_mut().enumerate() {
+            if body.active(is_active) {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+            // Key cell suggests common header names; value cell suggests values
+            // for the header just entered. Both keep `{{ }}` completion.
+            if body
+                .suggest_cell(header_key, "", true, &common_headers::keys())
+                .changed
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+            let key = header_key.clone();
+            if body
+                .suggest_cell(header_value, "", true, &common_headers::values(&key))
+                .changed
+            {
+                actions.push(FrapiAction::SelectedAsChanged);
+            }
+            if body.delete() {
+                actions.push(FrapiAction::DeleteRequestHeader(i));
+            }
+            body.end_row();
+        }
 
-        // Headers of table
-        Frame::new()
-            .fill(theme.style().color().panel().overlay())
-            .inner_margin(Margin::same(1))
-            .corner_radius(corner_radius)
-            .show(ui, |ui| {
-                Grid::new("request-entity-headers-labels")
-                    .spacing(vec2(1., 1.))
-                    .show(ui, |ui| {
-                        let first_column_width = available_width / 2.;
-                        let second_column_width = (available_width / 2.) - 36.;
-                        setup_headers_textedit(ui, theme);
-
-                        Frame::new()
-                            .fill(theme.style().color().panel().overlay())
-                            .show(ui, |ui| {
-                                ui.add_sized(
-                                    vec2(first_column_width, 26.),
-                                    build_header_label(t("common.header"), theme),
-                                );
-                            });
-
-                        Frame::new()
-                            .fill(theme.style().color().panel().overlay())
-                            .show(ui, |ui| {
-                                ui.add_sized(
-                                    vec2(second_column_width, 26.),
-                                    build_header_label(t("common.key"), theme),
-                                );
-                            });
-
-                        ui.end_row();
-                    });
-            });
-
-        // Content of table
-        ScrollArea::vertical().show(ui, |ui| {
-            Frame::new()
-                .fill(theme.style().color().panel().overlay())
-                .inner_margin(Margin::same(1))
-                .corner_radius(CornerRadius::ZERO)
-                .show(ui, |ui| {
-                    Grid::new("request-entity-headers-content")
-                        .spacing(vec2(1., 1.))
-                        .show(ui, |ui| {
-                            let first_column_width = available_width / 2.;
-                            let second_column_width = (available_width / 2.) - 76.;
-
-                            for (i, (is_active, header_key, header_value)) in
-                                &mut entity.headers.iter_mut().enumerate()
-                            {
-                                setup_bool_switch(ui, theme);
-                                if ui
-                                    .add_sized(vec2(10., 26.), build_bool_switch(is_active, theme))
-                                    .changed()
-                                {
-                                    actions.push(FrapiAction::SelectedAsChanged);
-                                };
-
-                                setup_headers_textedit(ui, theme);
-                                let mut key_lay = highlight::placeholder_layouter(
-                                    theme,
-                                    highlight::jb_mono(theme, 12.),
-                                );
-                                let key_resp = ui.add_sized(
-                                    vec2(first_column_width, 26.),
-                                    build_header_textedit(header_key, theme).layouter(&mut key_lay),
-                                );
-                                let key_edited = placeholder_input::autocomplete(
-                                    ui, &key_resp, header_key, theme,
-                                );
-                                if key_resp.changed() || key_edited {
-                                    actions.push(FrapiAction::SelectedAsChanged);
-                                };
-                                let mut val_lay = highlight::placeholder_layouter(
-                                    theme,
-                                    highlight::jb_mono(theme, 12.),
-                                );
-                                let val_resp = ui.add_sized(
-                                    vec2(second_column_width, 26.),
-                                    build_header_textedit(header_value, theme)
-                                        .layouter(&mut val_lay),
-                                );
-                                let val_edited = placeholder_input::autocomplete(
-                                    ui,
-                                    &val_resp,
-                                    header_value,
-                                    theme,
-                                );
-                                if val_resp.changed() || val_edited {
-                                    actions.push(FrapiAction::SelectedAsChanged);
-                                };
-
-                                setup_headers_delete(ui, theme);
-                                if ui
-                                    .add_sized(vec2(26., 26.), build_header_row_delete(theme))
-                                    .clicked()
-                                {
-                                    actions.push(FrapiAction::DeleteRequestHeader(i));
-                                };
-                                ui.end_row();
-                            }
-
-                            ui.allocate_space(vec2(10., 26.));
-                            setup_headers_textedit(ui, theme);
-                            let mut new_key_lay = highlight::placeholder_layouter(
-                                theme,
-                                highlight::jb_mono(theme, 12.),
-                            );
-                            let new_key_resp = ui.add_sized(
-                                vec2(first_column_width, 26.),
-                                build_header_textedit(&mut entity.headers_new_line.0, theme)
-                                    .layouter(&mut new_key_lay),
-                            );
-                            placeholder_input::autocomplete(
-                                ui,
-                                &new_key_resp,
-                                &mut entity.headers_new_line.0,
-                                theme,
-                            );
-                            let mut new_val_lay = highlight::placeholder_layouter(
-                                theme,
-                                highlight::jb_mono(theme, 12.),
-                            );
-                            let new_val_resp = ui.add_sized(
-                                vec2(second_column_width, 26.),
-                                build_header_textedit(&mut entity.headers_new_line.1, theme)
-                                    .layouter(&mut new_val_lay),
-                            );
-                            placeholder_input::autocomplete(
-                                ui,
-                                &new_val_resp,
-                                &mut entity.headers_new_line.1,
-                                theme,
-                            );
-
-                            if ui
-                                .add_sized(vec2(26., 26.), build_header_row_add(theme))
-                                .clicked()
-                            {
-                                actions.push(FrapiAction::AddRequestHeader);
-                            };
-                            ui.end_row();
-                        });
-                })
-        });
+        // Trailing new-header row (no active checkbox).
+        body.active_spacer();
+        body.suggest_cell(&mut entity.headers_new_line.0, "", true, &common_headers::keys());
+        let key = entity.headers_new_line.0.clone();
+        body.suggest_cell(&mut entity.headers_new_line.1, "", true, &common_headers::values(&key));
+        if body.add() {
+            actions.push(FrapiAction::AddRequestHeader);
+        }
+        body.end_row();
     });
 }
 

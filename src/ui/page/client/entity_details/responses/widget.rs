@@ -15,9 +15,9 @@ use crate::{
         response::{FinalizedRequestBody, ResponseEntityData, ResponseSection},
     },
     ui::{
+        data_table,
         page::client::entity_details::responses::widget::{
             builder::{
-                build_response_headers_cell, build_response_headers_title,
                 build_response_request_title, build_response_request_value,
                 build_response_selector_button, build_textedit_settings_body_multiline,
             },
@@ -399,95 +399,29 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
 }
 
 // Draw table of response headers
-/// The Headers tab: the response's headers as a two-column table.
+/// The Headers tab: the response's headers as a read-only two-column table on
+/// the shared [`data_table`] widget (long values wrap).
 fn draw_response_headers(
     response: &ResponseEntityData,
     idx: usize,
     ui: &mut Ui,
     theme: &FrapiTheme,
 ) {
-    let available_width = ui.available_width();
-
-    let row_heights = cached_header_heights(
-        ui,
+    data_table::DataTable::new(
         ("response-headers", idx),
-        response.headers(),
-        available_width,
-        theme,
-    );
-
-    ui.set_width(available_width - 50.);
-    TableBuilder::new(ui)
-        .column(Column::exact(available_width / 2.))
-        .column(Column::exact(available_width / 2.))
-        .id_salt(("response-headers", idx))
-        .header(26., |mut ui| {
-            ui.col(|ui| {
-                let mut left_corner_radius = CornerRadius::default();
-                left_corner_radius.nw = 6;
-                Frame::new()
-                    .fill(theme.style().color().panel().overlay())
-                    .corner_radius(left_corner_radius)
-                    .inner_margin(Margin::same(5))
-                    .show(ui, |ui| {
-                        ui.set_width(available_width / 2.);
-                        ui.add(build_response_headers_title(&t("common.header"), theme));
-                    });
-            });
-
-            ui.col(|ui| {
-                let mut right_corner_radius = CornerRadius::default();
-                right_corner_radius.ne = 6;
-                Frame::new()
-                    .fill(theme.style().color().panel().overlay())
-                    .inner_margin(Margin::same(5))
-                    .corner_radius(right_corner_radius)
-                    .show(ui, |ui| {
-                        ui.set_width((available_width / 2.) - 10.);
-                        ui.add(build_response_headers_title(&t("common.key"), theme));
-                    });
-            });
-        })
-        .body(|mut ui| {
-            for ((header_key, header_value), row_height) in
-                response.headers().iter().zip(row_heights)
-            {
-                ui.row(row_height + 10., |mut ui| {
-                    ui.col(|ui| {
-                        let mut margin = Margin::default();
-                        margin.top = 1;
-                        margin.left = 0;
-                        margin.bottom = 1;
-                        margin.right = 1;
-                        Frame::new()
-                            .fill(theme.style().color().panel().hover())
-                            .inner_margin(Margin::symmetric(5, 5))
-                            .outer_margin(margin)
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.set_min_height(row_height);
-                                ui.add(build_response_headers_cell(header_key, theme));
-                            });
-                    });
-                    let mut margin = Margin::default();
-                    margin.top = 1;
-                    margin.left = 1;
-                    margin.bottom = 1;
-                    margin.right = 0;
-                    ui.col(|ui| {
-                        Frame::new()
-                            .fill(theme.style().color().panel().hover())
-                            .inner_margin(Margin::symmetric(5, 5))
-                            .outer_margin(margin)
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.set_min_height(row_height);
-                                ui.add(build_response_headers_cell(header_value, theme));
-                            });
-                    });
-                });
-            }
-        });
+        vec![
+            data_table::Column::new(t("common.header")),
+            data_table::Column::new(t("common.key")),
+        ],
+    )
+    .read_only(true)
+    .show(ui, theme, |body| {
+        for (key, value) in response.headers() {
+            body.label(key);
+            body.label(value);
+            body.end_row();
+        }
+    });
 }
 
 // Draw response header item

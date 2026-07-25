@@ -20,8 +20,11 @@ use crate::{
 };
 
 mod close_dialog;
+pub mod common_headers;
+pub mod data_table;
 pub mod dropdown;
 pub mod highlight;
+pub mod list_row;
 mod menu;
 pub mod page;
 pub mod placeholder_input;

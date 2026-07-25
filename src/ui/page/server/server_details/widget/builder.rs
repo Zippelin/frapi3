@@ -3,7 +3,7 @@
 
 use egui::{
     Align, Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Frame, Margin,
-    RichText, Stroke, TextEdit,
+    RichText, TextEdit,
 };
 
 use crate::ui::theme::FrapiTheme;
@@ -97,13 +97,4 @@ pub(crate) fn build_tab_button<'a>(
             .size(12.),
     )
     .fill(Color32::TRANSPARENT)
-}
-
-/// Frame for the editable-combo suggestion popup.
-pub(crate) fn build_suggestion_popup_frame(theme: &FrapiTheme) -> Frame {
-    Frame::new()
-        .fill(theme.style().color().panel().elevated())
-        .stroke(Stroke::new(1., theme.style().color().border().default()))
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(Margin::same(6))
 }

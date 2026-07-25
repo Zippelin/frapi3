@@ -60,12 +60,12 @@ All additional folders for MacOS application made inside `build.rs` before compi
 7. ~~Create `Settings` page with some base settings~~
 8. Add custom method input
 9. Add request headers defaults
-10. Add request headers standard dropdown variants
+10. ~~Add request headers standard dropdown variants~~
 11. Add send request on Enter
 12. Add request https auto add when not present http or https
 13. Add context menu for requests, servers, response data, env container - to duplicate, delete it
-14. Generalize all list items entities to use save widget everywhere
-15. Generalize table-like widget to use everywhere
+14. ~~Generalize all list items entities to use save widget everywhere~~
+15. ~~Generalize table-like widget to use everywhere~~
 
 ### Bugs:
 

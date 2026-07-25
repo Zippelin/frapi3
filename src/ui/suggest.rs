@@ -244,6 +244,80 @@ pub fn show(
     choice
 }
 
+/// A focus-driven suggestion dropdown for a text field: while `anchor` is
+/// focused it lists `options`, focusing the one matching `text`, and returns the
+/// chosen index. Unlike [`show`] it manages its own open state and caches the
+/// options, so a click that blurs the field (egui reports `has_focus() == false`
+/// that frame) still registers — the same trick the placeholder popup uses.
+///
+/// Meant to sit alongside the `{{…}}` completion popup on the same field: the
+/// caller draws this only when that popup isn't taking the field, so at most one
+/// of them renders per frame.
+pub fn field_dropdown(
+    ui: &mut Ui,
+    anchor: &Response,
+    text: &str,
+    options: &[String],
+    theme: &FrapiTheme,
+) -> Option<usize> {
+    let open_key = anchor.id.with("field-dropdown-open");
+    let opts_key = anchor.id.with("field-dropdown-opts");
+    // Set on a pick to keep the dropdown closed afterwards (otherwise it would
+    // re-arm every frame while the field stays focused). Cleared when the user
+    // interacts again — types, or leaves and re-enters the field.
+    let suppress_key = anchor.id.with("field-dropdown-suppress");
+
+    // While focused, cache the options + the match to focus + the open flag.
+    if anchor.has_focus() {
+        let reinteracted = anchor.changed() || anchor.gained_focus();
+        if reinteracted {
+            ui.data_mut(|d| d.remove::<bool>(suppress_key));
+        }
+        let suppressed = ui.data(|d| d.get_temp::<bool>(suppress_key)).unwrap_or(false);
+        let preferred = preferred_match(text, options);
+        ui.data_mut(|d| {
+            d.insert_temp(open_key, !suppressed && !options.is_empty());
+            d.insert_temp(opts_key, (options.to_vec(), preferred));
+        });
+    }
+
+    // Render from the cache regardless of focus, so the click frame still works.
+    let open = ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
+    let (cached, preferred) = ui.data(|d| d.get_temp::<(Vec<String>, usize)>(opts_key))?;
+    if !open || cached.is_empty() {
+        return None;
+    }
+
+    // `show` re-focuses the anchor on a pick; suppress the dropdown so it doesn't
+    // immediately reopen on the still-focused field.
+    let chosen = show(ui, anchor, &cached, true, preferred, Width::Field, theme);
+    if chosen.is_some() {
+        ui.data_mut(|d| {
+            d.insert_temp(open_key, false);
+            d.insert_temp(suppress_key, true);
+        });
+        return chosen;
+    }
+    // Close once focus has left without a pick (a click elsewhere dismisses it).
+    if !anchor.has_focus() {
+        ui.data_mut(|d| d.insert_temp(open_key, false));
+    }
+    None
+}
+
+/// Index of the first option whose uppercase starts with `text`; `0` when the
+/// text is empty or nothing matches (so the list stays focused at the top).
+fn preferred_match(text: &str, options: &[String]) -> usize {
+    let needle = text.trim().to_uppercase();
+    if needle.is_empty() {
+        return 0;
+    }
+    options
+        .iter()
+        .position(|o| o.to_uppercase().starts_with(&needle))
+        .unwrap_or(0)
+}
+
 /// Width for [`Width::Content`]: the longest option plus padding, capped so the
 /// popup (anchored at the field's left) stays on screen.
 fn content_width(ui: &Ui, anchor: &Response, options: &[String], theme: &FrapiTheme) -> f32 {

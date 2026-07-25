@@ -2,8 +2,8 @@
 //! selected container's name + key/value table (center).
 
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, Frame, Grid, Id, Layout, Margin, Response,
-    ScrollArea, Sense, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, text::LayoutJob, vec2,
+    Align, FontFamily, FontId, Id, Layout, Response, ScrollArea, TextFormat, Ui, text::LayoutJob,
+    vec2,
 };
 
 use crate::{
@@ -13,21 +13,21 @@ use crate::{
         actions::FrapiAction,
         env::{EnvContainerData, EnvId, sanitize_name},
     },
-    ui::theme::FrapiTheme,
+    ui::{
+        data_table::{Column, DataTable},
+        list_row,
+        theme::FrapiTheme,
+    },
 };
 
 pub(crate) mod builder;
 pub(crate) mod style;
 
 use builder::{
-    build_add_button, build_case_toggle_button, build_cell_textedit, build_column_label,
-    build_container_item, build_empty_label, build_list_delete_button, build_name_textedit,
-    build_row_delete_button, build_search_textedit, build_section_label,
+    build_add_button, build_case_toggle_button, build_empty_label, build_name_textedit,
+    build_search_textedit, build_section_label,
 };
-use style::{
-    setup_add_button, setup_inputs, setup_item_button, setup_name_input, setup_row_delete,
-    setup_search_style,
-};
+use style::{setup_add_button, setup_name_input, setup_search_style};
 
 /// Left panel: heading + add button, a search box, and the scrollable list of
 /// containers with per-row select and delete.
@@ -105,7 +105,8 @@ pub(crate) fn draw_container_list(ui: &mut Ui, state: &mut FrapiState, theme: &F
 }
 
 /// One container row: hover/selection background, left-aligned truncated name,
-/// and (on hover) a red delete button — mirrors the request list rows.
+/// and (on hover) a red delete button. Shares the request/response list chrome
+/// via [`list_row`].
 ///
 /// # Returns
 /// `(select, delete)`; `delete` is `None` unless the row is hovered.
@@ -115,8 +116,6 @@ fn draw_container_item(
     is_selected: bool,
     theme: &FrapiTheme,
 ) -> (Response, Option<Response>) {
-    setup_item_button(ui);
-
     let label = if name.is_empty() {
         t("env.unnamed")
     } else {
@@ -137,47 +136,7 @@ fn draw_container_item(
         },
     );
 
-    // Fixed-height row, hover/selection painted by hand (see the request list's
-    // `draw_entity_frame`).
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::hover());
-    let is_hovered = ui.rect_contains_pointer(rect);
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-
-    let bg = if is_selected || is_hovered {
-        theme.style().color().panel().overlay()
-    } else {
-        Color32::TRANSPARENT
-    };
-    let stroke = if is_selected {
-        Stroke::new(1., theme.style().color().border().selection())
-    } else {
-        Stroke::NONE
-    };
-    ui.painter().rect_filled(rect, 6.0, bg);
-    ui.painter()
-        .rect_stroke(rect, 6.0, stroke, StrokeKind::Middle);
-
-    let select_w = if is_hovered {
-        (ui.available_width() - 36.).max(30.)
-    } else {
-        ui.available_width()
-    };
-    let select_resp = child.add_sized(vec2(select_w, 30.), build_container_item(job));
-
-    let delete_resp = if is_hovered {
-        Some(child.add_sized(
-            vec2(20., 20.),
-            build_list_delete_button(select_resp.rect, ui, theme),
-        ))
-    } else {
-        None
-    };
-
-    (select_resp, delete_resp)
+    list_row::row(ui, job, 30., is_selected, list_row::Delete::OnHover, theme)
 }
 
 /// Center panel: the selected container's name and key/value table, or an
@@ -251,143 +210,47 @@ fn draw_var_table(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    let available_width = ui.available_width();
-    let delete_w = 26.;
-    let cell_w = ((available_width - delete_w - 6.) / 2.).max(70.);
-    let overlay = theme.style().color().panel().overlay();
+    let mut changed = false;
+    DataTable::new(
+        "env-var-table",
+        vec![Column::new(t("env.key")), Column::new(t("env.value"))],
+    )
+    .add_row(true)
+    .show(ui, theme, |body| {
+        for i in 0..data.vars.len() {
+            if !row_matches(&data.vars[i].0, &data.vars[i].1, needle, ignore_case) {
+                continue;
+            }
+            // Keys are sanitized (env placeholders reference them verbatim).
+            if body.cell(&mut data.vars[i].0, "", false).changed {
+                data.vars[i].0 = sanitize_name(&data.vars[i].0);
+                changed = true;
+            }
+            if body.cell(&mut data.vars[i].1, "", false).changed {
+                changed = true;
+            }
+            if body.delete() {
+                actions.push(FrapiAction::DeleteEnvVar(i));
+            }
+            body.end_row();
+        }
 
-    ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-        ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-
-        // Header labels (rounded top).
-        let mut corner = CornerRadius::ZERO;
-        corner.nw = 6;
-        corner.ne = 6;
-        Frame::new()
-            .fill(overlay)
-            .inner_margin(Margin::same(1))
-            .corner_radius(corner)
-            .show(ui, |ui| {
-                Grid::new("env-var-labels")
-                    .spacing(vec2(1., 1.))
-                    .show(ui, |ui| {
-                        cell_label(ui, &t("env.key"), cell_w, theme);
-                        cell_label(ui, &t("env.value"), cell_w, theme);
-                        cell_label(ui, "", delete_w, theme);
-                        ui.end_row();
-                    });
-            });
-
-        // Scrollable content: existing rows then the new-variable row.
-        ScrollArea::vertical()
-            .id_salt("env-var-table")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                Frame::new()
-                    .fill(overlay)
-                    .inner_margin(Margin::same(1))
-                    .show(ui, |ui| {
-                        Grid::new("env-var-content")
-                            .spacing(vec2(1., 1.))
-                            .show(ui, |ui| {
-                                setup_inputs(ui, theme);
-                                let mut changed = false;
-                                for i in 0..data.vars.len() {
-                                    if !row_matches(
-                                        &data.vars[i].0,
-                                        &data.vars[i].1,
-                                        needle,
-                                        ignore_case,
-                                    ) {
-                                        continue;
-                                    }
-                                    if ui
-                                        .add_sized(
-                                            vec2(cell_w, 30.),
-                                            build_cell_textedit(&mut data.vars[i].0, "", theme),
-                                        )
-                                        .changed()
-                                    {
-                                        data.vars[i].0 = sanitize_name(&data.vars[i].0);
-                                        changed = true;
-                                    }
-                                    if ui
-                                        .add_sized(
-                                            vec2(cell_w, 30.),
-                                            build_cell_textedit(&mut data.vars[i].1, "", theme),
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                    }
-                                    setup_row_delete(ui, theme);
-                                    if ui
-                                        .add_sized(
-                                            vec2(delete_w, 30.),
-                                            build_row_delete_button(theme),
-                                        )
-                                        .clicked()
-                                    {
-                                        actions.push(FrapiAction::DeleteEnvVar(i));
-                                    }
-                                    ui.end_row();
-                                }
-                                if changed {
-                                    actions.push(FrapiAction::EnvContainerChanged);
-                                }
-
-                                // New-variable row: the last item in the list.
-                                setup_inputs(ui, theme);
-                                let new_key_resp = ui.add_sized(
-                                    vec2(cell_w, 30.),
-                                    build_cell_textedit(
-                                        &mut data.new_var.0,
-                                        &t("env.new_key"),
-                                        theme,
-                                    ),
-                                );
-                                if new_key_resp.changed() {
-                                    data.new_var.0 = sanitize_name(&data.new_var.0);
-                                }
-                                let new_val_resp = ui.add_sized(
-                                    vec2(cell_w, 30.),
-                                    build_cell_textedit(
-                                        &mut data.new_var.1,
-                                        &t("env.new_value"),
-                                        theme,
-                                    ),
-                                );
-                                setup_add_button(ui, theme);
-                                let add_clicked = ui
-                                    .add_sized(vec2(delete_w, 30.), build_add_button(theme))
-                                    .clicked();
-                                // Enter in either field commits the row, like the
-                                // "+" button (`AddEnvVar` no-ops on an empty/dup key).
-                                let submitted =
-                                    enter_pressed(&new_key_resp) || enter_pressed(&new_val_resp);
-                                if add_clicked || submitted {
-                                    actions.push(FrapiAction::AddEnvVar);
-                                }
-                                ui.end_row();
-                            });
-                    });
-            });
+        // New-variable row: the last item in the list. Enter in either field
+        // commits it, like the "+" (`AddEnvVar` no-ops on an empty/dup key).
+        let key = body.cell(&mut data.new_var.0, &t("env.new_key"), false);
+        if key.changed {
+            data.new_var.0 = sanitize_name(&data.new_var.0);
+        }
+        let value = body.cell(&mut data.new_var.1, &t("env.new_value"), false);
+        if body.add() || key.entered || value.entered {
+            actions.push(FrapiAction::AddEnvVar);
+        }
+        body.end_row();
     });
-}
 
-/// Whether the user pressed Enter to submit a single-line field (it loses focus
-/// on the same frame the Enter key is registered).
-fn enter_pressed(resp: &egui::Response) -> bool {
-    resp.lost_focus() && resp.ctx.input(|i| i.key_pressed(egui::Key::Enter))
-}
-
-/// One header-label cell, on the overlay fill so it reads as part of the grid.
-fn cell_label(ui: &mut Ui, text: &str, width: f32, theme: &FrapiTheme) {
-    Frame::new()
-        .fill(theme.style().color().panel().overlay())
-        .show(ui, |ui| {
-            ui.add_sized(vec2(width, 24.), build_column_label(text, theme));
-        });
+    if changed {
+        actions.push(FrapiAction::EnvContainerChanged);
+    }
 }
 
 /// Whether a row passes the table search needle.

@@ -1,6 +1,6 @@
 //! Widget builders for the responses panel (labels, cells, selector buttons).
 
-use egui::{Align, Button, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit};
+use egui::{Button, FontFamily, FontId, FontSelection, Label, Margin, RichText, TextEdit};
 
 use crate::ui::theme::FrapiTheme;
 
@@ -31,34 +31,6 @@ pub fn build_response_selector_button<'a>(
             ))
             .size(12.),
     )
-}
-
-/// Column heading in a response's headers table.
-pub fn build_response_headers_title(text: &str, theme: &FrapiTheme) -> Label {
-    Label::new(
-        RichText::new(text)
-            .color(theme.style().color().text().secondary())
-            .size(12.)
-            .family(FontFamily::Name(
-                theme.style().font().dm_sans_extrabold().into(),
-            )),
-    )
-    .selectable(false)
-    .halign(Align::Center)
-}
-
-/// A cell in a response's headers table; wraps rather than truncating.
-pub fn build_response_headers_cell(text: &str, theme: &FrapiTheme) -> Label {
-    Label::new(
-        RichText::new(text)
-            .color(theme.style().color().text().muted())
-            .size(11.)
-            .family(FontFamily::Name(
-                theme.style().font().jb_mono_regular().into(),
-            )),
-    )
-    .halign(Align::Min)
-    .wrap()
 }
 
 /// Section heading in the saved-request view.

@@ -172,17 +172,6 @@ pub fn setup_formatter(ui: &mut Ui, theme: &FrapiTheme) {
         Stroke::new(1., theme.style().color().accents().blue());
 }
 
-/// Style the on/off checkbox in the settings rows.
-pub fn setup_bool_switch(ui: &mut Ui, theme: &FrapiTheme) {
-    let fg = Stroke::new(1., theme.style().color().text().primary());
-    ui.style_mut().spacing.item_spacing = vec2(0., 0.);
-    for_interactive_states(ui, |w| {
-        w.corner_radius = CornerRadius::same(3);
-        w.fg_stroke = fg;
-        w.bg_stroke = Stroke::NONE;
-    });
-}
-
 /// Style a websocket message row: transparent, so selection paints its own
 /// background.
 pub fn setup_message_item_button_style(ui: &mut Ui) {

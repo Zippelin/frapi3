@@ -7,9 +7,9 @@
 //! areas (and the flicker) that per-row hit-testing produced.
 
 use egui::{
-    Align, Button, Color32, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Id,
-    InnerResponse, LayerId, Layout, Order, Popup, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
-    TextFormat, Ui, UiBuilder, collapsing_header::CollapsingState, pos2, text::LayoutJob, vec2,
+    Align, Button, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Id, InnerResponse,
+    LayerId, Layout, Order, Popup, Pos2, Rect, Response, Stroke, StrokeKind, TextFormat, Ui,
+    collapsing_header::CollapsingState, pos2, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -19,10 +19,10 @@ use crate::{
         client::{Entity, EntityKind, NodeId, request::Method},
     },
     ui::{
+        list_row,
         page::client::entity_list::widget::{
             builder::{
-                build_delete_button, build_entity_generic, build_fold_button, build_header_label,
-                build_search_textedit,
+                build_entity_generic, build_fold_button, build_header_label, build_search_textedit,
             },
             style::{
                 setup_button_style, setup_fold_buttons, setup_request_add_style,
@@ -637,7 +637,7 @@ fn draw_entity_folder_header(
     let delete_response = if is_hovered {
         Some(child_ui.add_sized(
             vec2(20., 20.),
-            build_delete_button(header.response.rect, ui, theme),
+            list_row::delete_button(header.response.rect, ui, theme),
         ))
     } else {
         None
@@ -748,7 +748,7 @@ fn draw_entity_request(
     let delete_response = if show_extras {
         Some(child_ui.add_sized(
             vec2(20., 20.),
-            build_delete_button(selection_response.rect, ui, theme),
+            list_row::delete_button(selection_response.rect, ui, theme),
         ))
     } else {
         None
@@ -760,38 +760,16 @@ fn draw_entity_request(
 /// Draw hover sensitive frame for button. `hover_bg` gates the hover background
 /// (disabled for requests while a drag is in progress). Returns the child ui,
 /// the hover flag, and the row rect (used for drop-target detection).
+///
+/// Thin wrapper over the shared [`list_row::frame`] at the request rows' 30px
+/// height.
 fn draw_entity_frame(
     ui: &mut Ui,
     is_selected: bool,
     hover_bg: bool,
     theme: &FrapiTheme,
 ) -> (Ui, bool, Rect) {
-    let desired_size = vec2(ui.available_width(), 30.0);
-    let (rect, _) = ui.allocate_exact_size(desired_size, Sense::hover());
-    let is_hovered = ui.rect_contains_pointer(rect);
-
-    let child_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-
-    let bg_color = if is_selected || (is_hovered && hover_bg) {
-        theme.style().color().panel().overlay()
-    } else {
-        Color32::TRANSPARENT
-    };
-
-    let stroke = if is_selected {
-        Stroke::new(1., theme.style().color().border().selection())
-    } else {
-        Stroke::NONE
-    };
-
-    ui.painter().rect_filled(rect, 6.0, bg_color);
-    ui.painter()
-        .rect_stroke(rect, 6.0, stroke, egui::StrokeKind::Middle);
-    (child_ui, is_hovered, rect)
+    list_row::frame(ui, 30.0, is_selected, hover_bg, theme)
 }
 
 /// Draw a websocket row: WS badge, name, and (on hover) the delete button.
@@ -873,7 +851,7 @@ fn draw_entity_websocket(
     let delete_response = if show_extras {
         Some(child_ui.add_sized(
             vec2(20., 20.),
-            build_delete_button(selection_response.rect, ui, theme),
+            list_row::delete_button(selection_response.rect, ui, theme),
         ))
     } else {
         None

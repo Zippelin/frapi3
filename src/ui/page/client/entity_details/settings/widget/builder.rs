@@ -2,7 +2,7 @@
 //! selector buttons).
 
 use egui::{
-    Align, Button, Checkbox, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label,
+    Align, Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Label,
     Margin, Pos2, Rect, RichText, Stroke, TextEdit, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
@@ -266,12 +266,6 @@ pub fn build_sender(theme: &'_ FrapiTheme) -> Button<'_> {
         .fill(theme.style().color().panel().elevated())
 }
 
-/// The "+" that commits the draft header row.
-pub fn build_header_row_add(theme: &'_ FrapiTheme) -> Button<'_> {
-    Button::new(RichText::new("+").color(theme.style().color().accents().blue()))
-        .corner_radius(CornerRadius::ZERO)
-}
-
 /// Add ("+") button for the WS message variants header. No explicit fill so the
 /// hover `weak_bg_fill` from `setup_ws_add_button` shows through.
 pub fn build_ws_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
@@ -281,12 +275,6 @@ pub fn build_ws_add_button(theme: &'_ FrapiTheme) -> Button<'_> {
             .size(15.),
     )
     .corner_radius(CornerRadius::same(6))
-}
-
-/// The on/off checkbox bound to `state`.
-pub fn build_bool_switch<'a>(state: &'a mut bool, theme: &'a FrapiTheme) -> Checkbox<'a> {
-    let _ = theme;
-    Checkbox::without_text(state)
 }
 
 /// Creating delete button for folders entity.

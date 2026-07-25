@@ -21,65 +21,6 @@ pub(crate) fn build_body_multiline<'a>(
         .background_color(theme.style().color().panel().overlay())
 }
 
-/// Common response-header names for the key dropdown.
-pub(crate) const COMMON_HEADER_KEYS: &[&str] = &[
-    "Content-Type",
-    "Cache-Control",
-    "Content-Length",
-    "Content-Encoding",
-    "Content-Disposition",
-    "Set-Cookie",
-    "Access-Control-Allow-Origin",
-    "Access-Control-Allow-Methods",
-    "Access-Control-Allow-Headers",
-    "ETag",
-    "Last-Modified",
-    "Location",
-    "Server",
-    "Date",
-    "Vary",
-    "Connection",
-    "Retry-After",
-    "WWW-Authenticate",
-    "X-Content-Type-Options",
-    "X-Frame-Options",
-];
-
-/// Common values for a given response header (empty if none well-known).
-pub(crate) fn common_header_values(key: &str) -> &'static [&'static str] {
-    match key.to_ascii_lowercase().as_str() {
-        "content-type" => &[
-            "application/json",
-            "text/html; charset=utf-8",
-            "text/plain; charset=utf-8",
-            "application/xml",
-            "application/octet-stream",
-            "text/css",
-            "application/javascript",
-            "multipart/form-data",
-        ],
-        "cache-control" => &[
-            "no-cache",
-            "no-store",
-            "max-age=3600",
-            "public, max-age=31536000",
-            "private",
-            "must-revalidate",
-        ],
-        "content-encoding" => &["gzip", "br", "deflate", "identity"],
-        "connection" => &["keep-alive", "close"],
-        "access-control-allow-origin" => &["*"],
-        "access-control-allow-methods" => &["GET, POST, PUT, PATCH, DELETE, OPTIONS"],
-        "access-control-allow-headers" => &["Content-Type, Authorization"],
-        "vary" => &["Accept-Encoding", "Origin", "Accept"],
-        "x-content-type-options" => &["nosniff"],
-        "x-frame-options" => &["DENY", "SAMEORIGIN"],
-        "content-disposition" => &["inline", "attachment"],
-        "www-authenticate" => &["Bearer", "Basic"],
-        _ => &[],
-    }
-}
-
 /// Common HTTP status codes with their reason phrase.
 pub(crate) const STATUS_CODES: &[(u16, &str)] = &[
     (200, "OK"),

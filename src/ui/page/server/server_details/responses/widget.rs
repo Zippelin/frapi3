@@ -3,9 +3,8 @@
 //! right, plus the editable header combo and status-code dropdown.
 
 use egui::{
-    Align, Button, CentralPanel, Color32, ComboBox, CornerRadius, FontFamily, Frame, Layout,
-    Margin, Panel, Popup, PopupCloseBehavior, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui,
-    vec2,
+    Align, CentralPanel, ComboBox, FontFamily, FontId, Frame, Layout, Margin, Panel, RichText,
+    ScrollArea, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -18,21 +17,25 @@ use crate::{
             response::ResponseDataset,
         },
     },
-    ui::theme::FrapiTheme,
+    ui::{
+        common_headers,
+        data_table::{Column, DataTable},
+        list_row,
+        theme::FrapiTheme,
+    },
 };
 
 use crate::ui::page::server::server_details::widget::builder::{
-    build_add_button, build_delete_button, build_dropdown_text, build_field_label,
-    build_suggestion_popup_frame, build_value_textedit,
+    build_dropdown_text, build_field_label, build_value_textedit,
 };
 use crate::ui::page::server::server_details::widget::rules_header;
 use crate::ui::page::server::server_details::widget::style::{
-    setup_add_button, setup_dropdown, setup_dropdown_popup, setup_inputs,
+    setup_dropdown, setup_dropdown_popup, setup_inputs,
 };
 
 pub(crate) mod builder;
 
-use builder::{COMMON_HEADER_KEYS, STATUS_CODES, build_body_multiline, common_header_values};
+use builder::{STATUS_CODES, build_body_multiline};
 
 /// Dataset names on the left, the selected dataset's editor on the right.
 pub(crate) fn draw_responses(
@@ -116,7 +119,8 @@ fn draw_response_names(
         });
 }
 
-/// One dataset row; highlighted while selected, with a delete button on hover.
+/// One dataset row; highlighted while selected, with an always-visible delete
+/// button. Shares the request/env list chrome via [`list_row`].
 fn draw_response_name_item(
     ui: &mut Ui,
     name: &str,
@@ -125,67 +129,40 @@ fn draw_response_name_item(
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.;
-        // Left inset so the left-aligned name isn't flush to the edge.
-        ui.style_mut().spacing.button_padding = vec2(8., 0.);
-        // Keep the text position fixed across states. egui offsets a button's
-        // content by `button_padding - bg_stroke.width`, so a hover border of a
-        // different width would shift the left-aligned name; zero the border on
-        // every state and show hover feedback with a fill instead.
-        {
-            let w = &mut ui.style_mut().visuals.widgets;
-            w.inactive.bg_stroke = Stroke::NONE;
-            w.hovered.bg_stroke = Stroke::NONE;
-            w.active.bg_stroke = Stroke::NONE;
-            w.hovered.expansion = 0.;
-            w.active.expansion = 0.;
-            w.inactive.weak_bg_fill = Color32::TRANSPARENT;
-            w.hovered.weak_bg_fill = theme.style().color().panel().hover();
-            w.active.weak_bg_fill = theme.style().color().panel().hover();
-        }
+    let display = if name.trim().is_empty() {
+        t("server.unnamed_response")
+    } else {
+        name.to_string()
+    };
+    let color = if selected {
+        theme.style().color().text().primary()
+    } else {
+        theme.style().color().text().secondary()
+    };
+    let mut job = LayoutJob::default();
+    job.append(
+        &display,
+        8.,
+        TextFormat {
+            color,
+            font_id: FontId::new(
+                11.,
+                FontFamily::Name(theme.style().font().dm_sans_regular().into()),
+            ),
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
 
-        let name_w = (ui.available_width() - 30.).max(40.);
-        let display = if name.trim().is_empty() {
-            t("server.unnamed_response")
-        } else {
-            name.to_string()
-        };
-        let color = if selected {
-            theme.style().color().text().primary()
-        } else {
-            theme.style().color().text().secondary()
-        };
-        let mut button = Button::new(
-            RichText::new(display)
-                .color(color)
-                .family(FontFamily::Name(
-                    theme.style().font().dm_sans_regular().into(),
-                ))
-                .size(11.),
-        )
-        .corner_radius(CornerRadius::same(6))
-        .truncate()
-        // Left-aligns the label (same trick the client entity list uses).
-        .right_text("");
-        if selected {
-            // Selected: fixed highlight fill + selection border (its stroke is
-            // the drawn frame, not `bg_stroke`, so it doesn't shift the text).
-            button = button
-                .fill(theme.style().color().panel().overlay())
-                .stroke(Stroke::new(1., theme.style().color().border().selection()));
-        }
-        if ui.add_sized(vec2(name_w, 28.), button).clicked() {
-            actions.push(FrapiAction::SelectResponseDataset(i));
-        }
-        setup_add_button(ui, theme);
-        if ui
-            .add_sized(vec2(26., 28.), build_delete_button(theme))
-            .clicked()
-        {
-            actions.push(FrapiAction::DeleteResponseDataset(i));
-        }
-    });
+    let (select, delete) = list_row::row(ui, job, 28., selected, list_row::Delete::Always, theme);
+    if select.clicked() {
+        actions.push(FrapiAction::SelectResponseDataset(i));
+    }
+    if let Some(delete) = delete
+        && delete.clicked()
+    {
+        actions.push(FrapiAction::DeleteResponseDataset(i));
+    }
 }
 
 /// Editor for the selected dataset. HTTP: name + body + status on the left,
@@ -318,84 +295,46 @@ fn draw_response_headers(
     column_header(ui, &t("server.headers"), theme);
     ui.add_space(6.);
 
-    // Reserve the scrollbar's width in the row layout up front, so rows keep a
-    // constant width whether or not the list overflows — no reflow/jump when the
-    // bar appears — while the bar itself only shows when actually needed.
-    ui.spacing_mut().scroll.floating = false;
-    let scrollbar_w = ui.spacing().scroll.allocated_width();
-    let content_w = (ui.available_width() - scrollbar_w).max(60.);
-    let field_w = ((content_w - 26. - 12.) / 2.).max(60.);
-
-    ScrollArea::vertical()
-        .id_salt("response-headers")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            for i in 0..dataset.headers.len() {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.;
-                    if editable_combo(
-                        ui,
-                        &mut dataset.headers[i].1,
-                        COMMON_HEADER_KEYS,
-                        ("hkey", i),
-                        field_w,
-                        theme,
-                    ) {
-                        actions.push(FrapiAction::ServerChanged);
-                    }
-
-                    let key = dataset.headers[i].1.clone();
-                    if editable_combo(
-                        ui,
-                        &mut dataset.headers[i].2,
-                        common_header_values(&key),
-                        ("hval", i),
-                        field_w,
-                        theme,
-                    ) {
-                        actions.push(FrapiAction::ServerChanged);
-                    }
-
-                    setup_add_button(ui, theme);
-                    if ui
-                        .add_sized(vec2(26., 26.), build_delete_button(theme))
-                        .clicked()
-                    {
-                        actions.push(FrapiAction::DeleteResponseHeader(i));
-                    }
-                });
-                ui.add_space(4.);
+    DataTable::new(
+        "server-response-headers",
+        vec![
+            Column::new(t("common.header")),
+            Column::new(t("common.key")),
+        ],
+    )
+    .add_row(true)
+    .show(ui, theme, |body| {
+        for i in 0..dataset.headers.len() {
+            // No `{{ }}` completion here (mock responses are literal), but the
+            // same common-header key/value dropdowns as the request table.
+            if body
+                .suggest_cell(&mut dataset.headers[i].1, "", false, &common_headers::keys())
+                .changed
+            {
+                actions.push(FrapiAction::ServerChanged);
             }
+            let key = dataset.headers[i].1.clone();
+            if body
+                .suggest_cell(&mut dataset.headers[i].2, "", false, &common_headers::values(&key))
+                .changed
+            {
+                actions.push(FrapiAction::ServerChanged);
+            }
+            if body.delete() {
+                actions.push(FrapiAction::DeleteResponseHeader(i));
+            }
+            body.end_row();
+        }
 
-            // New-header row (temp fields, no change flag until added).
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.;
-                editable_combo(
-                    ui,
-                    &mut dataset.headers_new_line.0,
-                    COMMON_HEADER_KEYS,
-                    ("hkey-new",),
-                    field_w,
-                    theme,
-                );
-                let key = dataset.headers_new_line.0.clone();
-                editable_combo(
-                    ui,
-                    &mut dataset.headers_new_line.1,
-                    common_header_values(&key),
-                    ("hval-new",),
-                    field_w,
-                    theme,
-                );
-                setup_add_button(ui, theme);
-                if ui
-                    .add_sized(vec2(26., 26.), build_add_button(theme))
-                    .clicked()
-                {
-                    actions.push(FrapiAction::AddResponseHeader);
-                }
-            });
-        });
+        // New-header row (temp fields, no change flag until added).
+        body.suggest_cell(&mut dataset.headers_new_line.0, "", false, &common_headers::keys());
+        let key = dataset.headers_new_line.0.clone();
+        body.suggest_cell(&mut dataset.headers_new_line.1, "", false, &common_headers::values(&key));
+        if body.add() {
+            actions.push(FrapiAction::AddResponseHeader);
+        }
+        body.end_row();
+    });
 }
 
 /// Fixed-height (26px) column header label, so the columns line up.
@@ -407,85 +346,6 @@ fn column_header(ui: &mut Ui, title: &str, theme: &FrapiTheme) {
             ui.add(build_field_label(title, theme));
         },
     );
-}
-
-/// A text field with a dropdown of common suggestions; both editable and
-/// pick-able. Returns `true` if the text changed. `width` is the whole cell.
-fn editable_combo(
-    ui: &mut Ui,
-    text: &mut String,
-    suggestions: &[&str],
-    salt: impl std::hash::Hash,
-    width: f32,
-    theme: &FrapiTheme,
-) -> bool {
-    let mut changed = false;
-    ui.allocate_ui_with_layout(
-        vec2(width, 26.),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = 0.;
-            setup_inputs(ui, theme);
-            let field_w = (width - 22. - 6.).max(24.);
-            if ui
-                .add_sized(vec2(field_w, 26.), build_value_textedit(text, "", theme))
-                .changed()
-            {
-                changed = true;
-            }
-
-            ui.add_space(6.);
-            // Painted dropdown triangle — font-independent so it always shows.
-            let (arrow_rect, arrow) = ui.allocate_exact_size(vec2(22., 26.), Sense::click());
-            let arrow_bg = if arrow.hovered() {
-                theme.style().color().panel().overlay()
-            } else {
-                Color32::TRANSPARENT
-            };
-            ui.painter()
-                .rect_filled(arrow_rect, CornerRadius::same(6), arrow_bg);
-            let c = arrow_rect.center();
-            ui.painter().add(Shape::convex_polygon(
-                vec![
-                    Pos2::new(c.x - 4., c.y - 2.5),
-                    Pos2::new(c.x + 4., c.y - 2.5),
-                    Pos2::new(c.x, c.y + 3.),
-                ],
-                theme.style().color().text().muted(),
-                Stroke::NONE,
-            ));
-
-            if !suggestions.is_empty() {
-                Popup::from_toggle_button_response(&arrow)
-                    .id(ui.make_persistent_id(salt))
-                    .close_behavior(PopupCloseBehavior::CloseOnClick)
-                    .frame(build_suggestion_popup_frame(theme))
-                    .width(field_w.max(150.))
-                    .show(|ui| {
-                        ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
-                            for suggestion in suggestions {
-                                if ui
-                                    .selectable_label(
-                                        false,
-                                        RichText::new(*suggestion)
-                                            .color(theme.style().color().text().secondary())
-                                            .family(FontFamily::Name(
-                                                theme.style().font().jb_mono_regular().into(),
-                                            ))
-                                            .size(11.),
-                                    )
-                                    .clicked()
-                                {
-                                    *text = (*suggestion).to_string();
-                                    changed = true;
-                                }
-                            }
-                        });
-                    });
-            }
-        },
-    );
-    changed
 }
 
 /// Status-code dropdown (numeric code + short reason).
