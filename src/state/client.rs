@@ -16,7 +16,7 @@ use slotmap::{DefaultKey, SlotMap};
 use crate::state::{
     actions::{DebugLevel, DebugMessage, FrapiAction},
     client::{
-        request::RequestEntityData,
+        request::{Method, RequestEntityData},
         response::{FinalizedRequest, ResponseEntityData},
         websocket::{WebsocketEntityData, WebsocketMessage},
         worker::EntityWorker,
@@ -228,6 +228,22 @@ impl Tree {
     /// True if any entity in the tree has uncommitted changes.
     pub fn any_changed(&self) -> bool {
         self.nodes.values().any(|entity| entity.is_changed())
+    }
+
+    /// Distinct custom-method labels used by any request in the tree, so the
+    /// method dropdown can offer verbs already entered elsewhere.
+    pub fn custom_method_labels(&self) -> Vec<String> {
+        let mut labels: Vec<String> = Vec::new();
+        for entity in self.nodes.values() {
+            if let EntityKind::Request(editable) = &entity.kind
+                && let Method::Custom(label) = &editable.current().method
+                && !label.is_empty()
+                && !labels.contains(label)
+            {
+                labels.push(label.clone());
+            }
+        }
+        labels
     }
 
     /// Commit every entity's draft into its original and clear the changed flag.
@@ -472,6 +488,7 @@ impl Entity {
         {
             let mut request = FinalizedRequest::from_body_raw(data.clone());
             request.resolve_placeholders(env);
+            request.apply_default_scheme("https");
             self.worker.send_request(request, ctx)
         }
     }
@@ -490,6 +507,7 @@ impl Entity {
         {
             let mut request = FinalizedRequest::from_body_json(data.clone());
             request.resolve_placeholders(env);
+            request.apply_default_scheme("https");
             self.worker.send_request(request, ctx)
         }
     }
@@ -508,6 +526,7 @@ impl Entity {
         {
             let mut request = FinalizedRequest::from_body_xml(data.clone());
             request.resolve_placeholders(env);
+            request.apply_default_scheme("https");
             self.worker.send_request(request, ctx)
         }
     }
@@ -526,6 +545,7 @@ impl Entity {
         {
             let mut request = FinalizedRequest::from_body_html(data.clone());
             request.resolve_placeholders(env);
+            request.apply_default_scheme("https");
             self.worker.send_request(request, ctx)
         }
     }
@@ -544,6 +564,7 @@ impl Entity {
         {
             let mut request = FinalizedRequest::from_body_form_data(data.clone());
             request.resolve_placeholders(env);
+            request.apply_default_scheme("https");
             self.worker.send_request(request, ctx)
         }
     }
@@ -564,6 +585,7 @@ impl Entity {
             data.messages = vec![WebsocketMessage::default()];
             let mut request = FinalizedRequest::from_websocket(data, 0);
             request.resolve_placeholders(env);
+            request.apply_default_scheme("wss");
             self.worker.send_websocket(request, ctx)
         }
     }
@@ -588,6 +610,7 @@ impl Entity {
         {
             let mut request = FinalizedRequest::from_websocket(data.clone(), message_idx);
             request.resolve_placeholders(env);
+            request.apply_default_scheme("wss");
             self.worker.send_websocket(request, ctx)
         }
     }

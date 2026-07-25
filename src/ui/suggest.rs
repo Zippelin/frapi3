@@ -13,7 +13,7 @@
 
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Key, Layout, Margin, Modifiers,
-    Popup, PopupAnchor, Rect, Response, ScrollArea, Stroke, TextWrapMode, Ui, pos2,
+    Popup, PopupAnchor, Rect, Response, RichText, ScrollArea, Stroke, TextWrapMode, Ui, pos2,
 };
 
 use crate::ui::dropdown::dropdown_popup_style;
@@ -33,6 +33,18 @@ pub enum Width {
     /// screen edge; options longer than the cap wrap. Good for partial-text
     /// completion where an option can be long.
     Content,
+}
+
+/// Per-option styling for [`show`] / [`field_dropdown`]. The default renders
+/// options in the popup's ambient style; set `colors` to tint each option and
+/// `size` for a larger font (e.g. the method dropdown coloring each verb).
+#[derive(Clone, Default)]
+pub struct ItemStyle {
+    /// Text color per option, indexed like the options slice. Missing/empty
+    /// entries fall back to the ambient color.
+    pub colors: Vec<Color32>,
+    /// Font size in points; `0.` keeps the popup default.
+    pub size: f32,
 }
 
 /// The navigation keys pressed this frame while a suggestion popup was open.
@@ -103,6 +115,7 @@ pub fn consume_navigation(ui: &Ui) {
 ///
 /// # Returns
 /// The index of the option chosen this frame, or `None`.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     anchor: &Response,
@@ -110,6 +123,7 @@ pub fn show(
     open: bool,
     preferred: usize,
     width: Width,
+    item_style: &ItemStyle,
     theme: &FrapiTheme,
 ) -> Option<usize> {
     if !open || options.is_empty() {
@@ -204,7 +218,14 @@ pub fn show(
                     ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
                     ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
                         for (i, option) in options.iter().enumerate() {
-                            let item = ui.selectable_label(i == highlight, option);
+                            let mut rich = RichText::new(option);
+                            if let Some(color) = item_style.colors.get(i).copied() {
+                                rich = rich.color(color);
+                            }
+                            if item_style.size > 0. {
+                                rich = rich.size(item_style.size);
+                            }
+                            let item = ui.selectable_label(i == highlight, rich);
                             if item.clicked() {
                                 clicked = Some(i);
                             }
@@ -253,23 +274,40 @@ pub fn show(
 /// Meant to sit alongside the `{{…}}` completion popup on the same field: the
 /// caller draws this only when that popup isn't taking the field, so at most one
 /// of them renders per frame.
+///
+/// `toggle_open` is an explicit reopen signal (e.g. the method field's dropdown
+/// caret): passing `true` re-arms the dropdown even while the field stays focused
+/// after a pick, which the focus/type triggers alone can't do.
+#[allow(clippy::too_many_arguments)]
 pub fn field_dropdown(
     ui: &mut Ui,
     anchor: &Response,
     text: &str,
     options: &[String],
+    width: Width,
+    item_style: &ItemStyle,
+    toggle_open: bool,
     theme: &FrapiTheme,
 ) -> Option<usize> {
     let open_key = anchor.id.with("field-dropdown-open");
     let opts_key = anchor.id.with("field-dropdown-opts");
     // Set on a pick to keep the dropdown closed afterwards (otherwise it would
     // re-arm every frame while the field stays focused). Cleared when the user
-    // interacts again — types, or leaves and re-enters the field.
+    // interacts again — types, leaves and re-enters, or hits the caret button.
     let suppress_key = anchor.id.with("field-dropdown-suppress");
 
-    // While focused, cache the options + the match to focus + the open flag.
-    if anchor.has_focus() {
-        let reinteracted = anchor.changed() || anchor.gained_focus();
+    // An explicit toggle (the caret) reopens even on the still-focused field:
+    // clear the suppression and make sure the field is focused so the cache
+    // refreshes below.
+    if toggle_open {
+        ui.data_mut(|d| d.remove::<bool>(suppress_key));
+        anchor.request_focus();
+    }
+
+    // While focused (or just reopened), cache the options + the match to focus +
+    // the open flag.
+    if anchor.has_focus() || toggle_open {
+        let reinteracted = anchor.changed() || anchor.gained_focus() || toggle_open;
         if reinteracted {
             ui.data_mut(|d| d.remove::<bool>(suppress_key));
         }
@@ -290,7 +328,7 @@ pub fn field_dropdown(
 
     // `show` re-focuses the anchor on a pick; suppress the dropdown so it doesn't
     // immediately reopen on the still-focused field.
-    let chosen = show(ui, anchor, &cached, true, preferred, Width::Field, theme);
+    let chosen = show(ui, anchor, &cached, true, preferred, width, item_style, theme);
     if chosen.is_some() {
         ui.data_mut(|d| {
             d.insert_temp(open_key, false);
@@ -303,6 +341,15 @@ pub fn field_dropdown(
         ui.data_mut(|d| d.insert_temp(open_key, false));
     }
     None
+}
+
+/// Whether [`field_dropdown`]'s popup is currently open for the field `id`.
+///
+/// Reflects last frame's state, so a field can look it up *before* drawing (to
+/// square its bottom corners while the dropdown is glued beneath it).
+pub fn dropdown_is_open(ui: &Ui, id: Id) -> bool {
+    ui.data(|d| d.get_temp::<bool>(id.with("field-dropdown-open")))
+        .unwrap_or(false)
 }
 
 /// Index of the first option whose uppercase starts with `text`; `0` when the

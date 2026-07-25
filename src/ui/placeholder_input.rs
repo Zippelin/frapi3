@@ -132,6 +132,7 @@ pub fn autocomplete(ui: &mut Ui, resp: &Response, text: &mut String, theme: &Fra
         true,
         popup.preferred,
         crate::ui::suggest::Width::Field,
+        &crate::ui::suggest::ItemStyle::default(),
         theme,
     );
 

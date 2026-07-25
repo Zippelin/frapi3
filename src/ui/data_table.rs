@@ -259,8 +259,16 @@ impl TableBody<'_> {
         let mut picked = false;
         if !placeholder_input::popup_is_open(self.ui, resp.id)
             && !options.is_empty()
-            && let Some(idx) =
-                crate::ui::suggest::field_dropdown(self.ui, &resp, text, options, self.theme)
+            && let Some(idx) = crate::ui::suggest::field_dropdown(
+                self.ui,
+                &resp,
+                text,
+                options,
+                crate::ui::suggest::Width::Field,
+                &crate::ui::suggest::ItemStyle::default(),
+                false,
+                self.theme,
+            )
         {
             *text = options[idx].clone();
             picked = true;

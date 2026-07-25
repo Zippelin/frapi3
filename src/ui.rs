@@ -96,6 +96,16 @@ impl FrapiUI {
             .collect();
         placeholder_input::publish_suggestions(ui, env_snapshot);
 
+        // Publish the custom methods in use anywhere in the tree, so the request
+        // method dropdown can offer them as choices.
+        let custom_methods = self.state.data().client().tree().custom_method_labels();
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new("known-custom-methods"),
+                std::sync::Arc::new(custom_methods),
+            )
+        });
+
         match &self.state.selected_page {
             page::FrapiPages::Client => {
                 self.client_page

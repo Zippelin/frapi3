@@ -295,6 +295,9 @@ pub struct MethodColor {
     patch: Color32,
     delete: Color32,
     ws: Color32,
+    /// Neutral tone for custom (non-standard) verbs — reads as "no special
+    /// method color".
+    custom: Color32,
 }
 
 impl MethodColor {
@@ -306,6 +309,7 @@ impl MethodColor {
             patch: Color32::from_hex("#a78bfa").unwrap(),
             delete: Color32::from_hex("#f47067").unwrap(),
             ws: Color32::from_hex("#38bdf8").unwrap(),
+            custom: Color32::from_hex("#8b8fa8").unwrap(),
         }
     }
 
@@ -317,6 +321,7 @@ impl MethodColor {
             patch: Color32::from_hex("#a78bfa").unwrap(),
             delete: Color32::from_hex("#f47067").unwrap(),
             ws: Color32::from_hex("#38bdf8").unwrap(),
+            custom: Color32::from_hex("#545870").unwrap(),
         }
     }
 
@@ -349,6 +354,8 @@ impl MethodColor {
             Method::Put => (self.put(), self.put().gamma_multiply(0.12)),
             Method::Patch => (self.patch(), self.patch().gamma_multiply(0.12)),
             Method::Delete => (self.delete(), self.delete().gamma_multiply(0.12)),
+            // Custom verbs get a neutral tone (no special method color).
+            Method::Custom(_) => (self.custom, self.custom.gamma_multiply(0.12)),
         }
     }
 }

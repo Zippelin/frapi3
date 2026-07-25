@@ -670,10 +670,12 @@ fn draw_entity_request(
 
     let (method_color, method_bg) = theme.style().color().method().by_method(&method);
 
-    // Calculating method label string to be equal size across all strings.
-    // Max word len "delete" = 6
-    let left_offset = (6 - method.to_string().len()) / 2;
-    let right_offset = 6 - method.to_string().len() - left_offset;
+    // Pad short verbs to a common width so the badges line up. Custom verbs can
+    // be longer than the 6-char standard max ("delete"); those just aren't padded
+    // (saturating_sub avoids underflow).
+    let pad = 6usize.saturating_sub(method.to_string().len());
+    let left_offset = pad / 2;
+    let right_offset = pad - left_offset;
     let method_string_with_offset = format!(
         "{}{}{}",
         " ".repeat(left_offset),

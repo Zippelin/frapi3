@@ -50,8 +50,10 @@ impl Default for RequestEntityData {
     }
 }
 
-/// The HTTP verbs the client supports. `Display` renders the title-case name
-/// (`"Get"`); the UI uppercases it for badges.
+/// The HTTP verbs the client supports, plus a free-form [`Custom`](Method::Custom)
+/// verb the user can type. `Display` renders the title-case name (`"Get"`) for
+/// the standard verbs and the stored (uppercase) token for a custom one; the UI
+/// uppercases it for badges.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub enum Method {
     #[default]
@@ -60,6 +62,42 @@ pub enum Method {
     Put,
     Patch,
     Delete,
+    /// A verb the user typed that isn't one of the standard ones (stored
+    /// uppercase, e.g. `"PROPFIND"`).
+    Custom(String),
+}
+
+impl Method {
+    /// The standard verbs, in dropdown order.
+    pub const STANDARD: [Method; 5] = [
+        Method::Get,
+        Method::Post,
+        Method::Put,
+        Method::Patch,
+        Method::Delete,
+    ];
+
+    /// The uppercase token used to send and to show in the editable field
+    /// (`"GET"`, `"PROPFIND"`).
+    pub fn label(&self) -> String {
+        self.to_string().to_uppercase()
+    }
+
+    /// Parse a user-typed token into a method: the standard verbs (case
+    /// insensitive) map to their variant, anything else becomes [`Custom`]
+    /// (uppercased). Empty input falls back to the default `Get`.
+    ///
+    /// [`Custom`]: Method::Custom
+    pub fn from_label(text: &str) -> Method {
+        match text.trim().to_ascii_uppercase().as_str() {
+            "" | "GET" => Method::Get,
+            "POST" => Method::Post,
+            "PUT" => Method::Put,
+            "PATCH" => Method::Patch,
+            "DELETE" => Method::Delete,
+            other => Method::Custom(other.to_string()),
+        }
+    }
 }
 
 impl Display for Method {
@@ -70,6 +108,7 @@ impl Display for Method {
             Method::Put => write!(f, "Put"),
             Method::Patch => write!(f, "Patch"),
             Method::Delete => write!(f, "Delete"),
+            Method::Custom(verb) => write!(f, "{verb}"),
         }
     }
 }
@@ -82,6 +121,9 @@ impl From<Method> for reqwest::Method {
             Method::Put => reqwest::Method::PUT,
             Method::Patch => reqwest::Method::PATCH,
             Method::Delete => reqwest::Method::DELETE,
+            // Fall back to GET if the custom verb isn't a valid HTTP token.
+            Method::Custom(verb) => reqwest::Method::from_bytes(verb.to_uppercase().as_bytes())
+                .unwrap_or(reqwest::Method::GET),
         }
     }
 }
@@ -180,5 +222,48 @@ impl Default for RequestBody {
             form_data: Default::default(),
             form_data_new_value: ("".into(), "".into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Method;
+
+    #[test]
+    fn from_label_maps_standard_and_custom() {
+        // Standard verbs, case-insensitive.
+        assert_eq!(Method::from_label("get"), Method::Get);
+        assert_eq!(Method::from_label("  POST "), Method::Post);
+        assert_eq!(Method::from_label("Delete"), Method::Delete);
+        // Empty falls back to the default.
+        assert_eq!(Method::from_label(""), Method::Get);
+        // Anything else is a custom verb, stored uppercase.
+        assert_eq!(
+            Method::from_label("propfind"),
+            Method::Custom("PROPFIND".into())
+        );
+    }
+
+    #[test]
+    fn label_roundtrips_through_from_label() {
+        for m in [
+            Method::Get,
+            Method::Post,
+            Method::Put,
+            Method::Patch,
+            Method::Delete,
+            Method::Custom("PURGE".into()),
+        ] {
+            assert_eq!(Method::from_label(&m.label()), m);
+        }
+    }
+
+    #[test]
+    fn custom_verb_maps_to_reqwest_method() {
+        let m: reqwest::Method = Method::Custom("PURGE".into()).into();
+        assert_eq!(m.as_str(), "PURGE");
+        // Invalid token falls back to GET.
+        let m: reqwest::Method = Method::Custom("bad token".into()).into();
+        assert_eq!(m, reqwest::Method::GET);
     }
 }

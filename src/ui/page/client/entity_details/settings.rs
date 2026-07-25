@@ -249,10 +249,15 @@ impl EntityDetailsSettings {
                 actions.push(FrapiAction::SelectedAsChanged);
             }
 
-            if ui
+            let play_clicked = ui
                 .add_sized(vec2(46., 40.), build_play_button(theme, entity_is_busy))
-                .clicked()
-            {
+                .clicked();
+            // Enter in the address field fires the request too — unless a
+            // completion popup ate the key to accept a suggestion (in which case
+            // `key_pressed` is false, since `suggest::consume_navigation` took it).
+            let url_submitted =
+                url_resp.lost_focus() && ui.ctx().input(|i| i.key_pressed(egui::Key::Enter));
+            if play_clicked || url_submitted {
                 if entity_is_busy {
                     actions.push(FrapiAction::StopSelectedClient);
                 } else {
@@ -355,10 +360,13 @@ impl EntityDetailsSettings {
                 actions.push(FrapiAction::SelectedAsChanged);
             }
 
-            if ui
+            let play_clicked = ui
                 .add_sized(vec2(46., 40.), build_play_button(theme, entity_is_busy))
-                .clicked()
-            {
+                .clicked();
+            // Enter in the address field connects too (see the HTTP note above).
+            let url_submitted = ws_url_resp.lost_focus()
+                && ui.ctx().input(|i| i.key_pressed(egui::Key::Enter));
+            if play_clicked || url_submitted {
                 if entity_is_busy {
                     actions.push(FrapiAction::StopSelectedClient);
                 } else {

@@ -32,6 +32,7 @@ use crate::{
         common_headers,
         data_table::{Column, DataTable},
         highlight,
+        page::client::widget::{for_interactive_states, setup_text_selection},
         page::client::entity_details::responses::widget::text_view::draw_editable_text,
         page::client::entity_details::settings::{
             build_textedit,
@@ -50,6 +51,7 @@ use crate::{
             },
         },
         placeholder_input,
+        suggest,
         syntax::Language,
         theme::FrapiTheme,
     },
@@ -170,50 +172,144 @@ pub fn draw_entity_name(entity: &mut Entity, ui: &mut Ui, theme: &FrapiTheme) ->
     )
 }
 
-/// The HTTP method dropdown, colored per method.
+/// The request-method control: an editable field (type any custom verb) plus a
+/// dropdown of the standard verbs and any custom verb already used elsewhere.
+/// The field text is colored by the current method.
 pub fn draw_method_combobox(entity: &mut RequestEntityData, ui: &mut Ui, theme: &FrapiTheme) {
-    setup_drop_down(ui, theme);
+    let color = |m: &Method| theme.style().color().method().by_method(m).0;
+    let field_color = color(&entity.method);
 
-    let (text_color, _) = theme.style().color().method().by_method(&entity.method);
-    ComboBox::from_id_salt("request-methods")
-        .selected_text(
-            RichText::new(entity.method.to_string().to_uppercase().to_string())
-                .color(text_color)
-                .size(12.)
-                .family(FontFamily::Name(
-                    theme.style().font().jb_mono_regular().into(),
-                )),
-        )
-        .width(75.)
-        .popup_style(setup_drop_down_popup(theme))
-        .show_ui(ui, |ui| {
-            ui.selectable_value(
-                &mut entity.method,
-                Method::Get,
-                RichText::new("Get".to_uppercase()).color(theme.style().color().method().get()),
+    let field_id = egui::Id::new("request-method-field");
+    let buf_key = field_id.with("text-buffer");
+    // While the field is focused it owns its text (so it can be fully cleared to
+    // type a custom verb); otherwise it mirrors the current method.
+    let mut text = if ui.memory(|m| m.has_focus(field_id)) {
+        ui.data(|d| d.get_temp::<String>(buf_key))
+            .unwrap_or_else(|| entity.method.label())
+    } else {
+        entity.method.label()
+    };
+
+    // Standard verbs first, then any custom verb in use across the tree.
+    let mut options: Vec<String> = Method::STANDARD.iter().map(Method::label).collect();
+    for custom in known_custom_methods(ui) {
+        if !options.contains(&custom) {
+            options.push(custom);
+        }
+    }
+    // Colour each option by its method (custom verbs get the neutral tone), a
+    // touch larger than the field text.
+    let item_style = suggest::ItemStyle {
+        colors: options
+            .iter()
+            .map(|o| color(&Method::from_label(o)))
+            .collect(),
+        size: 13.,
+    };
+
+    // Square the field's bottom corners while the dropdown is open, so the two
+    // read as one glued shape (like the URL field).
+    let glued = suggest::dropdown_is_open(ui, field_id);
+    let field_corner = CornerRadius {
+        nw: 6,
+        sw: if glued { 0 } else { 6 },
+        ne: 0,
+        se: 0,
+    };
+    let arrow_corner = CornerRadius {
+        nw: 0,
+        sw: 0,
+        ne: 6,
+        se: if glued { 0 } else { 6 },
+    };
+
+    let arrow_w = 18.;
+    let total_w = 82.;
+    // The address field's `margin(12)` makes it ~40px tall; match that so the two
+    // are level in the row.
+    let height = 40.;
+    ui.allocate_ui_with_layout(
+        vec2(total_w, height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.;
+            for_interactive_states(ui, |w| {
+                w.corner_radius = field_corner;
+                w.bg_stroke = Stroke::NONE;
+                w.expansion = 0.;
+            });
+            setup_text_selection(ui, theme);
+
+            // Vertical margin fills the row height so `vertical_align(Center)`
+            // truly centers the text (matching the address field).
+            let field = TextEdit::singleline(&mut text)
+                .id(field_id)
+                .margin(Margin::symmetric(6, 12))
+                .horizontal_align(Align::Center)
+                .vertical_align(Align::Center)
+                .text_color(field_color)
+                .font(FontSelection::FontId(FontId::new(
+                    12.,
+                    FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+                )))
+                .background_color(theme.style().color().panel().overlay());
+            let resp = ui.add_sized(vec2(total_w - arrow_w, height), field);
+            if resp.changed() {
+                entity.method = Method::from_label(&text);
+            }
+
+            // Painted dropdown caret. Clicking it toggles the menu open even when
+            // the field is already focused (so it works right after a pick).
+            let (arrow_rect, arrow) = ui.allocate_exact_size(vec2(arrow_w, height), Sense::click());
+            ui.painter().rect_filled(
+                arrow_rect,
+                arrow_corner,
+                theme.style().color().panel().overlay(),
             );
-            ui.selectable_value(
-                &mut entity.method,
-                Method::Post,
-                RichText::new("Post".to_uppercase()).color(theme.style().color().method().post()),
-            );
-            ui.selectable_value(
-                &mut entity.method,
-                Method::Put,
-                RichText::new("Put".to_uppercase()).color(theme.style().color().method().put()),
-            );
-            ui.selectable_value(
-                &mut entity.method,
-                Method::Patch,
-                RichText::new("Patch".to_uppercase()).color(theme.style().color().method().patch()),
-            );
-            ui.selectable_value(
-                &mut entity.method,
-                Method::Delete,
-                RichText::new("Delete".to_uppercase())
-                    .color(theme.style().color().method().delete()),
-            );
-        });
+            let c = arrow_rect.center();
+            ui.painter().add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(c.x - 4., c.y - 2.5),
+                    Pos2::new(c.x + 4., c.y - 2.5),
+                    Pos2::new(c.x, c.y + 3.),
+                ],
+                theme.style().color().text().muted(),
+                Stroke::NONE,
+            ));
+
+            let toggle = arrow.clicked();
+            if let Some(idx) = suggest::field_dropdown(
+                ui,
+                &resp,
+                &text,
+                &options,
+                suggest::Width::Content,
+                &item_style,
+                toggle,
+                theme,
+            ) {
+                entity.method = Method::from_label(&options[idx]);
+                text = options[idx].clone();
+            }
+
+            // Keep the edit buffer while the field is in use (incl. right after a
+            // pick, when the caret keeps focus); drop it once focus leaves so the
+            // field mirrors the method again.
+            if resp.has_focus() || toggle {
+                ui.data_mut(|d| d.insert_temp(buf_key, text.clone()));
+            } else {
+                ui.data_mut(|d| d.remove::<String>(buf_key));
+            }
+        },
+    );
+}
+
+/// The custom-method labels published each frame by [`crate::ui::FrapiUI`], for
+/// the method dropdown to offer verbs already used elsewhere.
+fn known_custom_methods(ui: &Ui) -> Vec<String> {
+    ui.data(|d| d.get_temp::<std::sync::Arc<Vec<String>>>(egui::Id::new("known-custom-methods")))
+        .map(|arc| (*arc).clone())
+        .unwrap_or_default()
 }
 
 /// Draw Request Settings Tab Selector for Request

@@ -283,6 +283,39 @@ impl FinalizedRequest {
             }
         }
     }
+
+    /// Give the URL a scheme when the user didn't type one: a bare host like
+    /// `example.com/x` is sent over `default_scheme` (`https` for requests,
+    /// `wss` for sockets). An explicit scheme (`http://`, `ws://`, …) is kept.
+    ///
+    /// Runs after [`resolve_placeholders`](Self::resolve_placeholders) so a
+    /// placeholder that expands to a full URL is respected.
+    pub fn apply_default_scheme(&mut self, default_scheme: &str) {
+        let url = self.url.trim();
+        if url.is_empty() {
+            return;
+        }
+        if has_scheme(url) {
+            // Keep the explicit scheme; just drop any surrounding whitespace.
+            if url.len() != self.url.len() {
+                self.url = url.to_string();
+            }
+        } else {
+            self.url = format!("{default_scheme}://{url}");
+        }
+    }
+}
+
+/// Whether `url` begins with a URI scheme (`scheme://`), per RFC 3986: an ASCII
+/// letter followed by letters/digits/`+`/`-`/`.`, then `://`.
+fn has_scheme(url: &str) -> bool {
+    let Some(pos) = url.find("://") else {
+        return false;
+    };
+    let scheme = &url[..pos];
+    let mut chars = scheme.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
 /// Copies everything except the body, keeping only the enabled headers.
@@ -432,5 +465,42 @@ mod tests {
             FinalizedRequestBody::Raw(text) => assert_eq!(text, ""),
             other => panic!("expected Raw, got {other:?}"),
         }
+    }
+
+    fn with_url(url: &str) -> FinalizedRequest {
+        FinalizedRequest::from_body_raw(RequestEntityData {
+            url: url.into(),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn default_scheme_only_added_when_absent() {
+        // Bare host → gets the default scheme.
+        let mut r = with_url("example.com/v1");
+        r.apply_default_scheme("https");
+        assert_eq!(r.url, "https://example.com/v1");
+
+        // A `host:port` (colon, but no `://`) still counts as scheme-less.
+        let mut r = with_url("localhost:8080/x");
+        r.apply_default_scheme("https");
+        assert_eq!(r.url, "https://localhost:8080/x");
+
+        // Explicit schemes are kept, even a mismatched one.
+        for url in ["http://a.com", "https://a.com", "ws://a.com", "wss://a.com"] {
+            let mut r = with_url(url);
+            r.apply_default_scheme("https");
+            assert_eq!(r.url, url);
+        }
+
+        // Websocket default.
+        let mut r = with_url("echo.example.com");
+        r.apply_default_scheme("wss");
+        assert_eq!(r.url, "wss://echo.example.com");
+
+        // Empty stays empty (nothing to send).
+        let mut r = with_url("   ");
+        r.apply_default_scheme("https");
+        assert_eq!(r.url, "   ");
     }
 }
