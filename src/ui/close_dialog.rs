@@ -37,7 +37,10 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if add_primary(ui, theme).clicked() {
-                    state.save_to_file();
+                    // Commit open drafts before writing — `save_to_file` alone
+                    // persists only already-committed state, so the very edits
+                    // that triggered this prompt would be lost.
+                    state.save_all();
                     state.confirm_close();
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }

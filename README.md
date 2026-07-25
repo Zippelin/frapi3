@@ -64,12 +64,15 @@ All additional folders for MacOS application made inside `build.rs` before compi
 11. Add send request on Enter
 12. Add request https auto add when not present http or https
 13. Add context menu for requests, servers, response data, env container - to duplicate, delete it
+14. Generalize all list items entities to use save widget everywhere
+15. Generalize table-like widget to use everywhere
 
 ### Bugs:
 
-1. Response list widget id error on headers page when unfolded
-2. Responses list page - buttons need margin, 2nd row should have more space from bottom
-3. Menus button errors when change page
+1. ~~Response list widget id error on headers page when unfolded~~
+2. ~~Responses list page - buttons need margin, 2nd row should have more space from bottom~~
+3. ~~Menus button errors when change page~~
 4. ~~ Dropdown menu with env suggestion width to short - force text to be multiline~~
 5. ~~Down and up key don't work for suggestions~~
 6. ~~Request URL field caret have minimal size before text enter~~
+7. ~~When save with exit app dialog - no save happened~~

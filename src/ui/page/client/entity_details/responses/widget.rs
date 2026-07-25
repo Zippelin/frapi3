@@ -85,7 +85,7 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme) 
                         ui.set_width(ui.available_width());
                         ui.set_max_height(300.);
 
-                        draw_response_folded_data(response, ui, theme);
+                        draw_response_folded_data(response, i, ui, theme);
                     });
             });
 
@@ -99,6 +99,7 @@ pub fn draw_responses(entity: &mut Entity, ui: &mut Ui, theme: &mut FrapiTheme) 
 /// bar and whichever view is selected.
 fn draw_response_folded_data(
     response: &mut ResponseEntityData,
+    idx: usize,
     ui: &mut Ui,
     theme: &mut FrapiTheme,
 ) {
@@ -156,15 +157,20 @@ fn draw_response_folded_data(
         ui.set_width(available_width - 50.);
         match response.section() {
             ResponseSection::Body => draw_response_raw_text(response, ui, theme),
-            ResponseSection::Headers => draw_response_headers(response, ui, theme),
-            ResponseSection::Request => draw_response_request(response, ui, theme),
+            ResponseSection::Headers => draw_response_headers(response, idx, ui, theme),
+            ResponseSection::Request => draw_response_request(response, idx, ui, theme),
         };
     });
 }
 
 /// The Request tab: the request that produced this response — its base fields,
 /// headers and body.
-fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
+fn draw_response_request(
+    response: &ResponseEntityData,
+    idx: usize,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+) {
     let available_width = ui.available_width();
 
     let base_headers = vec![
@@ -179,7 +185,8 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
         ),
     ];
 
-    let heights = cached_header_heights(ui, "request-base", &base_headers, available_width, theme);
+    let heights =
+        cached_header_heights(ui, ("request-base", idx), &base_headers, available_width, theme);
 
     ui.add(build_response_request_title(
         &t("resp.saved_request_data"),
@@ -189,7 +196,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     TableBuilder::new(ui)
         .column(Column::auto())
         .column(Column::remainder())
-        .id_salt("response-request-base")
+        .id_salt(("response-request-base", idx))
         .striped(true)
         .header(30., |mut ui| {
             let first_col = ui.col(|ui| {
@@ -235,7 +242,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     ui.add_space(10.);
     let headers_heights = cached_header_heights(
         ui,
-        "request-headers",
+        ("request-headers", idx),
         &response.request().headers,
         available_width,
         theme,
@@ -244,7 +251,7 @@ fn draw_response_request(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     TableBuilder::new(ui)
         .column(Column::auto().at_most(available_width / 2.))
         .column(Column::remainder())
-        .id_salt("response-request-headers")
+        .id_salt(("response-request-headers", idx))
         .striped(true)
         .header(30., |mut ui| {
             let first_col = ui.col(|ui| {
@@ -393,12 +400,17 @@ fn draw_response_raw_text(response: &ResponseEntityData, ui: &mut Ui, theme: &mu
 
 // Draw table of response headers
 /// The Headers tab: the response's headers as a two-column table.
-fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &FrapiTheme) {
+fn draw_response_headers(
+    response: &ResponseEntityData,
+    idx: usize,
+    ui: &mut Ui,
+    theme: &FrapiTheme,
+) {
     let available_width = ui.available_width();
 
     let row_heights = cached_header_heights(
         ui,
-        "response-headers",
+        ("response-headers", idx),
         response.headers(),
         available_width,
         theme,
@@ -408,6 +420,7 @@ fn draw_response_headers(response: &ResponseEntityData, ui: &mut Ui, theme: &Fra
     TableBuilder::new(ui)
         .column(Column::exact(available_width / 2.))
         .column(Column::exact(available_width / 2.))
+        .id_salt(("response-headers", idx))
         .header(26., |mut ui| {
             ui.col(|ui| {
                 let mut left_corner_radius = CornerRadius::default();
@@ -613,7 +626,7 @@ pub fn draw_response_header(
 /// the response at a reused index changes.
 fn cached_header_heights(
     ui: &mut Ui,
-    salt: &str,
+    salt: impl std::hash::Hash,
     headers: &Vec<(String, String)>,
     available_width: f32,
     theme: &FrapiTheme,

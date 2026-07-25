@@ -5,7 +5,7 @@
 use egui::{
     Align, Button, CentralPanel, Color32, ComboBox, CornerRadius, FontFamily, Frame, Layout,
     Margin, Panel, Popup, PopupCloseBehavior, Pos2, RichText, ScrollArea, Sense, Shape, Stroke, Ui,
-    scroll_area::ScrollBarVisibility, vec2,
+    vec2,
 };
 
 use crate::{
@@ -47,7 +47,14 @@ pub(crate) fn draw_responses(
     let names: Vec<String> = data.responses.iter().map(|d| d.name.clone()).collect();
 
     Panel::left("response-names")
-        .frame(Frame::new())
+        // Small insets so the header add-button and name rows don't sit flush
+        // against the section's left edge or the resize divider on the right.
+        .frame(Frame::new().inner_margin(Margin {
+            left: 6,
+            right: 10,
+            top: 0,
+            bottom: 0,
+        }))
         .resizable(true)
         .min_size(150.)
         .default_size(190.)
@@ -122,6 +129,21 @@ fn draw_response_name_item(
         ui.spacing_mut().item_spacing.x = 4.;
         // Left inset so the left-aligned name isn't flush to the edge.
         ui.style_mut().spacing.button_padding = vec2(8., 0.);
+        // Keep the text position fixed across states. egui offsets a button's
+        // content by `button_padding - bg_stroke.width`, so a hover border of a
+        // different width would shift the left-aligned name; zero the border on
+        // every state and show hover feedback with a fill instead.
+        {
+            let w = &mut ui.style_mut().visuals.widgets;
+            w.inactive.bg_stroke = Stroke::NONE;
+            w.hovered.bg_stroke = Stroke::NONE;
+            w.active.bg_stroke = Stroke::NONE;
+            w.hovered.expansion = 0.;
+            w.active.expansion = 0.;
+            w.inactive.weak_bg_fill = Color32::TRANSPARENT;
+            w.hovered.weak_bg_fill = theme.style().color().panel().hover();
+            w.active.weak_bg_fill = theme.style().color().panel().hover();
+        }
 
         let name_w = (ui.available_width() - 30.).max(40.);
         let display = if name.trim().is_empty() {
@@ -134,11 +156,6 @@ fn draw_response_name_item(
         } else {
             theme.style().color().text().secondary()
         };
-        let fill = if selected {
-            theme.style().color().panel().overlay()
-        } else {
-            Color32::TRANSPARENT
-        };
         let mut button = Button::new(
             RichText::new(display)
                 .color(color)
@@ -147,13 +164,16 @@ fn draw_response_name_item(
                 ))
                 .size(11.),
         )
-        .fill(fill)
         .corner_radius(CornerRadius::same(6))
         .truncate()
         // Left-aligns the label (same trick the client entity list uses).
         .right_text("");
         if selected {
-            button = button.stroke(Stroke::new(1., theme.style().color().border().selection()));
+            // Selected: fixed highlight fill + selection border (its stroke is
+            // the drawn frame, not `bg_stroke`, so it doesn't shift the text).
+            button = button
+                .fill(theme.style().color().panel().overlay())
+                .stroke(Stroke::new(1., theme.style().color().border().selection()));
         }
         if ui.add_sized(vec2(name_w, 28.), button).clicked() {
             actions.push(FrapiAction::SelectResponseDataset(i));
@@ -182,15 +202,15 @@ fn draw_response_editor(
 
     if kind == ServerKind::Websocket {
         // WebSocket messages carry no status code or headers — name + body only.
-        column_header(ui, &t("server.data"), theme);
-        ui.add_space(6.);
+        // Square band coloured over the whole DATA column, header to bottom.
         Frame::new()
-            .fill(theme.style().color().panel().base())
-            .corner_radius(CornerRadius::same(8))
+            .fill(theme.style().color().panel().surface())
             .inner_margin(Margin::same(10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_height(ui.available_height());
+                column_header(ui, &t("server.data"), theme);
+                ui.add_space(6.);
                 draw_response_data_head(ui, dataset, theme, actions);
                 if ui
                     .add_sized(
@@ -208,19 +228,18 @@ fn draw_response_editor(
     let col_w = ((ui.available_width() - 14.) / 2.).max(120.);
 
     ui.horizontal_top(|ui| {
-        // Left column: DATA — name, body, status on a dark contrast panel.
+        // Left column: DATA — name, body, status on a distinct panel band that
+        // is coloured over the whole column, from the header down to the bottom.
         ui.allocate_ui_with_layout(vec2(col_w, full_h), Layout::top_down(Align::Min), |ui| {
-            column_header(ui, &t("server.data"), theme);
-            ui.add_space(6.);
-
             Frame::new()
-                .fill(theme.style().color().panel().base())
-                .corner_radius(CornerRadius::same(8))
+                .fill(theme.style().color().panel().surface())
                 .inner_margin(Margin::same(10))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.set_height(ui.available_height());
 
+                    column_header(ui, &t("server.data"), theme);
+                    ui.add_space(6.);
                     draw_response_data_head(ui, dataset, theme, actions);
 
                     // Reserve room for the status block below the body.
@@ -253,11 +272,13 @@ fn draw_response_editor(
 
         ui.add_space(14.);
 
-        // Right column: HEADERS.
+        // Right column: HEADERS. The top space matches the DATA band's inner
+        // margin so the two column headers line up.
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), full_h),
             Layout::top_down(Align::Min),
             |ui| {
+                ui.add_space(10.);
                 draw_response_headers(ui, dataset, id, theme, actions);
             },
         );
@@ -297,18 +318,18 @@ fn draw_response_headers(
     column_header(ui, &t("server.headers"), theme);
     ui.add_space(6.);
 
-    // Always reserve the scrollbar so the row width stays constant whether or
-    // not the list overflows (no width jump when the scrollbar appears).
+    // Reserve the scrollbar's width in the row layout up front, so rows keep a
+    // constant width whether or not the list overflows — no reflow/jump when the
+    // bar appears — while the bar itself only shows when actually needed.
     ui.spacing_mut().scroll.floating = false;
+    let scrollbar_w = ui.spacing().scroll.allocated_width();
+    let content_w = (ui.available_width() - scrollbar_w).max(60.);
+    let field_w = ((content_w - 26. - 12.) / 2.).max(60.);
+
     ScrollArea::vertical()
         .id_salt("response-headers")
         .auto_shrink([false, false])
-        .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
-            // Fixed content width computed once, so rows don't reflow.
-            let content_w = ui.available_width();
-            let field_w = ((content_w - 26. - 12.) / 2.).max(60.);
-
             for i in 0..dataset.headers.len() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.;

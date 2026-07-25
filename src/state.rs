@@ -407,6 +407,18 @@ impl FrapiState {
         Ok(())
     }
 
+    /// Commit every client, server and environment draft, then persist. This is
+    /// what "save everything" means — the raw [`save_to_file`](Self::save_to_file)
+    /// only writes already-committed state, so callers with open drafts (the
+    /// Save-all action, the unsaved-changes dialog) must go through here or the
+    /// edits are silently dropped.
+    pub fn save_all(&mut self) {
+        self.data_mut().client_mut().tree_mut().commit_all();
+        self.data_mut().server_mut().commit_all();
+        self.data_mut().env_mut().commit_all();
+        self.save_to_file();
+    }
+
     /// Persist the whole tree and window size to `settings.json` (logs result).
     pub fn save_to_file(&mut self) {
         match self.write_config() {
@@ -689,10 +701,7 @@ impl FrapiState {
                 // Save everything: commit all client, server and environment
                 // drafts, clear their changed flags, then persist.
                 FrapiAction::SaveAll => {
-                    self.data_mut().client_mut().tree_mut().commit_all();
-                    self.data_mut().server_mut().commit_all();
-                    self.data_mut().env_mut().commit_all();
-                    self.save_to_file();
+                    self.save_all();
                 }
                 FrapiAction::CancelSelected => match self.selected_page {
                     FrapiPages::Client => {
