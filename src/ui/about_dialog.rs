@@ -12,6 +12,9 @@ use egui::{
 
 use crate::{i18n::t, state::FrapiState, ui::theme::FrapiTheme};
 
+/// The project's public repository, shown as a link in the modal.
+const REPO_URL: &str = "https://github.com/Zippelin/frapi3";
+
 /// Draw the modal, if it is open.
 pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
     if !state.is_about_open() {
@@ -32,6 +35,10 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme) {
                 ui.add(version(theme));
                 ui.add_space(14.);
                 ui.add(description(theme));
+                ui.add_space(12.);
+                ui.add(license(theme));
+                ui.add_space(6.);
+                repo_link(ui, theme);
             });
             ui.add_space(20.);
 
@@ -95,6 +102,31 @@ fn description(theme: &FrapiTheme) -> egui::Label {
     )
     .selectable(false)
     .halign(Align::Center)
+}
+
+/// The license line, muted.
+fn license(theme: &FrapiTheme) -> egui::Label {
+    egui::Label::new(
+        RichText::new(t("about.license"))
+            .color(theme.style().color().text().muted())
+            .font(FontId::new(
+                11.,
+                FontFamily::Name(theme.style().font().dm_sans_regular().into()),
+            )),
+    )
+    .selectable(false)
+}
+
+/// The clickable repository link, opened in the system browser on click.
+fn repo_link(ui: &mut Ui, theme: &FrapiTheme) {
+    ui.style_mut().visuals.hyperlink_color = theme.style().color().accents().blue();
+    ui.hyperlink_to(
+        RichText::new(REPO_URL.trim_start_matches("https://")).font(FontId::new(
+            11.,
+            FontFamily::Name(theme.style().font().jb_mono_regular().into()),
+        )),
+        REPO_URL,
+    );
 }
 
 /// The Close button: solid blue, lighter on hover, darker on press.

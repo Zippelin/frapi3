@@ -16,6 +16,7 @@
   "common.paste": "Paste",
   "common.duplicate": "Duplicate",
   "about.description": "A fast desktop client for HTTP and WebSocket APIs, with built-in mock servers and environment variables.",
+  "about.license": "Apache-2.0 License",
   "common.key": "Key",
   "common.value": "Value",
   "common.header": "Header",

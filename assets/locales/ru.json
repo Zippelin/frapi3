@@ -16,6 +16,7 @@
   "common.paste": "Вставить",
   "common.duplicate": "Дублировать",
   "about.description": "Быстрый десктопный клиент для HTTP и WebSocket API со встроенными мок-серверами и переменными среды.",
+  "about.license": "Лицензия Apache-2.0",
   "common.key": "Ключ",
   "common.value": "Значение",
   "common.header": "Заголовок",
