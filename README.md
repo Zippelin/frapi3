@@ -1,6 +1,6 @@
 ### FrAPI — Free API client/server tester.
 
-![General_01](./docs/img/general_01.png)
+![General_01](./assets/screens/general_01.png)
 
 ## Description
 
