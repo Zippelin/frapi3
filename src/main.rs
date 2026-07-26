@@ -4,6 +4,10 @@
 //! restores the window geometry and starts the eframe event loop. Everything
 //! else lives in [`state`] (data and the action pipeline) and [`ui`] (drawing).
 
+// Build as a Windows GUI app in release, so launching it doesn't open a console
+// window. Debug builds keep the console for logs/panics during development.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::sync::Arc;
 
 use eframe::{App, CreationContext, Frame, NativeOptions, run_native};
