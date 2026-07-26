@@ -40,6 +40,16 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
                 ui.add(build_row_title(&t("settings.language"), theme));
                 draw_language_combo(ui, state, theme);
                 ui.end_row();
+
+                // Reveal the folder holding settings.json in the OS file manager.
+                ui.add(build_row_title(&t("settings.config_folder"), theme));
+                if ui
+                    .add(build_ghost_button(&t("settings.open_folder"), theme))
+                    .clicked()
+                {
+                    state.open_config_dir();
+                }
+                ui.end_row();
             });
             ui.add_space(22.);
 
@@ -82,6 +92,19 @@ pub(crate) fn draw_card(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme)
                         .clicked()
                     {
                         import_servers(state);
+                    }
+                });
+                ui.end_row();
+
+                // Postman row: import only — we read a Postman collection export
+                // and convert it; we don't write that format back out.
+                ui.add(build_row_title(&t("settings.postman"), theme));
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(build_ghost_button(&t("common.import"), theme))
+                        .clicked()
+                    {
+                        import_postman(state);
                     }
                 });
                 ui.end_row();
@@ -175,6 +198,17 @@ fn import_requests(state: &mut FrapiState) {
         .pick_file()
     {
         state.begin_import_clients(path);
+    }
+}
+
+/// Ask for a Postman collection file and import it into a new dated folder
+/// (no merge-strategy prompt — see [`FrapiState::import_postman_collection`]).
+fn import_postman(state: &mut FrapiState) {
+    if let Some(path) = rfd::FileDialog::new()
+        .add_filter("JSON", &["json"])
+        .pick_file()
+    {
+        state.import_postman_collection(path);
     }
 }
 

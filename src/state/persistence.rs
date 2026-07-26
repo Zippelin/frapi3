@@ -456,6 +456,34 @@ pub fn config_file() -> PathBuf {
     config_dir().join("settings.json")
 }
 
+/// Reveal `path` in the OS file manager (Finder / Explorer / the desktop's file
+/// browser). Best-effort and non-blocking — the spawned process is not awaited;
+/// any error is returned for the caller to log.
+pub fn open_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program = "xdg-open";
+
+    #[cfg(any(target_os = "windows", unix))]
+    {
+        std::process::Command::new(program)
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+    }
+    #[cfg(not(any(target_os = "windows", unix)))]
+    {
+        let _ = path;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "opening a folder is not supported on this platform",
+        ))
+    }
+}
+
 /// Load the config from disk. If the file (or directory) does not exist,
 /// a default config is created and written before being returned.
 pub fn load() -> FrapiConfig {

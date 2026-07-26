@@ -50,6 +50,32 @@ impl Default for RequestEntityData {
     }
 }
 
+impl RequestEntityData {
+    /// Data for a freshly created request: the defaults, plus the handful of
+    /// headers almost every request carries so the user rarely has to add them by
+    /// hand. Kept separate from [`Default`] so imports and clipboard clones (which
+    /// bring their own headers) aren't given these.
+    pub fn new() -> Self {
+        Self {
+            headers: default_headers(),
+            ..Default::default()
+        }
+    }
+}
+
+/// The common request headers pre-filled on a new request, each enabled.
+fn default_headers() -> Vec<(bool, String, String)> {
+    [
+        ("Accept", "*/*"),
+        ("Accept-Encoding", "gzip, deflate, br"),
+        ("Connection", "keep-alive"),
+        ("User-Agent", concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"))),
+    ]
+    .into_iter()
+    .map(|(k, v)| (true, k.to_string(), v.to_string()))
+    .collect()
+}
+
 /// The HTTP verbs the client supports, plus a free-form [`Custom`](Method::Custom)
 /// verb the user can type. `Display` renders the title-case name (`"Get"`) for
 /// the standard verbs and the stored (uppercase) token for a custom one; the UI

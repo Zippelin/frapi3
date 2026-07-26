@@ -117,6 +117,7 @@ pub mod env;
 pub mod format;
 pub mod icon;
 pub mod persistence;
+pub mod postman;
 pub mod server;
 pub mod theme;
 
@@ -680,6 +681,17 @@ impl FrapiState {
 
     // --- Export / import (Settings › Options) ---------------------------------
 
+    /// Reveal the folder holding `settings.json` in the OS file manager.
+    pub fn open_config_dir(&mut self) {
+        let dir = persistence::config_dir();
+        if let Err(err) = persistence::open_in_file_manager(&dir) {
+            self.log.push((
+                DebugLevel::Error,
+                DebugMessage::new(format!("Could not open config folder: {err}").as_str()),
+            ));
+        }
+    }
+
     /// Write the client tree to `path` as `{ "clients": [...] }`.
     pub fn export_clients_file(&mut self, path: std::path::PathBuf) {
         let clients = persistence::persist_tree(self.data().client().tree());
@@ -720,6 +732,44 @@ impl FrapiState {
                 DebugMessage::new(format!("Import failed: {err}").as_str()),
             )),
         }
+    }
+
+    /// Import a Postman collection into a **new** top-level folder named
+    /// `Postman Import - <date>`, added straight to the tree. Unlike the
+    /// app-native import there is no merge-strategy prompt: the imported items go
+    /// into their own folder and never touch existing entities.
+    pub fn import_postman_collection(&mut self, path: std::path::PathBuf) {
+        let children = match postman::import_collection(&path) {
+            Ok(children) => children,
+            Err(err) => {
+                self.log.push((
+                    DebugLevel::Error,
+                    DebugMessage::new(format!("Postman import failed: {err}").as_str()),
+                ));
+                return;
+            }
+        };
+
+        let name = format!(
+            "Postman Import - {}",
+            chrono::Local::now().format("%Y-%m-%d")
+        );
+        let folder = PersistedEntity::Folder {
+            data: FolderEntityData::new(&name, ""),
+            children,
+        };
+
+        // Append the folder at the root and select it (its nodes are left
+        // `changed`, so the import is picked up by the next save).
+        let root = *self.data().client().tree().root();
+        let new_id =
+            persistence::instantiate_entity(self.data_mut().client_mut().tree_mut(), root, &folder);
+        self.data_mut().client_mut().select_entity(new_id);
+        self.mark_dirty();
+        self.log.push((
+            DebugLevel::Success,
+            DebugMessage::new("Postman collection imported"),
+        ));
     }
 
     /// Parse a server-export file and open the merge-strategy dialog.
@@ -1234,7 +1284,7 @@ impl FrapiState {
                         }
                         None => *self.data().client().tree().root(),
                     };
-                    let new_entity = Entity::request(RequestEntityData::default(), Some(parent_id));
+                    let new_entity = Entity::request(RequestEntityData::new(), Some(parent_id));
 
                     let new_node_id = self
                         .data_mut()
