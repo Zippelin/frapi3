@@ -235,7 +235,7 @@ impl EntityDetailsSettings {
                         highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
                     ui.add_sized(
                         vec2(ui.available_width() - 46., 36.),
-                        build_textedit(&mut request_entity.url, theme, None)
+                        build_textedit(&mut request_entity.url, theme, Some(&t("hint.url")))
                             .id(url_id)
                             .layouter(&mut url_lay),
                     )
@@ -346,7 +346,7 @@ impl EntityDetailsSettings {
                         highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
                     ui.add_sized(
                         vec2(ui.available_width() - 46., 36.),
-                        build_textedit(&mut ws_entity.url, theme, None)
+                        build_textedit(&mut ws_entity.url, theme, Some(&t("hint.url")))
                             .id(ws_url_id)
                             .layouter(&mut ws_url_lay),
                     )

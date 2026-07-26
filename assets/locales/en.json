@@ -116,5 +116,12 @@
   "env.key": "KEY",
   "env.value": "VALUE",
   "env.new_key": "New key",
-  "env.new_value": "New value"
+  "env.new_value": "New value",
+  "hint.url": "URL or {{API.HOST}}",
+  "hint.login": "Login or {{API.LOGIN}}",
+  "hint.password": "Password or {{API.PASSWORD}}",
+  "hint.token": "Token or {{API.TOKEN}}",
+  "hint.header_key": "Key or {{API.KEY}}",
+  "hint.header_value": "Value or {{API.TOKEN}}",
+  "hint.uri": "URI or {{API.PATH}}"
 }

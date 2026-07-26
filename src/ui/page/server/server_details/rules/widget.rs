@@ -190,7 +190,8 @@ fn draw_url_group(
                     highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 11.));
                 let uri_resp = ui.add_sized(
                     vec2(uri_w, 30.),
-                    build_value_textedit(&mut group.uri, "/path", theme).layouter(&mut uri_lay),
+                    build_value_textedit(&mut group.uri, &t("hint.uri"), theme)
+                        .layouter(&mut uri_lay),
                 );
                 let uri_edited =
                     placeholder_input::autocomplete(ui, &uri_resp, &mut group.uri, theme);

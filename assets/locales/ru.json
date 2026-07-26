@@ -116,5 +116,12 @@
   "env.key": "КЛЮЧ",
   "env.value": "ЗНАЧЕНИЕ",
   "env.new_key": "Новый ключ",
-  "env.new_value": "Новое значение"
+  "env.new_value": "Новое значение",
+  "hint.url": "URL или {{API.HOST}}",
+  "hint.login": "Логин или {{API.LOGIN}}",
+  "hint.password": "Пароль или {{API.PASSWORD}}",
+  "hint.token": "Токен или {{API.TOKEN}}",
+  "hint.header_key": "Ключ или {{API.KEY}}",
+  "hint.header_value": "Значение или {{API.TOKEN}}",
+  "hint.uri": "URI или {{API.PATH}}"
 }

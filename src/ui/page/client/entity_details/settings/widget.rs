@@ -473,7 +473,7 @@ pub fn draw_authentication_basic(
         let mut login_lay = highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
         let login_resp = ui.add_sized(
             vec2((ui.available_width() / 2.) - 10., 36.),
-            build_textedit(login, theme, Some(&t("rs.login"))).layouter(&mut login_lay),
+            build_textedit(login, theme, Some(&t("hint.login"))).layouter(&mut login_lay),
         );
         let login_edited = placeholder_input::autocomplete(ui, &login_resp, login, theme);
         if (login_resp.changed() || login_edited)
@@ -484,7 +484,7 @@ pub fn draw_authentication_basic(
         let mut pass_lay = highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
         let pass_resp = ui.add_sized(
             vec2(ui.available_width(), 36.),
-            build_textedit(password, theme, Some(&t("rs.password"))).layouter(&mut pass_lay),
+            build_textedit(password, theme, Some(&t("hint.password"))).layouter(&mut pass_lay),
         );
         let pass_edited = placeholder_input::autocomplete(ui, &pass_resp, password, theme);
         if (pass_resp.changed() || pass_edited)
@@ -507,7 +507,7 @@ pub fn draw_authentication_bearer(
     let mut token_lay = highlight::placeholder_layouter(theme, highlight::jb_mono(theme, 12.));
     let token_resp = ui.add_sized(
         vec2(ui.available_width(), 36.),
-        build_textedit(token, theme, Some(&t("rs.token"))).layouter(&mut token_lay),
+        build_textedit(token, theme, Some(&t("hint.token"))).layouter(&mut token_lay),
     );
     let token_edited = placeholder_input::autocomplete(ui, &token_resp, token, theme);
     if (token_resp.changed() || token_edited) && !actions.contains(&FrapiAction::SelectedAsChanged)
@@ -541,14 +541,14 @@ pub fn draw_request_header_settings(
             // Key cell suggests common header names; value cell suggests values
             // for the header just entered. Both keep `{{ }}` completion.
             if body
-                .suggest_cell(header_key, "", true, &common_headers::keys())
+                .suggest_cell(header_key, &t("hint.header_key"), true, &common_headers::keys())
                 .changed
             {
                 actions.push(FrapiAction::SelectedAsChanged);
             }
             let key = header_key.clone();
             if body
-                .suggest_cell(header_value, "", true, &common_headers::values(&key))
+                .suggest_cell(header_value, &t("hint.header_value"), true, &common_headers::values(&key))
                 .changed
             {
                 actions.push(FrapiAction::SelectedAsChanged);
@@ -561,9 +561,9 @@ pub fn draw_request_header_settings(
 
         // Trailing new-header row (no active checkbox).
         body.active_spacer();
-        body.suggest_cell(&mut entity.headers_new_line.0, "", true, &common_headers::keys());
+        body.suggest_cell(&mut entity.headers_new_line.0, &t("hint.header_key"), true, &common_headers::keys());
         let key = entity.headers_new_line.0.clone();
-        body.suggest_cell(&mut entity.headers_new_line.1, "", true, &common_headers::values(&key));
+        body.suggest_cell(&mut entity.headers_new_line.1, &t("hint.header_value"), true, &common_headers::values(&key));
         if body.add() {
             actions.push(FrapiAction::AddRequestHeader);
         }
@@ -595,14 +595,14 @@ pub fn draw_websocket_header_settings(
             // Key cell suggests common header names; value cell suggests values
             // for the header just entered. Both keep `{{ }}` completion.
             if body
-                .suggest_cell(header_key, "", true, &common_headers::keys())
+                .suggest_cell(header_key, &t("hint.header_key"), true, &common_headers::keys())
                 .changed
             {
                 actions.push(FrapiAction::SelectedAsChanged);
             }
             let key = header_key.clone();
             if body
-                .suggest_cell(header_value, "", true, &common_headers::values(&key))
+                .suggest_cell(header_value, &t("hint.header_value"), true, &common_headers::values(&key))
                 .changed
             {
                 actions.push(FrapiAction::SelectedAsChanged);
@@ -615,9 +615,9 @@ pub fn draw_websocket_header_settings(
 
         // Trailing new-header row (no active checkbox).
         body.active_spacer();
-        body.suggest_cell(&mut entity.headers_new_line.0, "", true, &common_headers::keys());
+        body.suggest_cell(&mut entity.headers_new_line.0, &t("hint.header_key"), true, &common_headers::keys());
         let key = entity.headers_new_line.0.clone();
-        body.suggest_cell(&mut entity.headers_new_line.1, "", true, &common_headers::values(&key));
+        body.suggest_cell(&mut entity.headers_new_line.1, &t("hint.header_value"), true, &common_headers::values(&key));
         if body.add() {
             actions.push(FrapiAction::AddRequestHeader);
         }
