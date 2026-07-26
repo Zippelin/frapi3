@@ -1,0 +1,15 @@
+# Cargo config for the native Windows build only.
+#
+# This file is intentionally NOT at `.cargo/config.toml`, so cargo never
+# auto-discovers it. It is applied only when passed explicitly with
+# `cargo build --config scripts/cargo-windows.toml` (see build-windows.bat),
+# so the macOS/Linux build scripts are unaffected.
+#
+# It redirects build output to a short, fixed path outside the repo to avoid
+# Windows MAX_PATH issues and to keep a stable target dir across builds.
+
+[env]
+CARGO_TARGET_DIR = { value = "C:/rust-project/cargo_targets/frapi3/", force = true }
+
+[build]
+target-dir = "C:/rust-project/cargo_targets/frapi3/"

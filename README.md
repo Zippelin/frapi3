@@ -1,78 +1,65 @@
-### FrAPI - Free API client/server tester.
+### FrAPI — Free API client/server tester.
 
 ![General_01](./docs/img/general_01.png)
 
 ## Description
 
-This application made purely with Rust lang. Aiming to fast API requests mostly.  
-At same time analog of `Postman`, but more lightweight, without any telemetry and have less functions.  
-Excellent if you need to test something fast here and now with limited resources.
-Also this application planned as mocking API server for test purpose, supporting complex data models constructor and some basic operations with data.
+This application is built purely in Rust, aimed mainly at making fast API requests.
+At the same time it's an alternative to `Postman` — more lightweight, with no telemetry, though with fewer features.
+It's an excellent fit when you need to test something quickly, here and now, with limited resources.
+The application is also planned to work as a mock API server for testing, with a constructor for complex data models and some basic operations on data.
 
-### !! This application under heavy development !!
+### !! This application is under heavy development !!
+
+> _Note: parts of this project were created with the help of AI._
 
 Pros:
 
 - lightweight
-- easy to deploy - only one file
-- no telemetry, accounts, clouds, etc...
-- faster
-- can be build under any OS, where Rust libs used available (OSX, Windows, Linux, etc...)
+- easy to deploy — just a single file
+- no telemetry, accounts, clouds, etc.
+- fast
+- can be built on any OS where the Rust libraries it uses are available (macOS, Windows, Linux, etc.)
 
 Cons:
 
-- less functions, compared with `Postman`
+- fewer features than `Postman`
 - no shared data for teams
-- ui little clumsy (yet)
-- limited protocols available
+- the UI is still a little clumsy
+- a limited set of protocols
 
 ### Build
 
-Iam using combination of batch scripts and `build.rs`, depending on target OS.
+For a quick local build, install `Rust 1.94` (if you haven't already), then run from the project directory:
 
-### Windows:
+`cargo build --release`
 
-1. Install `Rust 1.94`, if not done yet.
-2. Navigate to project directory and execute from terminal:
-   `cargo build --release`
-
-This is easiest way to do it.
-
-### OSx
-
-1. Install `Rust 1.94` if not done yet.
-2. Navigate to project directory and execute from terminal:
-   `cargo build --release`
-3. After build is done you will notice addition folder to appear `builds/macos`
-4. copy bin file `frapi` from Rust default target folder to `builds/<frapi version>/macos/frapi.app/MacOS`
-
-**NOTICE:** For this build i use custom simple batch script to automate this copy.  
-All additional folders for MacOS application made inside `build.rs` before compilation of main application.
+Per-platform packaging — the macOS `.app`, the Windows `.exe` with embedded icon and metadata, and the Linux binary, each zipped under `dist/<version>/` — is handled by the scripts in [`scripts/`](./scripts/README.md). See that README for the per-platform prerequisites and usage.
 
 ### Roadmap:
 
-1. ~~Create working build with basic client request abilities~~ - Done
-2. ~~Add authorizations - `Basic` and `Bearer`~~
-3. ~~Add self hosting servers with models builders for mocking data for HTTP~~
-4. ~~Add self hosting servers with models builders for mocking data for WS~
+1. ~~Create a working build with basic client-request abilities~~ - Done
+2. ~~Add authentication — `Basic` and `Bearer`~~
+3. ~~Add self-hosted servers with model builders for mocking HTTP data~~
+4. ~~Add self-hosted servers with model builders for mocking WS data~~
 5. ~~Add environment variables~~
-6. Add `mqtt` protocol for requests
-7. ~~Create `Settings` page with some base settings~~
+6. Add the `MQTT` protocol for requests
+7. ~~Create a `Settings` page with some basic settings~~
 8. ~~Add custom method input~~
-9. ~~Add request headers defaults~~
-10. ~~Add request headers standard dropdown variants~~
-11. ~~Add send request on Enter~~
-12. ~~Add request https auto add when not present http or https~~
-13. ~~Add context menu for requests, servers, response data, env container - to duplicate, delete it~~
-14. ~~Generalize all list items entities to use save widget everywhere~~
-15. ~~Generalize table-like widget to use everywhere~~
+9. ~~Add default request headers~~
+10. ~~Add a dropdown of standard request-header values~~
+11. ~~Send a request on Enter~~
+12. ~~Auto-prepend `https` to a request URL when no `http`/`https` scheme is present~~
+13. ~~Add a context menu (duplicate, delete) for requests, servers, response data and env containers~~
+14. ~~Generalize all list-item entities to use the same widget everywhere~~
+15. ~~Generalize the table-like widget for use everywhere~~
 
 ### Bugs:
 
-1. ~~Response list widget id error on headers page when unfolded~~
-2. ~~Responses list page - buttons need margin, 2nd row should have more space from bottom~~
-3. ~~Menus button errors when change page~~
-4. ~~ Dropdown menu with env suggestion width to short - force text to be multiline~~
-5. ~~Down and up key don't work for suggestions~~
-6. ~~Request URL field caret have minimal size before text enter~~
-7. ~~When save with exit app dialog - no save happened~~
+1. ~~Response-list widget ID error on the Headers page when unfolded~~
+2. ~~Responses-list page — buttons need margin; the 2nd row should have more space at the bottom~~
+3. ~~Menu button errors when changing pages~~
+4. ~~Dropdown menu for env suggestions is too narrow — forces text onto multiple lines~~
+5. ~~Up and down keys don't work for suggestions~~
+6. ~~Request URL field caret has a minimal size before any text is entered~~
+7. ~~Saving from the exit dialog didn't actually save~~

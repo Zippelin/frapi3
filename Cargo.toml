@@ -2,6 +2,13 @@
 name = "FrAPI"
 version = "0.1.0"
 edition = "2024"
+build = "build.rs"
+
+# Embeds the Windows icon + version metadata (see build.rs). Compiled on every
+# host but only used when the target OS is Windows, so cross-builds from macOS
+# still pick it up.
+[build-dependencies]
+winres = "0.1"
 
 
 [dependencies]

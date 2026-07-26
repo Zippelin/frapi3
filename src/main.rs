@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use eframe::{App, CreationContext, Frame, NativeOptions, run_native};
-use egui::{FontData, FontDefinitions, FontFamily, ViewportBuilder};
+use egui::{FontData, FontDefinitions, FontFamily, IconData, ViewportBuilder};
 
 use crate::{
     state::{FrapiState, persistence},
@@ -160,7 +160,8 @@ impl Frapi {
         let frapi_app = Self::new(&config);
         let mut viewport = ViewportBuilder::default()
             .with_inner_size([window.width, window.height])
-            .with_min_inner_size([1024.0, 600.]);
+            .with_min_inner_size([1024.0, 600.])
+            .with_icon(Arc::new(load_icon()));
         // Restore the saved on-screen position, when we have one.
         if let (Some(x), Some(y)) = (window.x, window.y) {
             viewport = viewport.with_position([x, y]);
@@ -197,6 +198,21 @@ impl App for Frapi {
     // logout). Cmd+Q is not one of them any more — see `quit::macos`.
     fn on_exit(&mut self) {
         self.ui.on_exit();
+    }
+}
+
+/// Decode the embedded PNG app icon into the RGBA pixels eframe needs for the
+/// window/dock icon. Without an explicit icon, eframe replaces the `.app`
+/// bundle's icon with the default egui logo on macOS once the window opens.
+fn load_icon() -> IconData {
+    let image = image::load_from_memory(include_bytes!("../assets/icon/icon.png"))
+        .expect("embedded app icon should decode")
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    IconData {
+        rgba: image.into_raw(),
+        width,
+        height,
     }
 }
 
