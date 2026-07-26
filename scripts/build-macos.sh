@@ -20,8 +20,9 @@ BIN_NAME="FrAPI"
 
 # App version, read from Cargo.toml's first `version = "…"` line.
 VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
+ARCH="arm"
 DIST="dist/$VERSION"
-ZIP="$DIST/frapi_macos.zip"
+ZIP="$DIST/frapi_macos_$ARCH.zip"
 
 echo "==> Building $APP_NAME $VERSION for $TARGET"
 rustup target add "$TARGET" >/dev/null 2>&1 || true

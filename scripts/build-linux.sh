@@ -20,8 +20,9 @@ cd "$ROOT"
 TARGET="x86_64-unknown-linux-gnu"
 BIN_NAME="FrAPI"
 VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
+ARCH="x86"
 DIST="dist/$VERSION"
-ZIP="$DIST/frapi_linux.zip"
+ZIP="$DIST/frapi_linux_$ARCH.zip"
 
 if ! command -v zig >/dev/null 2>&1; then
   echo "error: zig not found. Install it with: brew install zig" >&2

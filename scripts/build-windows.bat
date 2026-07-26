@@ -27,8 +27,9 @@ set TARGET=x86_64-pc-windows-msvc
 
 REM App version, read from Cargo.toml's `version = "…"` line (~a strips quotes).
 for /f "usebackq tokens=2 delims== " %%a in (`findstr /b /c:"version = " Cargo.toml`) do set VERSION=%%~a
+set ARCH=x86
 set DIST=dist\%VERSION%
-set ZIP=%DIST%\frapi_windows.zip
+set ZIP=%DIST%\frapi_windows_%ARCH%.zip
 
 echo ==^> Building FrAPI %VERSION% for %TARGET%
 rustup target add %TARGET% >nul 2>&1

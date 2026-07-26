@@ -22,8 +22,9 @@ cd "$ROOT"
 TARGET="x86_64-pc-windows-gnu"
 BIN_NAME="FrAPI.exe"
 VERSION="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
+ARCH="x86"
 DIST="dist/$VERSION"
-ZIP="$DIST/frapi_windows.zip"
+ZIP="$DIST/frapi_windows_$ARCH.zip"
 
 # Fail early with a clear message if the mingw toolchain is missing.
 if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then

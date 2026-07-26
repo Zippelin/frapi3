@@ -1,7 +1,8 @@
 # Build scripts
 
 Packaging FrAPI for each platform. Each build produces a zip under
-`dist/<version>/frapi_<platform>.zip` (version read from `Cargo.toml`).
+`dist/<version>/frapi_<platform>_<arch>.zip` (version read from `Cargo.toml`;
+`<arch>` is `arm` or `x86`).
 
 All assets (fonts, locales, icons) are compiled into the binary, so a build is a
 single self-contained executable — the scripts only add the platform wrapper
@@ -9,10 +10,10 @@ single self-contained executable — the scripts only add the platform wrapper
 
 | Script | Host | Produces |
 |--------|------|----------|
-| `build-macos.sh`   | macOS | `dist/<version>/frapi_macos.zip` → `FrAPI.app` (Apple Silicon) |
-| `build-windows.sh` | macOS | `dist/<version>/frapi_windows.zip` → `FrAPI.exe` (64-bit, cross via mingw-w64) |
-| `build-linux.sh`   | macOS | `dist/<version>/frapi_linux.zip` → `FrAPI` (64-bit, cross via cargo-zigbuild) |
-| `build-windows.bat`| Windows | `dist\<version>\frapi_windows.zip` → `FrAPI.exe` (native, MSVC) |
+| `build-macos.sh`   | macOS | `dist/<version>/frapi_macos_arm.zip` → `FrAPI.app` (Apple Silicon) |
+| `build-windows.sh` | macOS | `dist/<version>/frapi_windows_x86.zip` → `FrAPI.exe` (64-bit, cross via mingw-w64) |
+| `build-linux.sh`   | macOS | `dist/<version>/frapi_linux_x86.zip` → `FrAPI` (64-bit, cross via cargo-zigbuild) |
+| `build-windows.bat`| Windows | `dist\<version>\frapi_windows_x86.zip` → `FrAPI.exe` (native, MSVC) |
 | `build-all.sh`     | macOS | all three zips |
 
 ## Prerequisites
