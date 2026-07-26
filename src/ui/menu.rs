@@ -115,8 +115,8 @@ impl PagesMenu {
                     }
 
                     // Reserve room for the right-aligned controls: theme toggle
-                    // (~70), the environment and settings buttons (~30 each).
-                    ui.add_space(ui.available_width() - 175.);
+                    // (~70), the about, environment and settings buttons (~30 each).
+                    ui.add_space(ui.available_width() - 205.);
 
                     // Switch theme - btn
                     if ui.add_sized(vec2(70., 25.), theme_button(theme)).clicked() {
@@ -145,6 +145,14 @@ impl PagesMenu {
                         .clicked()
                     {
                         state.select_page(FrapiPages::Settings);
+                    }
+
+                    // About - btn (opens the About modal; never a "selected" page)
+                    if ui
+                        .add(menu_button(theme.icon().about(), false, theme))
+                        .clicked()
+                    {
+                        state.open_about();
                     }
                 })
             });

@@ -2,8 +2,8 @@
 //! selected container's name + key/value table (center).
 
 use egui::{
-    Align, FontFamily, FontId, Id, Layout, Response, ScrollArea, TextFormat, Ui, text::LayoutJob,
-    vec2,
+    Align, FontFamily, FontId, Id, Layout, Response, ScrollArea, Sense, TextFormat, Ui,
+    text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
         env::{EnvContainerData, EnvId, sanitize_name},
     },
     ui::{
+        context_menu,
         data_table::{Column, DataTable},
         list_row,
         theme::FrapiTheme,
@@ -78,6 +79,7 @@ pub(crate) fn draw_container_list(ui: &mut Ui, state: &mut FrapiState, theme: &F
     let prev_selected = ui.data(|d| d.get_temp::<Option<EnvId>>(prev_id)).flatten();
     let selection_changed = selected != prev_selected;
     ui.data_mut(|d| d.insert_temp(prev_id, selected));
+    let can_paste = state.has_env_clipboard();
 
     ScrollArea::vertical()
         .id_salt("env-container-list")
@@ -90,6 +92,16 @@ pub(crate) fn draw_container_list(ui: &mut Ui, state: &mut FrapiState, theme: &F
                 if select_resp.clicked() {
                     actions.push(FrapiAction::SelectEnvContainer(id));
                 }
+                context_menu::item_menu(
+                    &select_resp,
+                    &mut actions,
+                    can_paste,
+                    FrapiAction::CopyEnvContainer(id),
+                    FrapiAction::PasteEnvContainer(id),
+                    FrapiAction::DuplicateEnvContainer(id),
+                    FrapiAction::DeleteEnvContainer(id),
+                    theme,
+                );
                 if is_selected && selection_changed {
                     select_resp.scroll_to_me(Some(Align::Center));
                 }
@@ -99,6 +111,16 @@ pub(crate) fn draw_container_list(ui: &mut Ui, state: &mut FrapiState, theme: &F
                     actions.push(FrapiAction::DeleteEnvContainer(id));
                 }
             }
+
+            // Right-click the empty area below the list to paste at the end.
+            let empty = ui.allocate_response(ui.available_size(), Sense::click());
+            context_menu::paste_menu(
+                &empty,
+                &mut actions,
+                can_paste,
+                FrapiAction::PasteEnvContainer(EnvId::default()),
+                theme,
+            );
         });
 
     state.push_actions(actions);

@@ -286,6 +286,16 @@ impl ServerState {
         self.selected = None;
     }
 
+    /// Delete the server `(kind, id)`: stop its worker, drop it from the list,
+    /// and clear the selection if it pointed at it.
+    pub fn delete(&mut self, kind: ServerKind, id: ServerId) {
+        self.stop_server(kind, id);
+        self.list_mut(kind).remove(id);
+        if self.selected == Some((kind, id)) {
+            self.selected = None;
+        }
+    }
+
     /// The open server.
     ///
     /// # Returns

@@ -182,6 +182,21 @@ impl EnvState {
         id
     }
 
+    /// Insert `container` right after `anchor` in the display order (appended
+    /// when the anchor is gone), select it, and return its id.
+    pub fn insert_after(&mut self, container: EnvContainer, anchor: EnvId) -> EnvId {
+        let id = self.containers.insert(container);
+        let pos = self
+            .order
+            .iter()
+            .position(|existing| *existing == anchor)
+            .map(|i| i + 1)
+            .unwrap_or(self.order.len());
+        self.order.insert(pos, id);
+        self.select(id);
+        id
+    }
+
     /// Add a new, empty container, mark it changed, select it, and return its id.
     ///
     /// Container names must be unique (they are the `CONTAINER` half of every

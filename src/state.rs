@@ -39,6 +39,60 @@ pub enum ImportTarget {
     Servers(PersistedServers),
 }
 
+/// An item copied to the app-wide clipboard by a list's context menu, ready to
+/// paste into its list. Paste is a no-op unless the variant matches the target
+/// list (you can't paste a request into the server list).
+pub enum Clipboard {
+    /// A client request / folder / websocket subtree.
+    ClientEntity(PersistedEntity),
+    /// A mock server (its kind and committed data).
+    Server(server::entity::ServerKind, server::entity::ServerData),
+    /// A server response dataset.
+    ResponseDataset(server::response::ResponseDataset),
+    /// An environment-variable container.
+    EnvContainer(env::EnvContainerData),
+}
+
+/// Build a "(copy)" name for a pasted/duplicated item: `"Name (copy)"`, then
+/// `"Name (copy 2)"`, `"Name (copy 3)"`… skipping any that `taken` reports as
+/// already present, so repeated copies keep incrementing.
+fn copy_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    let first = format!("{base} (copy)");
+    if !taken(&first) {
+        return first;
+    }
+    (2..)
+        .map(|n| format!("{base} (copy {n})"))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or(first)
+}
+
+/// Strip a trailing `" (copy)"` / `" (copy N)"` so duplicating a copy keeps
+/// incrementing the same base (`"X (copy)"` → base `"X"`) rather than nesting.
+fn base_name(name: &str) -> String {
+    let trimmed = name.trim_end();
+    if let Some(stripped) = trimmed.strip_suffix(" (copy)") {
+        return stripped.to_string();
+    }
+    if let Some(open) = trimmed.rfind(" (copy ")
+        && let Some(num) = trimmed[open + " (copy ".len()..].strip_suffix(')')
+        && !num.is_empty()
+        && num.chars().all(|c| c.is_ascii_digit())
+    {
+        return trimmed[..open].to_string();
+    }
+    trimmed.to_string()
+}
+
+/// The display name of a client entity (its current draft-or-saved name).
+fn entity_name(entity: &Entity) -> String {
+    match &entity.kind {
+        client::EntityKind::Request(e) => e.current().name.clone(),
+        client::EntityKind::Websocket(e) => e.current().name.clone(),
+        client::EntityKind::Folder(e) => e.current().name.clone(),
+    }
+}
+
 pub mod actions;
 pub mod client;
 
@@ -92,10 +146,14 @@ pub struct FrapiState {
     is_dirty: bool,
     /// The unsaved-changes confirmation dialog is currently shown.
     close_dialog_open: bool,
+    /// The About dialog is currently shown.
+    about_open: bool,
     /// User confirmed closing; let the next close request through.
     close_confirmed: bool,
     /// Parsed import awaiting a merge-strategy choice (drives the import dialog).
     import: Option<ImportTarget>,
+    /// The app-wide copy/paste clipboard (one item, any list).
+    clipboard: Option<Clipboard>,
 }
 
 impl Default for FrapiState {
@@ -126,8 +184,10 @@ impl FrapiState {
             window: WindowConfig::default(),
             is_dirty: false,
             close_dialog_open: false,
+            about_open: false,
             close_confirmed: false,
             import: None,
+            clipboard: None,
         }
     }
 
@@ -250,6 +310,42 @@ impl FrapiState {
         self.actions.push(FrapiAction::AddClientWebsocket);
     }
 
+    /// Queue copying the client entity `id` (and its subtree) to the clipboard.
+    pub fn action_copy_client_entity(&mut self, id: NodeId) {
+        self.actions.push(FrapiAction::CopyClientEntity(id));
+    }
+
+    /// Queue duplicating the client entity `id` in place.
+    pub fn action_duplicate_client_entity(&mut self, id: NodeId) {
+        self.actions.push(FrapiAction::DuplicateClientEntity(id));
+    }
+
+    /// Queue pasting the clipboard's client entity next to `anchor`.
+    pub fn action_paste_client_entity(&mut self, anchor: NodeId) {
+        self.actions.push(FrapiAction::PasteClientEntity(anchor));
+    }
+
+    /// Whether the clipboard holds a client entity (so Paste is available).
+    pub fn has_client_clipboard(&self) -> bool {
+        matches!(self.clipboard, Some(Clipboard::ClientEntity(_)))
+    }
+
+    /// Whether the clipboard holds a server (so Paste is available).
+    pub fn has_server_clipboard(&self) -> bool {
+        matches!(self.clipboard, Some(Clipboard::Server(..)))
+    }
+
+    /// Whether the clipboard holds a response dataset (so Paste is available).
+    pub fn has_dataset_clipboard(&self) -> bool {
+        matches!(self.clipboard, Some(Clipboard::ResponseDataset(_)))
+    }
+
+    /// Whether the clipboard holds an environment container (so Paste is
+    /// available).
+    pub fn has_env_clipboard(&self) -> bool {
+        matches!(self.clipboard, Some(Clipboard::EnvContainer(_)))
+    }
+
     /// Queue removal of the log entry at `id`.
     pub fn action_remove_log(&mut self, id: usize) {
         self.actions.push(FrapiAction::RemoveLog(id));
@@ -367,6 +463,151 @@ impl FrapiState {
             }
             container.as_changed();
         }
+        self.mark_dirty();
+    }
+
+    /// Insert a (fresh-id) client subtree next to `anchor`: inside it when the
+    /// anchor is a folder, else as the sibling right after it. A leaf's top name
+    /// gets a "(copy)" marker; folders and their contents keep their names. The
+    /// new item is selected and revealed.
+    fn paste_client_subtree(
+        &mut self,
+        mut subtree: PersistedEntity,
+        anchor: NodeId,
+        into_folder: bool,
+        ctx: &Context,
+    ) {
+        let root = *self.data().client().tree().root();
+        let (parent, before) = {
+            let tree = self.data().client().tree();
+            match tree.get_node(anchor) {
+                // Paste drops inside a right-clicked folder; Duplicate never does
+                // (a duplicated folder becomes a sibling, not its own child).
+                Some(node) if into_folder && node.kind.is_folder() => (anchor, None),
+                Some(node) => {
+                    let parent = node.parent().copied().unwrap_or(root);
+                    let before = tree.get_node(parent).and_then(|parent_node| {
+                        let children = parent_node.children();
+                        children
+                            .iter()
+                            .position(|c| *c == anchor)
+                            .and_then(|idx| children.get(idx + 1).copied())
+                    });
+                    (parent, before)
+                }
+                None => (root, None),
+            }
+        };
+
+        // Only leaves get the copy marker (folders and their contents keep names).
+        if subtree.is_leaf() {
+            let siblings: Vec<String> = self
+                .data()
+                .client()
+                .tree()
+                .get_node(parent)
+                .map(|node| {
+                    node.children()
+                        .iter()
+                        .filter_map(|c| self.data().client().tree().get_node(*c))
+                        .map(entity_name)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let name = copy_name(&base_name(subtree.name()), |n| siblings.iter().any(|s| s == n));
+            subtree.set_name(name);
+        }
+
+        let new_id = persistence::instantiate_entity(
+            self.data_mut().client_mut().tree_mut(),
+            parent,
+            &subtree,
+        );
+        if before.is_some() {
+            self.data_mut()
+                .client_mut()
+                .tree_mut()
+                .move_node(new_id, parent, before);
+        }
+        if let Some(node) = self.data_mut().client_mut().tree_mut().get_node_mut(new_id) {
+            node.as_changed();
+        }
+        self.data_mut().client_mut().select_entity(new_id);
+        if parent != root {
+            expand_folder(ctx, parent);
+        }
+        self.mark_dirty();
+    }
+
+    /// Insert a copied server into `kind`'s list — right after `anchor` when
+    /// given, else appended — with a fresh id and a "(copy)" name. Selects it.
+    fn paste_server(
+        &mut self,
+        kind: server::entity::ServerKind,
+        mut data: server::entity::ServerData,
+        anchor: Option<server::list::ServerId>,
+    ) {
+        data.id = new_id();
+        let taken: Vec<String> = self
+            .data()
+            .server()
+            .list(kind)
+            .ids()
+            .iter()
+            .filter_map(|id| self.data().server().list(kind).get(*id))
+            .map(|entity| entity.data().name.clone())
+            .collect();
+        data.name = copy_name(&base_name(&data.name), |n| taken.iter().any(|t| t == n));
+        let mut entity = server::entity::ServerEntity::new(kind, data);
+        entity.as_changed();
+        let new = match anchor {
+            Some(anchor) => self
+                .data_mut()
+                .server_mut()
+                .list_mut(kind)
+                .insert_after(entity, anchor),
+            None => self.data_mut().server_mut().list_mut(kind).add(entity),
+        };
+        self.data_mut().server_mut().select(kind, new);
+        self.mark_dirty();
+    }
+
+    /// Insert a copied response dataset into the selected server's list — after
+    /// `after` when given, else appended — with a "(copy)" name. Selects it.
+    fn paste_dataset(&mut self, mut dataset: server::response::ResponseDataset, after: Option<usize>) {
+        let mut new_idx = None;
+        if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
+            entity.begin_edit();
+            if let Some(data) = entity.editable_mut().draft_mut() {
+                let taken: Vec<String> = data.responses.iter().map(|d| d.name.clone()).collect();
+                dataset.name = copy_name(&base_name(&dataset.name), |n| taken.iter().any(|t| t == n));
+                let pos = after
+                    .map(|i| (i + 1).min(data.responses.len()))
+                    .unwrap_or(data.responses.len());
+                data.responses.insert(pos, dataset);
+                new_idx = Some(pos);
+            }
+            entity.as_changed();
+        }
+        if let Some(idx) = new_idx {
+            self.data_mut().server_mut().select_response_idx(idx);
+        }
+        self.mark_dirty();
+    }
+
+    /// Insert a copied environment container right after `anchor`, with a unique
+    /// "(copy)" name. Selects it.
+    fn paste_env_container(&mut self, mut data: env::EnvContainerData, anchor: env::EnvId) {
+        let taken: Vec<String> = self
+            .data()
+            .env()
+            .iter()
+            .map(|(_, c)| c.data().name.clone())
+            .collect();
+        data.name = copy_name(&base_name(&data.name), |n| taken.iter().any(|t| t == n));
+        let mut container = env::EnvContainer::new(data);
+        container.as_changed();
+        self.data_mut().env_mut().insert_after(container, anchor);
         self.mark_dirty();
     }
 
@@ -553,6 +794,21 @@ impl FrapiState {
     /// Dismiss the unsaved-changes prompt without closing.
     pub fn cancel_close_dialog(&mut self) {
         self.close_dialog_open = false;
+    }
+
+    /// Whether the About dialog is currently shown.
+    pub fn is_about_open(&self) -> bool {
+        self.about_open
+    }
+
+    /// Open the About dialog.
+    pub fn open_about(&mut self) {
+        self.about_open = true;
+    }
+
+    /// Dismiss the About dialog.
+    pub fn close_about(&mut self) {
+        self.about_open = false;
     }
 
     /// Whether the user already confirmed closing (so the next OS close request
@@ -1147,6 +1403,28 @@ impl FrapiState {
                     }
                     self.mark_dirty();
                 }
+                FrapiAction::CopyClientEntity(id) => {
+                    if let Some(snapshot) =
+                        persistence::snapshot_entity(self.data().client().tree(), id)
+                    {
+                        self.clipboard = Some(Clipboard::ClientEntity(snapshot));
+                    }
+                }
+                FrapiAction::DuplicateClientEntity(id) => {
+                    if let Some(mut snapshot) =
+                        persistence::snapshot_entity(self.data().client().tree(), id)
+                    {
+                        persistence::refresh_ids(&mut snapshot);
+                        self.paste_client_subtree(snapshot, id, false, ctx);
+                    }
+                }
+                FrapiAction::PasteClientEntity(anchor) => {
+                    if let Some(Clipboard::ClientEntity(snapshot)) = &self.clipboard {
+                        let mut snapshot = snapshot.clone();
+                        persistence::refresh_ids(&mut snapshot);
+                        self.paste_client_subtree(snapshot, anchor, true, ctx);
+                    }
+                }
                 FrapiAction::SendSelectedWebsocketMessage => {
                     let selected_ws_message =
                         *self.data().client().get_selected_entity_ws_message_idx();
@@ -1174,6 +1452,30 @@ impl FrapiState {
                 }
                 FrapiAction::AddServer(kind) => {
                     self.data_mut().server_mut().add_server(kind);
+                    self.mark_dirty();
+                }
+                FrapiAction::CopyServer(kind, id) => {
+                    if let Some(entity) = self.data().server().list(kind).get(id) {
+                        self.clipboard = Some(Clipboard::Server(kind, entity.data().clone()));
+                    }
+                }
+                FrapiAction::DuplicateServer(kind, id) => {
+                    if let Some(data) =
+                        self.data().server().list(kind).get(id).map(|e| e.data().clone())
+                    {
+                        self.paste_server(kind, data, Some(id));
+                    }
+                }
+                FrapiAction::PasteServer(anchor_kind, anchor_id) => {
+                    if let Some(Clipboard::Server(kind, data)) = &self.clipboard {
+                        let (kind, data) = (*kind, data.clone());
+                        // Insert after the anchor only when it's in the same list.
+                        let anchor = (kind == anchor_kind).then_some(anchor_id);
+                        self.paste_server(kind, data, anchor);
+                    }
+                }
+                FrapiAction::DeleteServer(kind, id) => {
+                    self.data_mut().server_mut().delete(kind, id);
                     self.mark_dirty();
                 }
                 FrapiAction::ToggleServerFilterEnabled(kind) => {
@@ -1284,6 +1586,34 @@ impl FrapiState {
                     self.data_mut().server_mut().select_response_idx(new_idx);
                     self.mark_dirty();
                 }
+                FrapiAction::CopyResponseDataset(idx) => {
+                    if let Some(dataset) = self
+                        .data()
+                        .server()
+                        .get_selected()
+                        .and_then(|e| e.data().responses.get(idx))
+                        .cloned()
+                    {
+                        self.clipboard = Some(Clipboard::ResponseDataset(dataset));
+                    }
+                }
+                FrapiAction::DuplicateResponseDataset(idx) => {
+                    if let Some(dataset) = self
+                        .data()
+                        .server()
+                        .get_selected()
+                        .and_then(|e| e.data().responses.get(idx))
+                        .cloned()
+                    {
+                        self.paste_dataset(dataset, Some(idx));
+                    }
+                }
+                FrapiAction::PasteResponseDataset(anchor) => {
+                    if let Some(Clipboard::ResponseDataset(dataset)) = &self.clipboard {
+                        let dataset = dataset.clone();
+                        self.paste_dataset(dataset, Some(anchor));
+                    }
+                }
                 FrapiAction::DeleteResponseDataset(idx) => {
                     let mut new_sel = self.data().server().selected_response_idx();
                     if let Some(entity) = self.data_mut().server_mut().get_selected_mut() {
@@ -1325,6 +1655,22 @@ impl FrapiState {
                 FrapiAction::AddEnvContainer => {
                     self.data_mut().env_mut().add_container();
                     self.mark_dirty();
+                }
+                FrapiAction::CopyEnvContainer(id) => {
+                    if let Some(container) = self.data().env().get(id) {
+                        self.clipboard = Some(Clipboard::EnvContainer(container.data().clone()));
+                    }
+                }
+                FrapiAction::DuplicateEnvContainer(id) => {
+                    if let Some(data) = self.data().env().get(id).map(|c| c.data().clone()) {
+                        self.paste_env_container(data, id);
+                    }
+                }
+                FrapiAction::PasteEnvContainer(anchor) => {
+                    if let Some(Clipboard::EnvContainer(data)) = &self.clipboard {
+                        let data = data.clone();
+                        self.paste_env_container(data, anchor);
+                    }
                 }
                 FrapiAction::DeleteEnvContainer(id) => {
                     self.data_mut().env_mut().remove(id);

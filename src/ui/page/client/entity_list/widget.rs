@@ -8,7 +8,7 @@
 
 use egui::{
     Align, Button, CornerRadius, CursorIcon, DragAndDrop, FontFamily, FontId, Id, InnerResponse,
-    LayerId, Layout, Order, Popup, Pos2, Rect, Response, Stroke, StrokeKind, TextFormat, Ui,
+    LayerId, Layout, Order, Popup, Pos2, Rect, Response, Sense, Stroke, StrokeKind, TextFormat, Ui,
     collapsing_header::CollapsingState, pos2, text::LayoutJob, vec2,
 };
 
@@ -111,6 +111,22 @@ pub fn draw_entities_tree(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiThem
 
     // Floating preview of the dragged item, following the cursor.
     draw_drag_preview(ui, state, theme);
+
+    // Right-click the empty area below the list to paste at the root.
+    let empty = ui.allocate_response(ui.available_size(), Sense::click());
+    Popup::context_menu(&empty)
+        .frame(crate::ui::dropdown::popup_frame(theme))
+        .style(crate::ui::dropdown::menu_popup_style(theme))
+        .show(|ui| {
+            crate::ui::context_menu::style_menu(ui, theme);
+            let can_paste = state.has_client_clipboard();
+            if ui
+                .add_enabled(can_paste, Button::new(t("common.paste")))
+                .clicked()
+            {
+                state.action_paste_client_entity(root_id);
+            }
+        });
 }
 
 /// One visible row's geometry, used to resolve the drop target after layout.
@@ -359,6 +375,40 @@ fn draw_drag_preview(ui: &Ui, state: &FrapiState, theme: &FrapiTheme) {
     painter.galley(rect.min + pad, galley, color);
 }
 
+/// Attach the right-click context menu (copy / paste / duplicate / delete) to a
+/// row's response. Paste is disabled unless a client entity is on the clipboard.
+/// Styled like the app's other dropdowns.
+fn entity_context_menu(response: &Response, id: NodeId, state: &mut FrapiState, theme: &FrapiTheme) {
+    let menu = Popup::context_menu(response)
+        .frame(crate::ui::dropdown::popup_frame(theme))
+        .style(crate::ui::dropdown::menu_popup_style(theme))
+        .show(|ui| {
+            crate::ui::context_menu::style_menu(ui, theme);
+            if ui.button(t("common.copy")).clicked() {
+                state.action_copy_client_entity(id);
+            }
+            let can_paste = state.has_client_clipboard();
+            if ui
+                .add_enabled(can_paste, Button::new(t("common.paste")))
+                .clicked()
+            {
+                state.action_paste_client_entity(id);
+            }
+            if ui.button(t("common.duplicate")).clicked() {
+                state.action_duplicate_client_entity(id);
+            }
+            ui.separator();
+            if ui.button(t("common.delete")).clicked() {
+                state.action_delete(id);
+            }
+        });
+    // Outline the row while its menu is open — a visual mark only, not a real
+    // selection (which would open the entity in the details panel).
+    if menu.is_some() {
+        crate::ui::context_menu::highlight_row(response, theme);
+    }
+}
+
 /// Draw one row (and, for an open folder, its children recursively).
 ///
 /// Also pumps the entity's worker and applies the search filter, since both need
@@ -468,6 +518,7 @@ fn draw_entity_item(
             );
 
             handle_drag_source(ui, &select_response, id);
+            entity_context_menu(&select_response, id, state, theme);
             slots.push(DropSlot {
                 id,
                 rect,
@@ -494,6 +545,7 @@ fn draw_entity_item(
             );
 
             handle_drag_source(ui, &header_response.inner, id);
+            entity_context_menu(&header_response.inner, id, state, theme);
             slots.push(DropSlot {
                 id,
                 rect,
@@ -542,6 +594,7 @@ fn draw_entity_item(
             );
 
             handle_drag_source(ui, &select_response, id);
+            entity_context_menu(&select_response, id, state, theme);
             slots.push(DropSlot {
                 id,
                 rect,

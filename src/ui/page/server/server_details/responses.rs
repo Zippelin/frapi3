@@ -19,11 +19,21 @@ impl ServerResponsesPanel {
             return;
         };
         let selected_idx = state.data().server().selected_response_idx();
+        let can_paste = state.has_dataset_clipboard();
         let mut actions = vec![];
         if let Some(entity) = state.data_mut().server_mut().list_mut(kind).get_mut(id) {
             entity.begin_edit();
             if let Some(data) = entity.editable_mut().draft_mut() {
-                widget::draw_responses(ui, data, id, selected_idx, kind, theme, &mut actions);
+                widget::draw_responses(
+                    ui,
+                    data,
+                    id,
+                    selected_idx,
+                    kind,
+                    can_paste,
+                    theme,
+                    &mut actions,
+                );
             }
         }
         state.push_actions(actions);

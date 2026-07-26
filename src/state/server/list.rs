@@ -37,6 +37,20 @@ impl ServerList {
         id
     }
 
+    /// Insert `entity` right after `anchor` in the display order (appended when
+    /// the anchor is gone). Returns the new id.
+    pub fn insert_after(&mut self, entity: ServerEntity, anchor: ServerId) -> ServerId {
+        let id = self.servers.insert(entity);
+        let pos = self
+            .order
+            .iter()
+            .position(|existing| *existing == anchor)
+            .map(|i| i + 1)
+            .unwrap_or(self.order.len());
+        self.order.insert(pos, id);
+        id
+    }
+
     /// Remove a server and drop it from the display order. No-op for a stale id.
     pub fn remove(&mut self, id: ServerId) {
         self.servers.remove(id);

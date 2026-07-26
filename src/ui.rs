@@ -19,8 +19,10 @@ use crate::{
     },
 };
 
+mod about_dialog;
 mod close_dialog;
 pub mod common_headers;
+pub mod context_menu;
 pub mod data_table;
 pub mod dropdown;
 pub mod highlight;
@@ -125,6 +127,9 @@ impl FrapiUI {
 
         // The unsaved-changes prompt is drawn on top of everything.
         self.draw_close_dialog(ui);
+
+        // The About modal, likewise on top.
+        about_dialog::draw(ui, &mut self.state, &self.theme);
     }
 
     /// Global keyboard shortcuts:

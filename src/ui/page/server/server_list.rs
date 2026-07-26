@@ -2,8 +2,8 @@
 //! filters, and the scrollable cards.
 
 use egui::{
-    Align, Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Frame, Layout, Margin,
-    RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, vec2,
+    Align, Align2, Button, Color32, CornerRadius, FontFamily, FontId, FontSelection, Frame, Layout,
+    Margin, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, pos2, vec2,
 };
 
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
         actions::FrapiAction,
         server::{entity::ServerEntity, entity::ServerKind, list::ServerId},
     },
-    ui::theme::FrapiTheme,
+    ui::{context_menu, theme::FrapiTheme},
 };
 
 /// Draw one server list section (HTTP or WebSocket): header + add button,
@@ -93,6 +93,9 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme, kind: Serve
         .map(|(id, _)| id)
         .collect();
 
+    let can_paste = state.has_server_clipboard();
+    let mut menu_actions: Vec<FrapiAction> = vec![];
+
     // Reserve space for the scrollbar so cards don't run underneath it.
     ui.spacing_mut().scroll.floating = false;
     ScrollArea::vertical()
@@ -104,21 +107,52 @@ pub fn draw(ui: &mut Ui, state: &mut FrapiState, theme: &FrapiTheme, kind: Serve
                 let Some(entity) = state.data().server().list(kind).get(id) else {
                     continue;
                 };
-                if draw_card(ui, entity, is_selected, theme).clicked() {
+                let (card, delete) = draw_card(ui, entity, is_selected, theme);
+                if card.clicked() {
                     state.push_actions(vec![FrapiAction::SelectServer(kind, id)]);
                 }
+                if let Some(delete) = delete
+                    && delete.clicked()
+                {
+                    menu_actions.push(FrapiAction::DeleteServer(kind, id));
+                }
+                context_menu::item_menu(
+                    &card,
+                    &mut menu_actions,
+                    can_paste,
+                    FrapiAction::CopyServer(kind, id),
+                    FrapiAction::PasteServer(kind, id),
+                    FrapiAction::DuplicateServer(kind, id),
+                    FrapiAction::DeleteServer(kind, id),
+                    theme,
+                );
                 ui.add_space(8.);
             }
+
+            // Right-click the empty area below the cards to paste at the end.
+            let empty = ui.allocate_response(ui.available_size(), Sense::click());
+            context_menu::paste_menu(
+                &empty,
+                &mut menu_actions,
+                can_paste,
+                FrapiAction::PasteServer(kind, ServerId::default()),
+                theme,
+            );
         });
+    state.push_actions(menu_actions);
 }
 
-/// A single rounded server card. Returns the click response for selection.
+/// A single rounded server card.
+///
+/// # Returns
+/// `(select, delete)` — the card's click response and, when the card is hovered,
+/// the bottom-right delete button's response.
 fn draw_card(
     ui: &mut Ui,
     entity: &ServerEntity,
     is_selected: bool,
     theme: &FrapiTheme,
-) -> egui::Response {
+) -> (egui::Response, Option<egui::Response>) {
     let bg = if is_selected {
         theme.style().color().panel().overlay()
     } else {
@@ -216,11 +250,42 @@ fn draw_card(
             );
         });
 
-    ui.interact(
-        inner.response.rect,
-        inner.response.id.with("card-click"),
-        Sense::click(),
-    )
+    let card_rect = inner.response.rect;
+    let select = ui.interact(card_rect, inner.response.id.with("card-click"), Sense::click());
+
+    // Delete "x" in the bottom-right corner, shown while the card is hovered.
+    // Drawn with `interact` + `painter` (not `ui.put`, which would advance the
+    // layout cursor and shift the next card up on hover).
+    let delete = ui.rect_contains_pointer(card_rect).then(|| {
+        let size = 22.;
+        let pad = 8.;
+        let rect = Rect::from_min_size(
+            pos2(card_rect.right() - size - pad, card_rect.bottom() - size - pad),
+            vec2(size, size),
+        );
+        // Registered after the select interact, so it takes clicks in its rect.
+        let resp = ui.interact(rect, inner.response.id.with("card-delete"), Sense::click());
+        let (fill, color) = if resp.hovered() {
+            (
+                theme.style().color().accents().red_bg(),
+                theme.style().color().accents().red(),
+            )
+        } else {
+            (Color32::TRANSPARENT, theme.style().color().text().muted())
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(4), fill);
+        painter.text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            "x",
+            FontId::new(13., FontFamily::Proportional),
+            color,
+        );
+        resp
+    });
+
+    (select, delete)
 }
 
 /// The muted section heading ("HTTP" / "WEBSOCKET").

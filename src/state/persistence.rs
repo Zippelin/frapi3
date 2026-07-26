@@ -103,6 +103,68 @@ impl PersistedEntity {
     fn is_folder(&self) -> bool {
         matches!(self, PersistedEntity::Folder { .. })
     }
+
+    /// True for a request/websocket (a leaf), false for a folder.
+    pub fn is_leaf(&self) -> bool {
+        !self.is_folder()
+    }
+
+    /// The entity's display name.
+    pub fn name(&self) -> &str {
+        match self {
+            PersistedEntity::Folder { data, .. } => &data.name,
+            PersistedEntity::Request(data) => &data.name,
+            PersistedEntity::Websocket(data) => &data.name,
+        }
+    }
+
+    /// Overwrite the entity's display name (used to add the "(copy)" marker).
+    pub fn set_name(&mut self, name: String) {
+        match self {
+            PersistedEntity::Folder { data, .. } => data.name = name,
+            PersistedEntity::Request(data) => data.name = name,
+            PersistedEntity::Websocket(data) => data.name = name,
+        }
+    }
+}
+
+/// Snapshot one entity subtree (its committed data) for the copy/paste
+/// clipboard. `None` when the id is stale.
+pub fn snapshot_entity(tree: &Tree, id: NodeId) -> Option<PersistedEntity> {
+    tree.get_node(id).map(|entity| persist_entity(tree, id, entity))
+}
+
+/// Give a copied subtree fresh ids, top to bottom, so a paste never collides
+/// with the original on import/merge.
+pub fn refresh_ids(entity: &mut PersistedEntity) {
+    entity.set_id(crate::state::new_id());
+    if let PersistedEntity::Folder { children, .. } = entity {
+        for child in children {
+            refresh_ids(child);
+        }
+    }
+}
+
+/// Instantiate a copied subtree under `parent` (appended), returning the new top
+/// node id. Unlike [`insert_persisted`] the nodes are left in their default
+/// (changed) state, since a paste isn't yet on disk.
+pub fn instantiate_entity(tree: &mut Tree, parent: NodeId, entity: &PersistedEntity) -> NodeId {
+    match entity {
+        PersistedEntity::Folder { data, children } => {
+            let node = Entity::folder(data.clone(), Some(parent));
+            let id = tree.push_node(node, parent);
+            for child in children {
+                instantiate_entity(tree, id, child);
+            }
+            id
+        }
+        PersistedEntity::Request(data) => {
+            tree.push_node(Entity::request(data.clone(), Some(parent)), parent)
+        }
+        PersistedEntity::Websocket(data) => {
+            tree.push_node(Entity::websocket(data.clone(), Some(parent)), parent)
+        }
+    }
 }
 
 /// How an import is reconciled against the existing data. Matching is by `id`.

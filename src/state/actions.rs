@@ -86,12 +86,27 @@ pub enum FrapiAction {
     DeleteWSMessage(usize),
     /// Append a new WebSocket message.
     AddWSMessage,
+    /// Copy the client entity (and its subtree) to the clipboard.
+    CopyClientEntity(NodeId),
+    /// Clone the client entity in place, right after it (leaf gets a "(copy)").
+    DuplicateClientEntity(NodeId),
+    /// Paste the clipboard's client entity as a sibling after this one (or into
+    /// it when it's a folder).
+    PasteClientEntity(NodeId),
 
     // --- Servers ---
     /// Select the server of the given kind and id.
     SelectServer(ServerKind, ServerId),
     /// Create a new server of the given kind.
     AddServer(ServerKind),
+    /// Copy the server (kind + id) to the clipboard.
+    CopyServer(ServerKind, ServerId),
+    /// Clone the server in place, right after it, with a "(copy)" name.
+    DuplicateServer(ServerKind, ServerId),
+    /// Paste the clipboard's server after this one (into its own kind's list).
+    PasteServer(ServerKind, ServerId),
+    /// Delete the server of the given kind and id.
+    DeleteServer(ServerKind, ServerId),
     /// Toggle the "show enabled" list filter for this server kind.
     ToggleServerFilterEnabled(ServerKind),
     /// Toggle the "show disabled" list filter for this server kind.
@@ -118,6 +133,12 @@ pub enum FrapiAction {
     DeleteWsCondition(usize),
     /// Append a response dataset.
     AddResponseDataset,
+    /// Copy the response dataset at this index to the clipboard.
+    CopyResponseDataset(usize),
+    /// Clone the response dataset in place, right after it, with a "(copy)" name.
+    DuplicateResponseDataset(usize),
+    /// Paste the clipboard's response dataset after this index.
+    PasteResponseDataset(usize),
     /// Remove the response dataset at this index.
     DeleteResponseDataset(usize),
     /// Select the response dataset at this index.
@@ -132,6 +153,12 @@ pub enum FrapiAction {
     SelectEnvContainer(EnvId),
     /// Create a new environment container.
     AddEnvContainer,
+    /// Copy the environment container to the clipboard.
+    CopyEnvContainer(EnvId),
+    /// Clone the container in place, right after it, with a "(copy)" name.
+    DuplicateEnvContainer(EnvId),
+    /// Paste the clipboard's container after this one.
+    PasteEnvContainer(EnvId),
     /// Delete the environment container with this id.
     DeleteEnvContainer(EnvId),
     /// The selected container's editable data changed (name or a value).

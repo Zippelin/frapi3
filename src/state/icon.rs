@@ -35,6 +35,7 @@ pub struct FrapiIcon {
     play: String,
     stop: String,
     logs: String,
+    about: String,
 }
 
 impl Default for FrapiIcon {
@@ -63,6 +64,8 @@ impl FrapiIcon {
             play: "▶".to_string(),
             stop: "■".to_string(),
             logs: "⎗".to_string(),
+            // Information source (U+2139); drawn with Noto Sans Symbols.
+            about: "ℹ".to_string(),
         }
     }
 
@@ -113,5 +116,9 @@ impl FrapiIcon {
     }
     pub fn logs(&self) -> String {
         self.logs.clone()
+    }
+    /// Marks the About dialog button.
+    pub fn about(&self) -> String {
+        self.about.clone()
     }
 }

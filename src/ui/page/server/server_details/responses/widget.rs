@@ -4,7 +4,7 @@
 
 use egui::{
     Align, CentralPanel, ComboBox, FontFamily, FontId, Frame, Layout, Margin, Panel, RichText,
-    ScrollArea, TextFormat, Ui, text::LayoutJob, vec2,
+    ScrollArea, Sense, TextFormat, Ui, text::LayoutJob, vec2,
 };
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     },
     ui::{
         common_headers,
+        context_menu,
         data_table::{Column, DataTable},
         list_row,
         theme::FrapiTheme,
@@ -38,12 +39,14 @@ pub(crate) mod builder;
 use builder::{STATUS_CODES, build_body_multiline};
 
 /// Dataset names on the left, the selected dataset's editor on the right.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_responses(
     ui: &mut Ui,
     data: &mut ServerData,
     id: ServerId,
     selected_idx: usize,
     kind: ServerKind,
+    can_paste: bool,
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
@@ -63,7 +66,7 @@ pub(crate) fn draw_responses(
         .default_size(190.)
         .max_size(320.)
         .show_inside(ui, |ui| {
-            draw_response_names(ui, &names, selected_idx, theme, actions);
+            draw_response_names(ui, &names, selected_idx, can_paste, theme, actions);
         });
 
     CentralPanel::default()
@@ -99,6 +102,7 @@ fn draw_response_names(
     ui: &mut Ui,
     names: &[String],
     selected: usize,
+    can_paste: bool,
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
@@ -113,9 +117,19 @@ fn draw_response_names(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             for (i, name) in names.iter().enumerate() {
-                draw_response_name_item(ui, name, i == selected, i, theme, actions);
+                draw_response_name_item(ui, name, i == selected, i, can_paste, theme, actions);
                 ui.add_space(4.);
             }
+
+            // Right-click the empty area below the list to paste at the end.
+            let empty = ui.allocate_response(ui.available_size(), Sense::click());
+            context_menu::paste_menu(
+                &empty,
+                actions,
+                can_paste,
+                FrapiAction::PasteResponseDataset(names.len()),
+                theme,
+            );
         });
 }
 
@@ -126,6 +140,7 @@ fn draw_response_name_item(
     name: &str,
     selected: bool,
     i: usize,
+    can_paste: bool,
     theme: &FrapiTheme,
     actions: &mut Vec<FrapiAction>,
 ) {
@@ -158,6 +173,16 @@ fn draw_response_name_item(
     if select.clicked() {
         actions.push(FrapiAction::SelectResponseDataset(i));
     }
+    context_menu::item_menu(
+        &select,
+        actions,
+        can_paste,
+        FrapiAction::CopyResponseDataset(i),
+        FrapiAction::PasteResponseDataset(i),
+        FrapiAction::DuplicateResponseDataset(i),
+        FrapiAction::DeleteResponseDataset(i),
+        theme,
+    );
     if let Some(delete) = delete
         && delete.clicked()
     {
